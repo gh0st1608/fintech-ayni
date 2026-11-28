@@ -138,46 +138,60 @@ describe('createContainer', () => {
 });
 
 /**
- * Las variables del perfil `preview` de eas.json son la única configuración de ese APK: los
- * archivos .env están fuera del repositorio y no llegan a un build en la nube. Si no pasaran esta
- * validación, el APK compilaría y moriría al arrancar.
+ * Las variables que un perfil de `eas.json` lleva dentro son la única configuración de ese APK:
+ * los archivos .env están fuera del repositorio y no llegan a un build en la nube. Si no pasaran
+ * esta validación, el APK compilaría y moriría al arrancar con `Invalid configuration`.
  */
-describe('perfil preview de eas.json', () => {
-  const easEnv = (): Record<string, string> => {
+describe('perfiles de eas.json con variables propias', () => {
+  /** Las variables del perfil, con los nombres que espera `parseEnv`. */
+  const profileEnv = (profile: string): Record<string, string> => {
     const path = join(__dirname, '..', '..', 'eas.json');
     const eas = JSON.parse(readFileSync(path, 'utf8')) as {
-      build: { preview: { env: Record<string, string> } };
+      build: Record<string, { env?: Record<string, string> }>;
     };
+    const env = eas.build[profile]?.env;
+    if (!env) throw new Error(`El perfil ${profile} de eas.json no declara variables`);
     return Object.fromEntries(
-      Object.entries(eas.build.preview.env).map(([name, value]) => [
+      Object.entries(env).map(([name, value]) => [
         name
           .replace('EXPO_PUBLIC_', '')
           .toLowerCase()
-          .replace(/_(.)/g, (_, letter: string) => letter.toUpperCase()),
+          .replace(/_(.)/g, (_unused, letter: string) => letter.toUpperCase()),
         value,
       ]),
     );
   };
 
-  it('arranca sin ningún archivo .env', () => {
-    expect(parseEnv(easEnv()).appEnv).toBe('dev');
+  const ADAPTERS = [
+    'authApi',
+    'circlesApi',
+    'profileApi',
+    'payoutsApi',
+    'paymentsApi',
+    'documentsApi',
+    'referralsApi',
+    'savingsApi',
+    'notificationsApi',
+    'helpApi',
+  ] as const;
+
+  it.each(['preview', 'tunnel'])('%s arranca sin ningún archivo .env', (profile) => {
+    expect(parseEnv(profileEnv(profile)).appEnv).toBe('dev');
   });
 
-  it('no deja ningún adaptador apuntando a un backend real', () => {
-    const env = parseEnv(easEnv());
-    const adapters = [
-      'authApi',
-      'circlesApi',
-      'profileApi',
-      'payoutsApi',
-      'paymentsApi',
-      'documentsApi',
-      'referralsApi',
-      'savingsApi',
-      'notificationsApi',
-      'helpApi',
-    ] as const;
-    for (const key of adapters) expect(env[key]).toBe('fake');
+  it('preview no deja ningún adaptador apuntando a un backend real', () => {
+    const env = parseEnv(profileEnv('preview'));
+    for (const key of ADAPTERS) expect(env[key]).toBe('fake');
     expect(env.paymentTokenizer).toBe('fake');
+  });
+
+  it('tunnel apunta entero al backend, por https y sin tokenizador real', () => {
+    const env = parseEnv(profileEnv('tunnel'));
+    for (const key of ADAPTERS) expect(env[key]).toBe('http');
+    // Es un APK de release y se reparte: en claro no podría hablar con la API, y la public key
+    // de Mercado Pago no se commitea. El backend de desarrollo simula la pasarela igual.
+    expect(env.apiUrl.startsWith('https://')).toBe(true);
+    expect(env.paymentTokenizer).toBe('fake');
+    expect(env.mercadoPagoPublicKey).toBeUndefined();
   });
 });

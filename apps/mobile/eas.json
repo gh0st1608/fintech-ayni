@@ -29,6 +29,27 @@
         "EXPO_PUBLIC_HELP_API": "fake"
       }
     },
+    "tunnel": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_APP_ENV": "dev",
+        "EXPO_PUBLIC_API_URL": "https://molly-dear-bear.ngrok-free.app/v1",
+        "EXPO_PUBLIC_AUTH_API": "http",
+        "EXPO_PUBLIC_CIRCLES_API": "http",
+        "EXPO_PUBLIC_PROFILE_API": "http",
+        "EXPO_PUBLIC_PAYOUTS_API": "http",
+        "EXPO_PUBLIC_PAYMENTS_API": "http",
+        "EXPO_PUBLIC_PAYMENT_TOKENIZER": "fake",
+        "EXPO_PUBLIC_DOCUMENTS_API": "http",
+        "EXPO_PUBLIC_REFERRALS_API": "http",
+        "EXPO_PUBLIC_SAVINGS_API": "http",
+        "EXPO_PUBLIC_NOTIFICATIONS_API": "http",
+        "EXPO_PUBLIC_HELP_API": "http"
+      }
+    },
     "production": {
       "autoIncrement": true,
       "environment": "production",

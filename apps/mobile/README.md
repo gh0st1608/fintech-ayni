@@ -44,11 +44,12 @@ Otro código descuenta intentos; el reenvío se habilita a los 30 s.
 
 `eas.json` es JSON estricto y no admite comentarios, así que los perfiles se explican aquí.
 
-| Perfil        | Para qué                                                   | De dónde sale su configuración               | Android           |
-| ------------- | ---------------------------------------------------------- | -------------------------------------------- | ----------------- |
-| `development` | Desarrollar en un teléfono, contra tu backend local        | `.env.local` de tu máquina, en vivo          | APK de depuración |
-| `preview`     | Un APK que se instala y funciona solo, con datos simulados | el bloque `env` del propio `eas.json`        | APK               |
-| `production`  | Lo que se sube a App Store y Play                          | variables guardadas en los servidores de EAS | App Bundle        |
+| Perfil        | Para qué                                                                | De dónde sale su configuración               | Android           |
+| ------------- | ----------------------------------------------------------------------- | -------------------------------------------- | ----------------- |
+| `development` | Desarrollar en un teléfono, contra tu backend local                     | `.env.local` de tu máquina, en vivo          | APK de depuración |
+| `preview`     | Un APK que se instala y funciona solo, con datos simulados              | el bloque `env` del propio `eas.json`        | APK               |
+| `tunnel`      | Un APK para que el equipo pruebe contra tu backend, desde cualquier red | el bloque `env` del propio `eas.json`        | APK               |
+| `production`  | Lo que se sube a App Store y Play                                       | variables guardadas en los servidores de EAS | App Bundle        |
 
 ### Por qué cada perfil trae su configuración
 
@@ -77,7 +78,19 @@ npx eas-cli@latest build --profile preview --platform android
 - Los datos viven en memoria: se reinician al cerrar la app, y el ciclo mensual no corre.
 - Con `appEnv` en `dev` también aparece Perfil → "Catálogo de componentes (dev)", útil para revisar el design system con UX.
 
-Ese bloque `env` lo valida un test de `bootstrap.test.ts` con el mismo esquema que usa la app: si queda incompleto falla la suite, no el APK en el teléfono.
+**Para el equipo, contra tu backend.** `tunnel` es un APK de release —no trae cliente de desarrollo, así que no hace falta Metro ni tu red— con todos los adaptadores en `http` apuntando a tu dominio de ngrok. Sirve para que otra persona pruebe el flujo real desde su casa:
+
+```bash
+npx eas-cli@latest build --profile tunnel --platform android
+```
+
+Mientras lo usen tienen que estar encendidos **tu máquina, la API en el 3000 y el perfil `tunnel` del compose** (gateway y ngrok); si apagas cualquiera de los tres, el APK deja de responder. Entran con cualquier email y el OTP `1234`, y cada quien crea su propia cuenta contra tu base.
+
+Dos cosas que conviene dejar listas antes de repartirlo: `TRUST_PROXY=true` en `apps/backend/.env`, porque detrás de Caddy y ngrok todas las peticiones llegan con la misma IP y compartirían un solo cupo de rate limit; y `npm run dev:jwt-key >> .env`, para que reiniciar la API no cierre la sesión de todos.
+
+El tokenizador va en `fake` a propósito: el APK se reparte y la public key de Mercado Pago no se commitea, y el backend de desarrollo simula la pasarela igual (`PAYMENT_GATEWAY=fake`).
+
+Los bloques `env` de `preview` y de `tunnel` los valida un test de `bootstrap.test.ts` con el mismo esquema que usa la app: si quedan incompletos falla la suite, no el APK en el teléfono.
 
 **iOS todavía no.** `distribution: internal` en iOS exige cuenta de Apple Developer y los dispositivos registrados de antemano. Hasta tenerla, Android.
 
