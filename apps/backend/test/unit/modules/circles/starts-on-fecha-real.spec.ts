@@ -85,6 +85,8 @@ describe('startsOn como fecha real (COPAYNI-106)', () => {
       'adminFee',
       'availableSlots',
       'baseInstallment',
+      // La app la necesita para unirse a esta misma junta y no abrir otra (COPAYNI-128).
+      'cadence',
       'circleId',
       'endsOn',
       'months',

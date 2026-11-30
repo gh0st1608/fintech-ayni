@@ -1,6 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 
 import { type RecommendedCircle } from '../../../application/use-cases/list-recommended-circles.use-case';
+import { CADENCE_IDS, type CadenceId } from '../../../domain/value-objects/cadence';
 import { MoneyResponse } from './join-config.response';
 
 export class VacancyResponse {
@@ -20,6 +21,15 @@ export class RecommendedCircleResponse {
 
   @ApiProperty({ example: 10 })
   months!: number;
+
+  @ApiProperty({
+    enum: CADENCE_IDS,
+    example: 'monthly',
+    description:
+      'Frecuencia de la junta (COPAYNI-114). La app la necesita para unirse a esta misma junta ' +
+      'en lugar de abrir otra con la frecuencia que traiga su borrador.',
+  })
+  cadence!: CadenceId;
 
   @ApiProperty({ example: '2026-11', description: 'Primer mes (YYYY-MM)' })
   startsOn!: string;
@@ -65,6 +75,7 @@ export class RecommendedCirclesResponse {
         circleId,
         payout: MoneyResponse.from(terms.payout),
         months: terms.months,
+        cadence: terms.cadence.id,
         startsOn: terms.startsOnPeriod.toString(),
         startsOnDate: terms.startsOn.toString(),
         endsOn: terms.endsOn.toString(),

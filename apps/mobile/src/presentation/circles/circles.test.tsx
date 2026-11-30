@@ -96,7 +96,39 @@ describe('CirclesScreen', () => {
     );
     await screen.findByText('¡Tus juntas activas aparecerán aquí!');
     await fireEvent.press(await screen.findByRole('button', { name: 'Únete ahora' }));
-    expect(onJoinCircle).toHaveBeenCalledWith(recommendedCircle().payout);
+    // Se une a esa junta, no solo con su monto (COPAYNI-128).
+    expect(onJoinCircle).toHaveBeenCalledWith(recommendedCircle().payout, {
+      circleId: 'r-1',
+      months: 10,
+    });
+  });
+
+  it('con juntas propias sigue recomendando las abiertas de otras personas', async () => {
+    // El carrusel vivía en el estado vacío de la lista, así que al unirse a la primera junta
+    // desaparecía: cada persona se quedaba viendo solo la suya (COPAYNI-128).
+    const { onJoinCircle } = await renderCircles(
+      new InMemoryCircleMembershipRepository({ latencyMs: 0, circles: [future('c-1')] }),
+      new InMemoryCircleQuoteRepository({ latencyMs: 0, recommended: [recommendedCircle()] }),
+    );
+    expect(await screen.findByTestId('my-circle-c-1')).toBeTruthy();
+    expect(await screen.findByTestId('recommended-r-1')).toBeTruthy();
+
+    await fireEvent.press(await screen.findByRole('button', { name: 'Únete ahora' }));
+    expect(onJoinCircle).toHaveBeenCalledWith(recommendedCircle().payout, {
+      circleId: 'r-1',
+      months: 10,
+    });
+  });
+
+  it('en Finalizados no se recomiendan juntas abiertas', async () => {
+    // La pestaña es un historial: unirse a otra junta no es lo que se viene a hacer aquí.
+    await renderCircles(
+      new InMemoryCircleMembershipRepository({ latencyMs: 0, circles: [finished] }),
+      new InMemoryCircleQuoteRepository({ latencyMs: 0, recommended: [recommendedCircle()] }),
+    );
+    await fireEvent.press(screen.getByRole('tab', { name: 'Finalizados' }));
+    expect(await screen.findByTestId('my-circle-terminado')).toBeTruthy();
+    expect(screen.queryByTestId('recommended-r-1')).toBeNull();
   });
 
   it('carga la página siguiente al llegar al final de la lista', async () => {

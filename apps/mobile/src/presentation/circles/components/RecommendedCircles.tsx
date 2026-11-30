@@ -127,10 +127,16 @@ function RecommendedCard({
       })}
       action={{
         label: t('circles.recommended.joinNow'),
+        // Se une a ESTA junta, también si todavía está juntando gente (COPAYNI-128): antes el
+        // círculo solo viajaba cuando tenía una vacante, y en el resto de los casos el flujo
+        // únicamente preseleccionaba el monto, así que bastaba elegir otra duración para abrir
+        // una junta nueva sin que nada lo dijera.
         onPress: () =>
-          vacancy
-            ? onJoin(circle.payout, { circleId: circle.circleId, months: circle.months })
-            : onJoin(circle.payout),
+          onJoin(circle.payout, {
+            circleId: circle.circleId,
+            months: circle.months,
+            ...(circle.cadence && { cadence: circle.cadence }),
+          }),
       }}
       testID={`recommended-${circle.circleId}`}
     />

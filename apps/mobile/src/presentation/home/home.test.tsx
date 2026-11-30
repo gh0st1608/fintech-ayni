@@ -61,10 +61,15 @@ describe('HomeScreen', () => {
     expect(screen.getByTestId('recommended-r-2')).toBeTruthy();
   });
 
-  it('"Únete ahora" entra al flujo con el payout del círculo', async () => {
+  it('"Únete ahora" entra al flujo con esa junta, y no solo con su monto', async () => {
+    // Antes el círculo solo viajaba si tenía una vacante; sin ella se preseleccionaba el monto
+    // y elegir otra duración abría una junta nueva sin avisar (COPAYNI-128).
     const { onJoinCircle } = await renderHome(withRecommended('r-1'));
     await fireEvent.press(await screen.findByRole('button', { name: 'Únete ahora' }));
-    expect(onJoinCircle).toHaveBeenCalledWith(recommendedCircle().payout);
+    expect(onJoinCircle).toHaveBeenCalledWith(recommendedCircle().payout, {
+      circleId: 'r-1',
+      months: 10,
+    });
   });
 
   it('mientras carga muestra un skeleton', async () => {
