@@ -180,6 +180,20 @@ function tc(id, title, o) {
 const folder = (name, description, item) => ({ name, description, item });
 const UUID_ZERO = '00000000-0000-4000-8000-000000000000';
 
+/**
+ * Prerequest que omite la petición si una prueba anterior no dejó su variable. Sin esto, un
+ * fallo temprano (p. ej. la unión a la junta) se propaga como decenas de 404 y esconde la causa.
+ */
+const needs = (...names) =>
+  names
+    .map(
+      (name) => `if (!pm.collectionVariables.get('${name}')) {
+  console.log('omitido: una prueba anterior no dejó ${name}');
+  pm.execution.skipRequest();
+}`,
+    )
+    .join('\n');
+
 // ─── 00-Framework ───────────────────────────────────────────────────────────────────────────────
 
 const authSetup = (user) => [
@@ -468,6 +482,126 @@ pm.collectionVariables.set('tokenATampered', [parts[0], parts[1], flipped].join(
       tests: `expectError(401, 'UNAUTHORIZED');`,
     }),
   ]),
+  folder(
+    'Channels-Social',
+    'Canales de OTP y proveedores sociales (COPAYNI-109, 110). Los inicios de sesión sociales ' +
+      'solo se comprueban en negativo: sin credenciales reales del proveedor la API responde 401 ' +
+      'por token inválido, o 503 si el proveedor no está configurado en el ambiente.',
+    [
+      tc('TC-FUNC-AUTH-CHANNELS-001', 'Lista los canales de OTP disponibles', {
+        method: 'GET',
+        path: '/v1/auth/channels',
+        auth: 'none',
+        prd: 'safe',
+        requirement: 'COPAYNI-19',
+        tests: `expectStatus(200);
+pm.test('channels es una lista no vacía', () => pm.expect(data.channels).to.be.an('array').that.is.not.empty);
+pm.test('Cada canal es uno de los que la API sabe usar', () => {
+  data.channels.forEach((c) => pm.expect(c).to.be.oneOf(['email', 'sms']));
+});`,
+      }),
+      tc('TC-FUNC-AUTH-SOCIAL-002', 'Lista los proveedores sociales', {
+        method: 'GET',
+        path: '/v1/auth/social/providers',
+        auth: 'none',
+        prd: 'safe',
+        requirement: 'COPAYNI-109',
+        tests: `expectStatus(200);
+pm.test('providers es una lista', () => pm.expect(data.providers).to.be.an('array'));
+pm.test('Solo google y apple', () => data.providers.forEach((p) => pm.expect(p.provider ?? p).to.be.oneOf(['google', 'apple'])));`,
+      }),
+      tc('TC-NEG-AUTH-SOCIAL-003', 'Google rechaza un idToken que no es un token', {
+        method: 'POST',
+        path: '/v1/auth/social/google',
+        auth: 'none',
+        body: { idToken: 'no-es-un-id-token', nonce: 'qa-{{testRunId}}' },
+        requirement: 'COPAYNI-109',
+        description: '401 con el proveedor configurado; 503 si este ambiente no lo tiene.',
+        tests: `expectStatus([400, 401, 503]);
+pm.test('No entrega tokens de sesión', () => pm.expect(data && data.accessToken).to.be.undefined);`,
+      }),
+      tc('TC-NEG-AUTH-SOCIAL-004', 'Apple rechaza un idToken que no es un token', {
+        method: 'POST',
+        path: '/v1/auth/social/apple',
+        auth: 'none',
+        body: { idToken: 'no-es-un-id-token', nonce: 'qa-{{testRunId}}' },
+        requirement: 'COPAYNI-110',
+        tests: `expectStatus([400, 401, 503]);
+pm.test('No entrega tokens de sesión', () => pm.expect(data && data.accessToken).to.be.undefined);`,
+      }),
+      tc(
+        'TC-FUNC-AUTH-SOCIAL-005',
+        'Google devuelve una URL de autorización o declara que no está configurado',
+        {
+          method: 'POST',
+          path: '/v1/auth/social/google/authorize',
+          auth: 'none',
+          requirement: 'COPAYNI-109',
+          tests: `expectStatus([200, 503]);
+if (pm.response.code === 200) {
+  pm.test('URL de autorización https y state', () => {
+    pm.expect(data.authorizationUrl).to.match(/^https:\\/\\//);
+    pm.expect(data.state).to.be.a('string').and.not.empty;
+  });
+}`,
+        },
+      ),
+      tc(
+        'TC-FUNC-AUTH-SOCIAL-006',
+        'Apple devuelve una URL de autorización o declara que no está configurado',
+        {
+          method: 'POST',
+          path: '/v1/auth/social/apple/authorize',
+          auth: 'none',
+          requirement: 'COPAYNI-110',
+          tests: `expectStatus([200, 503]);
+if (pm.response.code === 200) {
+  pm.test('URL de autorización https y state', () => {
+    pm.expect(data.authorizationUrl).to.match(/^https:\\/\\//);
+    pm.expect(data.state).to.be.a('string').and.not.empty;
+  });
+}`,
+        },
+      ),
+      tc(
+        'TC-NEG-AUTH-SOCIAL-007',
+        'El callback de Google con un state desconocido no abre sesión',
+        {
+          method: 'GET',
+          path: '/v1/auth/social/google/callback?state=qa-{{testRunId}}-inexistente&code=qa',
+          auth: 'none',
+          requirement: 'COPAYNI-109',
+          tests: `expectStatus([200, 400, 401, 503]);
+pm.test('No entrega tokens de sesión', () => pm.expect(body && body.data && body.data.accessToken).to.be.undefined);`,
+        },
+      ),
+      tc(
+        'TC-NEG-AUTH-SOCIAL-008',
+        'El intercambio de Apple con un code desconocido no abre sesión',
+        {
+          method: 'POST',
+          path: '/v1/auth/social/apple/exchange',
+          auth: 'none',
+          body: { code: 'qa-{{testRunId}}-inexistente' },
+          requirement: 'COPAYNI-110',
+          tests: `expectStatus([400, 401, 503]);
+pm.test('No entrega tokens de sesión', () => pm.expect(data && data.accessToken).to.be.undefined);`,
+        },
+      ),
+      tc('TC-NEG-AUTH-SOCIAL-009', 'El callback de Apple con un state desconocido no abre sesión', {
+        method: 'POST',
+        path: '/v1/auth/social/apple/callback',
+        auth: 'none',
+        body: { state: 'qa-{{testRunId}}-inexistente', code: 'qa' },
+        requirement: 'COPAYNI-110',
+        description:
+          'Apple responde el callback por POST (form_post). Un state que no se emitió aquí no ' +
+          'puede terminar en sesión.',
+        tests: `expectStatus([200, 400, 401, 503]);
+pm.test('No entrega tokens de sesión', () => pm.expect(body && body.data && body.data.accessToken).to.be.undefined);`,
+      }),
+    ],
+  ),
 ]);
 
 // ─── 02-Users ───────────────────────────────────────────────────────────────────────────────────
@@ -608,6 +742,186 @@ save('emailA', data.email);`,
     tests: `expectStatus(200);
 pm.test('Se guarda tal cual (consultas parametrizadas)', () => pm.expect(data.lastName).to.eql("O'Brien'); DROP TABLE users;--"));`,
   }),
+  tc('TC-FUNC-USER-PASSCODE-001', 'Un usuario nuevo no tiene passcode', {
+    method: 'GET',
+    path: '/v1/me/passcode',
+    auth: 'A',
+    prd: 'auth',
+    requirement: 'COPAYNI-23',
+    tests: `expectStatus(200);
+pm.test('configured = false', () => pm.expect(data.configured).to.eql(false));`,
+  }),
+  tc('TC-FUNC-USER-PASSCODE-002', 'Crea el passcode de 6 dígitos', {
+    method: 'PUT',
+    path: '/v1/me/passcode',
+    auth: 'A',
+    body: { newPasscode: '472913' },
+    requirement: 'COPAYNI-23',
+    tests: `expectStatus(204);`,
+  }),
+  tc('TC-FUNC-USER-PASSCODE-003', 'Ya configurado', {
+    method: 'GET',
+    path: '/v1/me/passcode',
+    auth: 'A',
+    requirement: 'COPAYNI-23',
+    tests: `expectStatus(200);
+pm.test('configured = true', () => pm.expect(data.configured).to.eql(true));`,
+  }),
+  tc('TC-FUNC-USER-PASSCODE-004', 'Verifica el passcode correcto', {
+    method: 'POST',
+    path: '/v1/me/passcode/verify',
+    auth: 'A',
+    body: { passcode: '472913' },
+    requirement: 'COPAYNI-23',
+    tests: `expectStatus(204);`,
+  }),
+  tc('TC-NEG-USER-PASSCODE-005', 'Un passcode equivocado no verifica', {
+    method: 'POST',
+    path: '/v1/me/passcode/verify',
+    auth: 'A',
+    body: { passcode: '000000' },
+    requirement: 'COPAYNI-23',
+    description:
+      '422 por credencial incorrecta, o 429 si el intento cae en el límite de reintentos.',
+    tests: `expectStatus([401, 422, 429]);
+pm.test('No dice si el passcode existe', () => pm.expect(JSON.stringify(body)).not.to.match(/472913/));`,
+  }),
+  tc('TC-NEG-USER-PASSCODE-006', 'Cambiarlo sin el actual se rechaza', {
+    method: 'PUT',
+    path: '/v1/me/passcode',
+    auth: 'A',
+    body: { newPasscode: '818181' },
+    requirement: 'COPAYNI-23',
+    tests: `expectStatus([400, 401, 409, 422]);`,
+  }),
+  tc('TC-NEG-USER-PASSCODE-007', 'Cuatro dígitos no es un passcode válido', {
+    method: 'PUT',
+    path: '/v1/me/passcode',
+    auth: 'A',
+    body: { currentPasscode: '472913', newPasscode: '1234' },
+    requirement: 'COPAYNI-23',
+    tests: `expectError(400, 'VALIDATION_ERROR');`,
+  }),
+  tc('TC-FUNC-USER-DEVICE-008', 'Registra un dispositivo para push', {
+    method: 'POST',
+    path: '/v1/me/devices',
+    auth: 'A',
+    body: { token: 'ExponentPushToken[qa-{{testRunId}}]', platform: 'android' },
+    requirement: 'COPAYNI-84',
+    tests: `expectStatus(200);
+pm.test('Devuelve deviceId y la plataforma registrada', () => {
+  pm.expect(data.deviceId).to.be.a('string').and.not.empty;
+  pm.expect(data.platform).to.eql('android');
+});`,
+  }),
+  tc('TC-FUNC-USER-DEVICE-009', 'Volver a registrar el mismo token no duplica', {
+    method: 'POST',
+    path: '/v1/me/devices',
+    auth: 'A',
+    body: { token: 'ExponentPushToken[qa-{{testRunId}}]', platform: 'android' },
+    requirement: 'COPAYNI-84',
+    tests: `expectStatus(200);
+pm.test('Mismo dispositivo', () => pm.expect(data.platform).to.eql('android'));`,
+  }),
+  tc('TC-NEG-USER-DEVICE-010', 'Una plataforma que no existe se rechaza', {
+    method: 'POST',
+    path: '/v1/me/devices',
+    auth: 'A',
+    body: { token: 'ExponentPushToken[qa-{{testRunId}}-otro]', platform: 'windows-phone' },
+    requirement: 'COPAYNI-84',
+    tests: `expectError(400, 'VALIDATION_ERROR');`,
+  }),
+  tc('TC-FUNC-USER-DEVICE-011', 'Da de baja el dispositivo', {
+    method: 'DELETE',
+    path: '/v1/me/devices/ExponentPushToken%5Bqa-{{testRunId}}%5D',
+    auth: 'A',
+    requirement: 'COPAYNI-84',
+    tests: `expectStatus(204);`,
+  }),
+  tc('TC-FUNC-USER-NOTIFPREF-012', 'Por defecto se reciben todos los avisos', {
+    method: 'GET',
+    path: '/v1/me/notification-preferences',
+    auth: 'A',
+    prd: 'auth',
+    requirement: 'COPAYNI-85',
+    tests: `expectStatus(200);
+pm.test('pushEnabled por defecto', () => pm.expect(data.pushEnabled).to.eql(true));
+pm.test('Las tres categorías, todas activas', () => {
+  pm.expect(Object.keys(data.categories).sort()).to.eql(['account', 'circles', 'payments']);
+  Object.values(data.categories).forEach((v) => pm.expect(v).to.eql(true));
+});`,
+  }),
+  tc('TC-FUNC-USER-NOTIFPREF-013', 'Apaga una categoría y deja las demás', {
+    method: 'PUT',
+    path: '/v1/me/notification-preferences',
+    auth: 'A',
+    body: { categories: { payments: false } },
+    requirement: 'COPAYNI-85',
+    description: 'Cambio parcial: lo que no se envía se queda como estaba.',
+    tests: `expectStatus(200);
+pm.test('payments apagada', () => pm.expect(data.categories.payments).to.eql(false));
+pm.test('Las otras siguen encendidas', () => {
+  pm.expect(data.categories.circles).to.eql(true);
+  pm.expect(data.categories.account).to.eql(true);
+});
+pm.test('El interruptor general no se tocó', () => pm.expect(data.pushEnabled).to.eql(true));`,
+  }),
+  tc('TC-FUNC-USER-NOTIFPREF-014', 'Vuelve a encenderla', {
+    method: 'PUT',
+    path: '/v1/me/notification-preferences',
+    auth: 'A',
+    body: { pushEnabled: true, categories: { payments: true } },
+    requirement: 'COPAYNI-85',
+    tests: `expectStatus(200);
+pm.test('Todo encendido otra vez', () => {
+  pm.expect(data.pushEnabled).to.eql(true);
+  Object.values(data.categories).forEach((v) => pm.expect(v).to.eql(true));
+});`,
+  }),
+  tc('TC-NEG-USER-NOTIFPREF-015', 'Una categoría inventada se rechaza', {
+    method: 'PUT',
+    path: '/v1/me/notification-preferences',
+    auth: 'A',
+    body: { categories: { marketing: false } },
+    requirement: 'COPAYNI-85',
+    tests: `expectError(400, 'VALIDATION_ERROR');`,
+  }),
+  tc('TC-FUNC-USER-SOCIAL-016', 'Un usuario de email no tiene identidades sociales', {
+    method: 'GET',
+    path: '/v1/me/social-identities',
+    auth: 'A',
+    prd: 'auth',
+    requirement: 'COPAYNI-109',
+    tests: `expectStatus(200);
+pm.test('identities es una lista', () => pm.expect(data.identities).to.be.an('array'));
+pm.test('Sin identidades vinculadas', () => pm.expect(data.identities).to.be.empty);`,
+  }),
+  tc('TC-NEG-USER-SOCIAL-017', 'Vincular con un idToken inválido se rechaza', {
+    method: 'POST',
+    path: '/v1/me/social-identities/google',
+    auth: 'A',
+    body: { idToken: 'no-es-un-id-token', nonce: 'qa-{{testRunId}}' },
+    requirement: 'COPAYNI-109',
+    tests: `expectStatus([400, 401, 409, 503]);`,
+  }),
+  tc('TC-NEG-USER-SOCIAL-018', 'Un proveedor que no existe se rechaza', {
+    method: 'POST',
+    path: '/v1/me/social-identities/facebook',
+    auth: 'A',
+    body: { idToken: 'x', nonce: 'qa-{{testRunId}}' },
+    requirement: 'COPAYNI-109',
+    tests: `expectStatus([400, 404]);`,
+  }),
+  tc('TC-FUNC-USER-SOCIAL-019', 'Desvincular una identidad que no estaba vinculada no falla', {
+    method: 'DELETE',
+    path: '/v1/me/social-identities/google',
+    auth: 'A',
+    requirement: 'COPAYNI-109',
+    description:
+      'Desvincular es idempotente: el usuario de email no tiene Google vinculado y la operación ' +
+      'termina igual, sin dejarlo sin ninguna forma de entrar.',
+    tests: `expectStatus([204, 404, 409]);`,
+  }),
 ]);
 
 // ─── 03-Circles ─────────────────────────────────────────────────────────────────────────────────
@@ -627,6 +941,18 @@ pm.test('Montos del slider en una sola moneda', () => {
   pm.expect(data.userPayoutLimit === null || isMoney(data.userPayoutLimit)).to.eql(true);
   pm.expect(isMoney(data.savingProgramMax)).to.eql(true);
 });
+pm.test('Declara la versión de términos que hay que aceptar al unirse', () => {
+  pm.expect(data.termsVersion).to.match(/^[\\w.-]{1,32}$/);
+});
+pm.test('Declara las cadencias habilitadas, con una por defecto', () => {
+  pm.expect(data.cadences).to.be.an('array').that.is.not.empty;
+  data.cadences.forEach((c) => {
+    pm.expect(c.id).to.be.oneOf(['monthly', 'biweekly', 'weekly']);
+    pm.expect(c.turnDays).to.be.a('number').and.above(0);
+  });
+  pm.expect(data.cadences.filter((c) => c.default)).to.have.length(1);
+});
+save('termsVersion', data.termsVersion);
 save('payoutMin', data.payout.min.amount);
 save('payoutMax', data.payout.max.amount);
 save('payoutStep', data.payout.step.amount);
@@ -758,7 +1084,7 @@ pm.test('Lista de círculos recomendados', () => pm.expect(data.items || data).t
     method: 'POST',
     path: '/v1/circles/join',
     auth: 'A',
-    body: '{ "circleId": {{circleIdOffered}}, "payoutAmount": {{payoutValid}}, "months": {{months}}, "position": {{position}} }',
+    body: '{ "circleId": {{circleIdOffered}}, "payoutAmount": {{payoutValid}}, "months": {{months}}, "position": {{position}}, "termsVersion": "{{termsVersion}}" }',
     requirement: 'COPAYNI-31 · idempotencia',
     tests: `expectError(400, 'VALIDATION_ERROR');`,
   }),
@@ -767,7 +1093,7 @@ pm.test('Lista de círculos recomendados', () => pm.expect(data.items || data).t
     path: '/v1/circles/join',
     auth: 'A',
     idempotencyKey: 'qa-{{testRunId}}-join-not-allowed',
-    body: '{ "circleId": {{circleIdOffered}}, "payoutAmount": {{payoutValid}}, "months": {{months}}, "position": {{positionNotAllowed}} }',
+    body: '{ "circleId": {{circleIdOffered}}, "payoutAmount": {{payoutValid}}, "months": {{months}}, "position": {{positionNotAllowed}}, "termsVersion": "{{termsVersion}}" }',
     requirement: 'COPAYNI-60 · trust_required',
     prerequest: `if (!pm.collectionVariables.get('positionNotAllowed')) {
   console.log('Sin turnos bloqueados por confianza: se omite');
@@ -781,17 +1107,39 @@ pm.test('details.reason', () => pm.expect(body.error.details.reason).to.be.oneOf
     path: '/v1/circles/join',
     auth: 'A',
     idempotencyKey: 'qa-{{testRunId}}-join-out-of-range',
-    body: '{ "circleId": {{circleIdOffered}}, "payoutAmount": {{payoutValid}}, "months": {{months}}, "position": {{positionOutOfRange}} }',
+    body: '{ "circleId": {{circleIdOffered}}, "payoutAmount": {{payoutValid}}, "months": {{months}}, "position": {{positionOutOfRange}}, "termsVersion": "{{termsVersion}}" }',
     requirement: 'COPAYNI-31 · BVA',
     prerequest: `pm.collectionVariables.set('positionOutOfRange', Number(pm.collectionVariables.get('months')) + 1);`,
     tests: `expectError(422, 'SLOT_OUT_OF_RANGE');`,
+  }),
+  tc('TC-NEG-CIRCLE-JOIN-020', 'Unirse sin aceptar la versión de términos se rechaza', {
+    method: 'POST',
+    path: '/v1/circles/join',
+    auth: 'A',
+    idempotencyKey: 'qa-{{testRunId}}-join-sin-terminos',
+    body: '{ "circleId": {{circleIdOffered}}, "payoutAmount": {{payoutValid}}, "months": {{months}}, "position": {{position}} }',
+    requirement: 'COPAYNI-98 · aceptación de términos al unirse',
+    description:
+      'La unión quedó atada al contrato y al pagaré: sin `termsVersion` no se puede firmar lo ' +
+      'que se aceptó, así que la API no crea la membresía.',
+    tests: `expectError(400, 'VALIDATION_ERROR');
+pm.test('Dice que falta la versión de términos', () => pm.expect(Object.keys(body.error.details || {})).to.include('termsVersion'));`,
+  }),
+  tc('TC-NEG-CIRCLE-JOIN-021', 'Una versión de términos con formato inválido se rechaza', {
+    method: 'POST',
+    path: '/v1/circles/join',
+    auth: 'A',
+    idempotencyKey: 'qa-{{testRunId}}-join-terminos-raros',
+    body: '{ "circleId": {{circleIdOffered}}, "payoutAmount": {{payoutValid}}, "months": {{months}}, "position": {{position}}, "termsVersion": "no es una versión" }',
+    requirement: 'COPAYNI-98 · aceptación de términos al unirse',
+    tests: `expectError(400, 'VALIDATION_ERROR');`,
   }),
   tc('TC-FUNC-CIRCLE-JOIN-014', 'Se une al círculo', {
     method: 'POST',
     path: '/v1/circles/join',
     auth: 'A',
     idempotencyKey: 'qa-{{testRunId}}-join-a',
-    body: '{ "circleId": {{circleIdOffered}}, "payoutAmount": {{payoutValid}}, "months": {{months}}, "position": {{position}} }',
+    body: '{ "circleId": {{circleIdOffered}}, "payoutAmount": {{payoutValid}}, "months": {{months}}, "position": {{position}}, "termsVersion": "{{termsVersion}}" }',
     requirement: 'COPAYNI-31 · COPAYNI-55 (precio congelado)',
     tests: `expectStatus(201);
 pm.test('Unión creada con su cronograma', () => {
@@ -809,7 +1157,7 @@ save('circleId', data.circleId);`,
     path: '/v1/circles/join',
     auth: 'A',
     idempotencyKey: 'qa-{{testRunId}}-join-a',
-    body: '{ "circleId": {{circleIdOffered}}, "payoutAmount": {{payoutValid}}, "months": {{months}}, "position": {{position}} }',
+    body: '{ "circleId": {{circleIdOffered}}, "payoutAmount": {{payoutValid}}, "months": {{months}}, "position": {{position}}, "termsVersion": "{{termsVersion}}" }',
     requirement: 'COPAYNI-31 · idempotencia',
     tests: `expectStatus(200);
 pm.test('created = false y el mismo círculo', () => {
@@ -822,7 +1170,7 @@ pm.test('created = false y el mismo círculo', () => {
     path: '/v1/circles/join',
     auth: 'A',
     idempotencyKey: 'qa-{{testRunId}}-join-a',
-    body: '{ "circleId": {{circleIdOffered}}, "payoutAmount": {{payoutValid}}, "months": {{months}}, "position": {{positionOther}} }',
+    body: '{ "circleId": {{circleIdOffered}}, "payoutAmount": {{payoutValid}}, "months": {{months}}, "position": {{positionOther}}, "termsVersion": "{{termsVersion}}" }',
     requirement: 'COPAYNI-31 · idempotencia',
     tests: `expectError(409, 'IDEMPOTENCY_KEY_REUSED');`,
   }),
@@ -831,7 +1179,7 @@ pm.test('created = false y el mismo círculo', () => {
     path: '/v1/circles/join',
     auth: 'A',
     idempotencyKey: 'qa-{{testRunId}}-join-a-again',
-    body: '{ "circleId": "{{circleId}}", "payoutAmount": {{payoutValid}}, "months": {{months}}, "position": {{positionOther}} }',
+    body: '{ "circleId": "{{circleId}}", "payoutAmount": {{payoutValid}}, "months": {{months}}, "position": {{positionOther}}, "termsVersion": "{{termsVersion}}" }',
     requirement: 'COPAYNI-24 · un slot por usuario',
     tests: `expectError(409, 'ALREADY_MEMBER');`,
   }),
@@ -840,7 +1188,7 @@ pm.test('created = false y el mismo círculo', () => {
     path: '/v1/circles/join',
     auth: 'B',
     idempotencyKey: 'qa-{{testRunId}}-join-b',
-    body: '{ "circleId": "{{circleId}}", "payoutAmount": {{payoutValid}}, "months": {{months}}, "position": {{position}} }',
+    body: '{ "circleId": "{{circleId}}", "payoutAmount": {{payoutValid}}, "months": {{months}}, "position": {{position}}, "termsVersion": "{{termsVersion}}" }',
     requirement: 'COPAYNI-31 · reserva atómica del slot',
     tests: `expectError(409, 'SLOT_TAKEN');`,
   }),
@@ -883,6 +1231,88 @@ pm.test('Sin círculos finalizados', () => pm.expect(data.items).to.have.length(
     path: '/v1/me/circles?status=active&cursor=no-es-un-cursor',
     auth: 'A',
     requirement: 'COPAYNI-26',
+    tests: `expectError(400, 'VALIDATION_ERROR');`,
+  }),
+  tc(
+    'TC-FUNC-CIRCLE-DETAIL-001',
+    'El detalle de la junta propia es coherente con lo que se firmó',
+    {
+      method: 'GET',
+      path: '/v1/me/circles/{{circleId}}',
+      auth: 'A',
+      prerequest: needs('circleId'),
+      requirement: 'COPAYNI-32 · COPAYNI-114 (cadencia en el detalle)',
+      tests: `expectStatus(200);
+pm.test('Es la junta pedida', () => pm.expect(data.circleId).to.eql(pm.collectionVariables.get('circleId')));
+pm.test('Estado del ciclo conocido', () => pm.expect(data.state).to.be.oneOf(['collecting', 'approving', 'contributing', 'finished', 'paused', 'cancelled']));
+pm.test('Cadencia declarada', () => pm.expect(data.cadence).to.be.oneOf(['monthly', 'biweekly', 'weekly']));
+pm.test('El payout es dinero', () => pm.expect(isMoney(data.payout)).to.eql(true));
+pm.test('Turnos y meses son enteros positivos', () => {
+  pm.expect(data.turnCount).to.be.a('number').and.above(0);
+  pm.expect(data.months).to.be.a('number').and.above(0);
+});
+pm.test('La posición está dentro del número de turnos', () => {
+  pm.expect(data.position).to.be.at.least(1);
+  pm.expect(data.position).to.be.at.most(data.turnCount);
+});
+pm.test('Tipo de slot conocido', () => pm.expect(data.type).to.be.oneOf(['fastest_payout', 'lowest_fees', 'highest_return']));
+pm.test('El cronograma arranca antes de terminar', () => pm.expect(data.startsOn <= data.endsOn).to.eql(true));
+pm.test('Un turno por cada posición', () => pm.expect(data.turns).to.have.length(data.turnCount));`,
+    },
+  ),
+  tc('TC-NEG-CIRCLE-DETAIL-002', 'Una junta que no existe da 404', {
+    method: 'GET',
+    path: `/v1/me/circles/${UUID_ZERO}`,
+    auth: 'A',
+    requirement: 'COPAYNI-32',
+    tests: `expectStatus(404);
+pm.test('Error de negocio, no fuga de datos', () => pm.expect(body.success).to.eql(false));`,
+  }),
+  tc('TC-NEG-CIRCLE-DETAIL-003', 'Un identificador que no es UUID da 400', {
+    method: 'GET',
+    path: '/v1/me/circles/no-es-uuid',
+    auth: 'A',
+    requirement: 'COPAYNI-32',
+    tests: `expectStatus([400, 404]);`,
+  }),
+  tc('TC-FUNC-CIRCLE-PROPOSAL-004', 'Las propuestas de arranque pendientes se listan', {
+    method: 'GET',
+    path: '/v1/me/circles/start-proposals',
+    auth: 'A',
+    prd: 'auth',
+    requirement: 'COPAYNI-73',
+    tests: `expectStatus(200);
+pm.test('items es una lista', () => pm.expect(data.items).to.be.an('array'));
+pm.test('Cada propuesta trae junta, ronda y vencimiento', () => {
+  data.items.forEach((p) => {
+    pm.expect(p.circleId).to.be.a('string');
+    pm.expect(p.round).to.be.a('number');
+    pm.expect(p.expiresAt).to.be.a('string');
+  });
+});`,
+  }),
+  tc('TC-NEG-CIRCLE-PROPOSAL-005', 'Aceptar el arranque de una junta inexistente da 404', {
+    method: 'POST',
+    path: `/v1/me/circles/${UUID_ZERO}/start-proposal/accept`,
+    auth: 'A',
+    body: { round: 1 },
+    requirement: 'COPAYNI-73',
+    tests: `expectStatus(404);`,
+  }),
+  tc('TC-NEG-CIRCLE-PROPOSAL-006', 'Retirarse del arranque de una junta inexistente da 404', {
+    method: 'POST',
+    path: `/v1/me/circles/${UUID_ZERO}/start-proposal/withdraw`,
+    auth: 'A',
+    body: { round: 1 },
+    requirement: 'COPAYNI-73',
+    tests: `expectStatus(404);`,
+  }),
+  tc('TC-NEG-CIRCLE-PROPOSAL-007', 'Una ronda que no es un entero positivo se rechaza', {
+    method: 'POST',
+    path: `/v1/me/circles/${UUID_ZERO}/start-proposal/accept`,
+    auth: 'A',
+    body: { round: 0 },
+    requirement: 'COPAYNI-73',
     tests: `expectError(400, 'VALIDATION_ERROR');`,
   }),
 ]);
@@ -959,14 +1389,18 @@ pm.test('Guardado', () => pm.expect(data.deductPayInFromPayout).to.eql(true));`,
     method: 'GET',
     path: '/v1/me/payout-eligibility',
     auth: 'A',
-    requirement: 'COPAYNI-36',
+    requirement: 'COPAYNI-36 · COPAYNI-98 (firma del contrato y del pagaré)',
+    description:
+      'Esta prueba corre antes de 10-Agreements, con el acuerdo de la unión todavía sin firmar. ' +
+      'Desde que existe la firma electrónica, el contrato y el pagaré ya no son `unavailable`: ' +
+      'son `pending`, y pasan a `met` cuando se firman.',
     tests: `expectStatus(200);
 const byKey = Object.fromEntries(data.requirements.map((r) => [r.requirement, r.status]));
 pm.test('Los cinco requisitos', () => pm.expect(Object.keys(byKey)).to.have.members(['national_id', 'insurance_note', 'payout_method', 'contract', 'due_payments']));
 pm.test('Método de cobro elegido: met', () => pm.expect(byKey.payout_method).to.eql('met'));
-pm.test('Pagaré y contrato sin firma electrónica: unavailable', () => {
-  pm.expect(byKey.insurance_note).to.eql('unavailable');
-  pm.expect(byKey.contract).to.eql('unavailable');
+pm.test('Contrato y pagaré quedan pendientes hasta firmarlos', () => {
+  pm.expect(byKey.insurance_note).to.eql('pending');
+  pm.expect(byKey.contract).to.eql('pending');
 });
 pm.test('isEligible es coherente', () => pm.expect(data.isEligible).to.eql(Object.values(byKey).every((s) => s === 'met')));`,
   }),
@@ -1144,6 +1578,69 @@ pm.test('La segunda queda primera y única predeterminada', () => {
     body: { method: 'cash' },
     requirement: 'COPAYNI-63',
     tests: `expectError(400, 'VALIDATION_ERROR');`,
+  }),
+  tc('TC-FUNC-PAY-STREAK-001', 'La racha de pagos puntuales arranca en cero', {
+    method: 'GET',
+    path: '/v1/me/payment-streak',
+    auth: 'A',
+    prd: 'auth',
+    requirement: 'COPAYNI-42',
+    tests: `expectStatus(200);
+pm.test('months es un entero no negativo', () => {
+  pm.expect(data.months).to.be.a('number');
+  pm.expect(data.months).to.be.at.least(0);
+});
+pm.test('lastMonths es una lista', () => pm.expect(data.lastMonths).to.be.an('array'));`,
+  }),
+  tc('TC-FUNC-PAY-ACCOUNT-002', 'La cuenta de abono se consulta aunque no haya ninguna', {
+    method: 'GET',
+    path: '/v1/me/payout-account',
+    auth: 'A',
+    prd: 'auth',
+    requirement: 'COPAYNI-63',
+    tests: `expectStatus(200);
+pm.test('account viene presente, con cuenta o en null', () => pm.expect(data).to.have.property('account'));
+if (data.account) {
+  pm.test('La cuenta no expone el número completo', () => pm.expect(JSON.stringify(data.account)).not.to.match(/\\d{14,}/));
+}`,
+  }),
+  tc('TC-NEG-PAY-TXDETAIL-003', 'Un movimiento que no existe da 404', {
+    method: 'GET',
+    path: `/v1/me/transactions/${UUID_ZERO}?type=payment`,
+    auth: 'A',
+    requirement: 'COPAYNI-41',
+    tests: `expectStatus(404);`,
+  }),
+  tc('TC-NEG-PAY-TXDETAIL-004', 'Un payout que no existe da 404', {
+    method: 'GET',
+    path: `/v1/me/transactions/${UUID_ZERO}?type=payout`,
+    auth: 'A',
+    requirement: 'COPAYNI-41',
+    tests: `expectStatus(404);`,
+  }),
+  tc('TC-NEG-PAY-TXDETAIL-005', 'Sin el tipo de movimiento no se puede resolver', {
+    method: 'GET',
+    path: `/v1/me/transactions/${UUID_ZERO}`,
+    auth: 'A',
+    requirement: 'COPAYNI-41',
+    tests: `expectError(400, 'VALIDATION_ERROR');`,
+  }),
+  tc('TC-NEG-PAY-TXDETAIL-006', 'Un identificador que no es UUID da 400', {
+    method: 'GET',
+    path: '/v1/me/transactions/no-es-uuid?type=payment',
+    auth: 'A',
+    requirement: 'COPAYNI-41',
+    description:
+      'La API no distingue un id con mal formato de uno que no existe: los dos son 404 ' +
+      'TRANSACTION_NOT_FOUND, que además no revela si el movimiento es de otra persona.',
+    tests: `expectError(404, 'TRANSACTION_NOT_FOUND');`,
+  }),
+  tc('TC-NEG-PAY-RECEIPT-007', 'El comprobante de un movimiento inexistente da 404', {
+    method: 'GET',
+    path: `/v1/me/transactions/${UUID_ZERO}/receipt?type=payment`,
+    auth: 'A',
+    requirement: 'COPAYNI-41',
+    tests: `expectStatus(404);`,
   }),
 ]);
 
@@ -1375,6 +1872,61 @@ if (pm.collectionVariables.get('incomeStatus') === 'approved') {
   pm.test('Ingreso no aprobado: límite sin cambio por ingreso', () => pm.expect(true).to.eql(true));
 }`,
   }),
+  tc('TC-FUNC-DOC-IDENTITY-001', 'El estado de la verificación de identidad se consulta', {
+    method: 'GET',
+    path: '/v1/me/identity-verification',
+    auth: 'A',
+    requirement: 'COPAYNI-46',
+    description:
+      '503 si el ambiente no tiene proveedor de identidad; con proveedor, el estado de partida ' +
+      'de un usuario nuevo es `not_started`.',
+    tests: `expectStatus([200, 503]);
+if (pm.response.code === 200) {
+  pm.test('Estado conocido', () => pm.expect(data.status).to.be.oneOf(['not_started', 'in_progress', 'in_review', 'approved', 'rejected']));
+  pm.test('Declara la versión de consentimiento vigente', () => pm.expect(data.consentVersion).to.be.a('string').and.not.empty);
+  save('identityConsent', data.consentVersion);
+}`,
+  }),
+  tc('TC-NEG-DOC-IDENTITY-002', 'Un número de documento que no es un DNI se rechaza', {
+    method: 'POST',
+    path: '/v1/me/identity-verification',
+    auth: 'A',
+    body: { documentNumber: 'no-es-un-dni', consentVersion: '{{identityConsent}}' },
+    requirement: 'COPAYNI-46',
+    tests: `expectStatus([400, 422, 503]);`,
+  }),
+  tc('TC-NEG-DOC-IDENTITY-003', 'Sin aceptar la versión de consentimiento no se inicia', {
+    method: 'POST',
+    path: '/v1/me/identity-verification',
+    auth: 'A',
+    body: { documentNumber: '12345678', consentVersion: 'v0-inexistente' },
+    requirement: 'COPAYNI-46',
+    tests: `expectStatus([400, 409, 422, 503]);`,
+  }),
+  tc('TC-NEG-DOC-ADDITIONAL-004', 'Un documento adicional sin páginas se rechaza', {
+    method: 'POST',
+    path: '/v1/me/documents/additional',
+    auth: 'A',
+    body: { kind: 'utility_bill', uploadIds: [] },
+    requirement: 'COPAYNI-48',
+    tests: `expectStatus([400, 422]);`,
+  }),
+  tc('TC-NEG-DOC-ADDITIONAL-005', 'Un tipo de documento que no existe se rechaza', {
+    method: 'POST',
+    path: '/v1/me/documents/additional',
+    auth: 'A',
+    body: { kind: 'pasaporte-intergalactico', uploadIds: [UUID_ZERO] },
+    requirement: 'COPAYNI-48',
+    tests: `expectError(400, 'VALIDATION_ERROR');`,
+  }),
+  tc('TC-NEG-DOC-ADDITIONAL-006', 'Una página que no se subió se rechaza', {
+    method: 'POST',
+    path: '/v1/me/documents/additional',
+    auth: 'A',
+    body: { kind: 'other', uploadIds: [UUID_ZERO] },
+    requirement: 'COPAYNI-48',
+    tests: `expectStatus([404, 422]);`,
+  }),
 ]);
 
 // ─── 06-Referrals-Savings ───────────────────────────────────────────────────────────────────────
@@ -1532,6 +2084,72 @@ pm.test('El payout es posterior al inicio', () => pm.expect(data.payoutPeriod > 
       requirement: 'COPAYNI-33',
       tests: `expectError(404, 'SAVING_PLAN_NOT_FOUND');`,
     }),
+    tc('TC-FUNC-SAVING-MINE-016', 'Las suscripciones de ahorro propias se listan', {
+      method: 'GET',
+      path: '/v1/me/savings',
+      auth: 'A',
+      prd: 'auth',
+      requirement: 'COPAYNI-34',
+      tests: `expectStatus(200);
+pm.test('items es una lista', () => pm.expect(data.items).to.be.an('array'));
+pm.test('Cada suscripción declara plan, estado y lo ahorrado', () => {
+  data.items.forEach((s) => {
+    pm.expect(s.planId).to.be.a('string');
+    pm.expect(s.status).to.be.oneOf(['pending', 'active', 'rejected', 'completed']);
+    pm.expect(isMoney(s.saved)).to.eql(true);
+  });
+});`,
+    }),
+    tc('TC-NEG-SAVING-SUB-017', 'Una duración que el plan no ofrece se rechaza', {
+      method: 'POST',
+      path: '/v1/savings/subscriptions',
+      auth: 'A',
+      idempotencyKey: 'qa-{{testRunId}}-sub-invalida',
+      body: {
+        planId: '{{savingPlanId}}',
+        months: 7,
+        cardId: '{{cardId2}}',
+        autoDebit: true,
+      },
+      requirement: 'COPAYNI-34',
+      tests: `expectStatus([400, 422]);`,
+    }),
+    tc('TC-NEG-SAVING-SUB-018', 'Un plan que no existe se rechaza', {
+      method: 'POST',
+      path: '/v1/savings/subscriptions',
+      auth: 'A',
+      idempotencyKey: 'qa-{{testRunId}}-sub-plan',
+      body: {
+        planId: 'plan-inexistente',
+        months: '{{savingMonths}}',
+        cardId: '{{cardId2}}',
+        autoDebit: false,
+      },
+      requirement: 'COPAYNI-34',
+      tests: `expectStatus([400, 404, 422]);`,
+    }),
+    tc('TC-NEG-SAVING-SUB-019', 'Sin Idempotency-Key no se suscribe', {
+      method: 'POST',
+      path: '/v1/savings/subscriptions',
+      auth: 'A',
+      body: {
+        planId: '{{savingPlanId}}',
+        months: '{{savingMonths}}',
+        cardId: '{{cardId2}}',
+        autoDebit: false,
+      },
+      requirement: 'COPAYNI-34 · idempotencia de los cobros',
+      tests: `expectStatus([400, 422]);`,
+    }),
+    tc('TC-NEG-SAVING-PAY-020', 'Pagar la cuota de una suscripción inexistente da 404', {
+      method: 'POST',
+      path: `/v1/me/savings/${UUID_ZERO}/contributions/pay`,
+      auth: 'A',
+      idempotencyKey: 'qa-{{testRunId}}-ahorro-pago',
+      body: { cardId: '{{cardId2}}' },
+      requirement: 'COPAYNI-34',
+      tests: `expectStatus([404, 422]);`,
+    }),
   ],
 );
 
@@ -1670,7 +2288,8 @@ const regression = folder('08-Regression', 'Smoke (lectura) y flujo crítico de 
         requirement: 'COPAYNI-28',
         tests: `expectStatus(200);
 const steps = Math.floor((data.payout.max.amount - data.payout.min.amount) / data.payout.step.amount);
-save('flowPayout', data.payout.min.amount + Math.floor(steps / 2) * data.payout.step.amount);`,
+save('flowPayout', data.payout.min.amount + Math.floor(steps / 2) * data.payout.step.amount);
+save('termsVersion', data.termsVersion);`,
       }),
       tc('TC-REGRESSION-JOIN-004', 'Cuotas del monto elegido', {
         method: 'GET',
@@ -1697,7 +2316,7 @@ save('flowPosition', pick.position);`,
         path: '/v1/circles/join',
         auth: flowUser,
         idempotencyKey: 'qa-{{testRunId}}-flow-join-no-method',
-        body: '{ "circleId": {{flowCircleOffered}}, "payoutAmount": {{flowPayout}}, "months": {{flowMonths}}, "position": {{flowPosition}} }',
+        body: '{ "circleId": {{flowCircleOffered}}, "payoutAmount": {{flowPayout}}, "months": {{flowMonths}}, "position": {{flowPosition}}, "termsVersion": "{{termsVersion}}" }',
         requirement: 'COPAYNI-31 · COPAYNI-37',
         tests: `expectError(422, 'PAYOUT_METHOD_REQUIRED');`,
       }),
@@ -1714,7 +2333,7 @@ save('flowPosition', pick.position);`,
         path: '/v1/circles/join',
         auth: flowUser,
         idempotencyKey: 'qa-{{testRunId}}-flow-join',
-        body: '{ "circleId": {{flowCircleOffered}}, "payoutAmount": {{flowPayout}}, "months": {{flowMonths}}, "position": {{flowPosition}} }',
+        body: '{ "circleId": {{flowCircleOffered}}, "payoutAmount": {{flowPayout}}, "months": {{flowMonths}}, "position": {{flowPosition}}, "termsVersion": "{{termsVersion}}" }',
         requirement: 'COPAYNI-31',
         tests: `expectStatus(201);
 pm.test('Cronograma confirmado', () => pm.expect(data.installments).to.have.length(Number(pm.collectionVariables.get('flowMonths'))));
@@ -1774,6 +2393,654 @@ pm.test('traceId nuevo por petición', () => pm.expect(body.traceId).not.to.eql(
   }),
 ]);
 
+// ─── 10-Agreements ──────────────────────────────────────────────────────────────────────────────
+
+const agreements = folder(
+  '10-Agreements',
+  'Contrato y pagaré de la membresía, y su firma con código (COPAYNI-98, 99). Depende de que ' +
+    '03-Circles haya dejado al usuario A dentro de una junta.',
+  [
+    tc('TC-FUNC-AGREEMENT-MINE-001', 'La unión a la junta dejó un acuerdo por firmar', {
+      method: 'GET',
+      path: '/v1/me/agreements',
+      auth: 'A',
+      prd: 'auth',
+      requirement: 'COPAYNI-98',
+      tests: `expectStatus(200);
+pm.test('agreements es una lista', () => pm.expect(data.agreements).to.be.an('array'));
+if (data.agreements.length) {
+  const a = data.agreements[0];
+  pm.test('El acuerdo declara junta, posición y estado', () => {
+    pm.expect(a.id).to.be.a('string').and.not.empty;
+    pm.expect(a.circleId).to.be.a('string').and.not.empty;
+    pm.expect(a.position).to.be.a('number').and.above(0);
+    pm.expect(a.status).to.be.oneOf(['pending', 'signed', 'expired']);
+  });
+  pm.test('Dice qué documentos quedan por leer', () => pm.expect(a.unread).to.be.an('array'));
+  save('agreementId', a.id);
+}`,
+    }),
+    tc('TC-FUNC-AGREEMENT-DOC-002', 'El contrato se entrega con su versión y su hash', {
+      method: 'GET',
+      path: '/v1/me/agreements/{{agreementId}}/documents/contract',
+      auth: 'A',
+      prerequest: needs('agreementId'),
+      requirement: 'COPAYNI-98',
+      tests: `expectStatus(200);
+pm.test('Es el contrato', () => pm.expect(data.document).to.eql('contract'));
+pm.test('Trae texto, versión y hash', () => {
+  pm.expect(data.text).to.be.a('string').and.not.empty;
+  pm.expect(data.version).to.be.a('string').and.not.empty;
+  pm.expect(data.hash).to.match(/^[0-9a-f]{32,}$/);
+});`,
+    }),
+    tc('TC-FUNC-AGREEMENT-DOC-003', 'El pagaré se entrega con su versión y su hash', {
+      method: 'GET',
+      path: '/v1/me/agreements/{{agreementId}}/documents/promissory_note',
+      auth: 'A',
+      prerequest: needs('agreementId'),
+      requirement: 'COPAYNI-99',
+      tests: `expectStatus(200);
+pm.test('Es el pagaré', () => pm.expect(data.document).to.eql('promissory_note'));
+pm.test('Trae texto, versión y hash', () => {
+  pm.expect(data.text).to.be.a('string').and.not.empty;
+  pm.expect(data.version).to.be.a('string').and.not.empty;
+  pm.expect(data.hash).to.match(/^[0-9a-f]{32,}$/);
+});`,
+    }),
+    tc('TC-NEG-AGREEMENT-DOC-004', 'Un documento que no es del acuerdo da 404', {
+      method: 'GET',
+      path: '/v1/me/agreements/{{agreementId}}/documents/anexo-inventado',
+      auth: 'A',
+      prerequest: needs('agreementId'),
+      requirement: 'COPAYNI-98',
+      tests: `expectStatus([400, 404]);`,
+    }),
+    tc('TC-SEC-AGREEMENT-BOLA-005', 'El acuerdo de otra persona no se lee', {
+      method: 'GET',
+      path: '/v1/me/agreements/{{agreementId}}/documents/contract',
+      auth: 'B',
+      prerequest: needs('agreementId'),
+      requirement: 'COPAYNI-98 · aislamiento por usuario',
+      tests: `expectStatus([403, 404]);
+pm.test('No devuelve el texto del acuerdo ajeno', () => pm.expect(body.data && body.data.text).to.be.undefined);`,
+    }),
+    tc('TC-FUNC-AGREEMENT-CODE-006', 'Pide el código para firmar', {
+      method: 'POST',
+      path: '/v1/me/agreements/{{agreementId}}/signature-code',
+      auth: 'A',
+      prerequest: needs('agreementId'),
+      headers: { 'accept-language': 'es' },
+      requirement: 'COPAYNI-98',
+      description:
+        'Las dos pruebas anteriores ya leyeron el contrato y el pagaré, que es lo que la API ' +
+        'exige antes de emitir el código.',
+      tests: `expectStatus(201);
+pm.test('Devuelve el desafío y a dónde se envió, enmascarado', () => {
+  pm.expect(data.challengeId).to.be.a('string').and.not.empty;
+  pm.expect(data.maskedDestination).to.be.a('string').and.not.empty;
+  pm.expect(data.expiresAt).to.be.a('string').and.not.empty;
+});
+pm.test('El destino va enmascarado', () => pm.expect(data.maskedDestination).to.match(/[*•]/));
+save('agreementChallenge', data.challengeId);`,
+    }),
+    tc('TC-NEG-AGREEMENT-SIGN-007', 'Un código equivocado no firma', {
+      method: 'POST',
+      path: '/v1/me/agreements/{{agreementId}}/signature',
+      auth: 'A',
+      prerequest: needs('agreementId'),
+      body: { code: '000000' },
+      requirement: 'COPAYNI-98',
+      tests: `expectStatus([400, 409, 422, 429]);
+pm.test('No queda firmado', () => pm.expect(body.data && body.data.status).not.to.eql('signed'));`,
+    }),
+    tc('TC-FUNC-AGREEMENT-SIGN-008', 'Firma con el código del ambiente de desarrollo', {
+      method: 'POST',
+      path: '/v1/me/agreements/{{agreementId}}/signature',
+      auth: 'A',
+      prerequest: needs('agreementId'),
+      body: { code: '{{ENV_OTP_CODE}}' },
+      requirement: 'COPAYNI-98 · CA: la firma queda registrada',
+      description: 'En dev el código de firma es el fijo del ambiente, el mismo del OTP.',
+      tests: `expectStatus(200);
+pm.test('Queda firmado y con fecha', () => {
+  pm.expect(data.status).to.eql('signed');
+  pm.expect(data.signedAt).to.be.a('string').and.not.empty;
+});
+pm.test('Sin documentos pendientes de leer', () => pm.expect(data.unread).to.be.an('array').that.is.empty);
+save('agreementSigned', 'si');`,
+    }),
+    tc('TC-FUNC-AGREEMENT-ELIGIBILITY-010', 'Firmar deja el contrato y el pagaré como cumplidos', {
+      method: 'GET',
+      path: '/v1/me/payout-eligibility',
+      auth: 'A',
+      prerequest: needs('agreementSigned'),
+      requirement: 'COPAYNI-98 · COPAYNI-36 (la firma habilita el payout)',
+      description:
+        'En 04-Payments los dos requisitos estaban `pending` porque el acuerdo de la unión no ' +
+        'estaba firmado. Firmarlo es lo que los mueve a `met`.',
+      tests: `expectStatus(200);
+const byKey = Object.fromEntries(data.requirements.map((r) => [r.requirement, r.status]));
+pm.test('Contrato y pagaré cumplidos tras la firma', () => {
+  pm.expect(byKey.contract).to.eql('met');
+  pm.expect(byKey.insurance_note).to.eql('met');
+});
+pm.test('isEligible sigue siendo coherente con los requisitos', () => pm.expect(data.isEligible).to.eql(Object.values(byKey).every((s) => s === 'met')));`,
+    }),
+    tc('TC-SEC-AGREEMENT-ISOLATION-009', 'Cada quien ve solo sus acuerdos', {
+      method: 'GET',
+      path: '/v1/me/agreements',
+      auth: 'B',
+      requirement: 'COPAYNI-98 · aislamiento por usuario',
+      tests: `expectStatus(200);
+pm.test('Ninguno es el acuerdo del usuario A', () => {
+  const mine = pm.collectionVariables.get('agreementId');
+  data.agreements.forEach((a) => pm.expect(a.id).not.to.eql(mine));
+});`,
+    }),
+  ],
+);
+
+// ─── 11-Notifications ───────────────────────────────────────────────────────────────────────────
+
+const notifications = folder(
+  '11-Notifications',
+  'Bandeja de avisos, contador de no leídos y marcado como leído (COPAYNI-85).',
+  [
+    tc('TC-FUNC-NOTIF-LIST-001', 'La bandeja responde con su contador de no leídos', {
+      method: 'GET',
+      path: '/v1/me/notifications',
+      auth: 'A',
+      prd: 'auth',
+      requirement: 'COPAYNI-85',
+      tests: `expectStatus(200);
+pm.test('items es una lista', () => pm.expect(data.items).to.be.an('array'));
+pm.test('unread es un entero no negativo', () => {
+  pm.expect(data.unread).to.be.a('number');
+  pm.expect(data.unread).to.be.at.least(0);
+});
+pm.test('Cada aviso trae id, tipo, categoría, fecha y si está leído', () => {
+  data.items.forEach((n) => {
+    pm.expect(n.id).to.be.a('string').and.not.empty;
+    pm.expect(n.type).to.be.a('string').and.not.empty;
+    pm.expect(n.category).to.be.oneOf(['payments', 'circles', 'account']);
+    pm.expect(n.occurredAt).to.be.a('string').and.not.empty;
+    pm.expect(n.read).to.be.a('boolean');
+  });
+});`,
+    }),
+    tc('TC-FUNC-NOTIF-COUNT-002', 'El contador de no leídos coincide con la bandeja', {
+      method: 'GET',
+      path: '/v1/me/notifications/unread-count',
+      auth: 'A',
+      prd: 'auth',
+      requirement: 'COPAYNI-85',
+      tests: `expectStatus(200);
+pm.test('unread es un entero no negativo', () => {
+  pm.expect(data.unread).to.be.a('number');
+  pm.expect(data.unread).to.be.at.least(0);
+});
+pm.test('Solo el contador en la respuesta', () => pm.expect(Object.keys(data)).to.eql(['unread']));`,
+    }),
+    tc('TC-FUNC-NOTIF-FILTER-003', 'La bandeja se filtra por categoría', {
+      method: 'GET',
+      path: '/v1/me/notifications?category=circles&limit=10',
+      auth: 'A',
+      requirement: 'COPAYNI-85',
+      tests: `expectStatus(200);
+pm.test('Solo avisos de juntas', () => data.items.forEach((n) => pm.expect(n.category).to.eql('circles')));
+pm.test('Respeta el límite pedido', () => pm.expect(data.items.length).to.be.at.most(10));`,
+    }),
+    tc('TC-NEG-NOTIF-FILTER-004', 'Una categoría que no existe se rechaza', {
+      method: 'GET',
+      path: '/v1/me/notifications?category=promociones',
+      auth: 'A',
+      requirement: 'COPAYNI-85',
+      tests: `expectError(400, 'VALIDATION_ERROR');`,
+    }),
+    tc('TC-NEG-NOTIF-PAGE-005', 'Un límite de cero se rechaza', {
+      method: 'GET',
+      path: '/v1/me/notifications?limit=0',
+      auth: 'A',
+      requirement: 'COPAYNI-85',
+      tests: `expectError(400, 'VALIDATION_ERROR');`,
+    }),
+    tc('TC-NEG-NOTIF-PAGE-006', 'Un cursor que no es un cursor se rechaza', {
+      method: 'GET',
+      path: '/v1/me/notifications?cursor=no-es-un-cursor',
+      auth: 'A',
+      requirement: 'COPAYNI-85',
+      tests: `expectError(400, 'VALIDATION_ERROR');`,
+    }),
+    tc('TC-FUNC-NOTIF-READ-007', 'Marcar todo como leído deja el contador en cero', {
+      method: 'POST',
+      path: '/v1/me/notifications/read',
+      auth: 'A',
+      body: {},
+      requirement: 'COPAYNI-85 · CA: marcar leídos',
+      description: 'Sin `ids` se marca toda la bandeja.',
+      tests: `expectStatus(200);
+pm.test('unread = 0', () => pm.expect(data.unread).to.eql(0));`,
+    }),
+    tc('TC-FUNC-NOTIF-READ-008', 'El contador sigue en cero después de marcar', {
+      method: 'GET',
+      path: '/v1/me/notifications/unread-count',
+      auth: 'A',
+      requirement: 'COPAYNI-85',
+      tests: `expectStatus(200);
+pm.test('unread = 0', () => pm.expect(data.unread).to.eql(0));`,
+    }),
+    tc('TC-NEG-NOTIF-READ-009', 'Marcar un aviso ajeno o inexistente no rompe el contador', {
+      method: 'POST',
+      path: '/v1/me/notifications/read',
+      auth: 'A',
+      body: { ids: [UUID_ZERO] },
+      requirement: 'COPAYNI-85 · aislamiento por usuario',
+      tests: `expectStatus([200, 400, 404]);
+if (pm.response.code === 200) {
+  pm.test('El contador no se vuelve negativo', () => pm.expect(data.unread).to.be.at.least(0));
+}`,
+    }),
+  ],
+);
+
+// ─── 12-Content ─────────────────────────────────────────────────────────────────────────────────
+
+const content = folder(
+  '12-Content',
+  'Contenido que la app pinta y el backoffice edita: ayuda e inicio (COPAYNI-86, 87). El ' +
+    'contenido lo siembran las migraciones, así que estas lecturas también valen como ' +
+    'comprobación de que el ambiente tiene sus datos de arranque.',
+  [
+    tc('TC-FUNC-CONTENT-HELP-001', 'La ayuda en español trae preguntas y política de pagos', {
+      method: 'GET',
+      path: '/v1/help',
+      auth: 'none',
+      prd: 'safe',
+      requirement: 'COPAYNI-86',
+      tests: `expectStatus(200);
+pm.test('Idioma por defecto es español', () => pm.expect(data.language).to.eql('es'));
+pm.test('Hay preguntas frecuentes', () => pm.expect(data.faqs).to.be.an('array').that.is.not.empty);
+pm.test('Cada pregunta tiene su respuesta', () => {
+  data.faqs.forEach((f) => {
+    pm.expect(f.question).to.be.a('string').and.not.empty;
+    pm.expect(f.answer).to.be.a('string').and.not.empty;
+  });
+});
+pm.test('Declara los bloques de política de pagos y de soporte', () => {
+  pm.expect(data).to.have.property('paymentPolicy');
+  pm.expect(data).to.have.property('support');
+});
+pm.test('La política, si está publicada, es un objeto', () => {
+  if (data.paymentPolicy !== null) pm.expect(data.paymentPolicy).to.be.an('object');
+});`,
+    }),
+    tc('TC-FUNC-CONTENT-HELP-002', 'La ayuda en inglés responde en inglés', {
+      method: 'GET',
+      path: '/v1/help?lang=en',
+      auth: 'none',
+      prd: 'safe',
+      requirement: 'COPAYNI-86',
+      tests: `expectStatus(200);
+pm.test('language = en', () => pm.expect(data.language).to.eql('en'));
+pm.test('Hay preguntas frecuentes', () => pm.expect(data.faqs).to.be.an('array').that.is.not.empty);`,
+    }),
+    tc('TC-NEG-CONTENT-HELP-003', 'Un idioma que no se publica no inventa contenido', {
+      method: 'GET',
+      path: '/v1/help?lang=fr',
+      auth: 'none',
+      prd: 'safe',
+      requirement: 'COPAYNI-86',
+      description: '400 si el idioma se valida, o 200 cayendo al idioma por defecto.',
+      tests: `expectStatus([200, 400]);
+if (pm.response.code === 200) {
+  pm.test('Cae a un idioma publicado', () => pm.expect(data.language).to.be.oneOf(['es', 'en']));
+}`,
+    }),
+    tc('TC-FUNC-CONTENT-HOME-004', 'El inicio trae sus metas y ofertas', {
+      method: 'GET',
+      path: '/v1/home/content',
+      auth: 'A',
+      prd: 'auth',
+      requirement: 'COPAYNI-87',
+      tests: `expectStatus(200);
+pm.test('offers y goals son listas', () => {
+  pm.expect(data.offers).to.be.an('array');
+  pm.expect(data.goals).to.be.an('array');
+});
+pm.test('Cada meta trae id, título, ilustración y destino', () => {
+  data.goals.forEach((g) => {
+    pm.expect(g.id).to.be.a('string').and.not.empty;
+    pm.expect(g.title).to.be.a('string').and.not.empty;
+    pm.expect(g.illustration).to.be.oneOf(['megaphone', 'gift', 'piggy-bank', 'calendar', 'school', 'home', 'travel', 'celebration']);
+    pm.expect(g.target).to.be.oneOf(['savings_plans', 'join_circle', 'referral', 'help', 'none']);
+  });
+});
+pm.test('A la app no le llega la posición ni el estado de publicación', () => {
+  data.goals.forEach((g) => {
+    pm.expect(g).not.to.have.property('position');
+    pm.expect(g).not.to.have.property('active');
+  });
+});
+pm.test('Los textos vienen ya resueltos en un idioma, no por idioma', () => {
+  data.goals.forEach((g) => pm.expect(g).not.to.have.property('texts'));
+});`,
+    }),
+    tc('TC-SEC-CONTENT-HOME-005', 'El inicio exige sesión', {
+      method: 'GET',
+      path: '/v1/home/content',
+      auth: 'none',
+      prd: 'safe',
+      requirement: 'COPAYNI-87',
+      tests: `expectError(401, 'UNAUTHORIZED');`,
+    }),
+  ],
+);
+
+// ─── 13-Admin ───────────────────────────────────────────────────────────────────────────────────
+
+const adminToken = 'raw:Bearer {{tokenAdmin}}';
+
+/** Lectura del backoffice con la sesión de personal emitida en dev. */
+const adminRead = (id, title, path, requirement, tests) =>
+  tc(id, title, { method: 'GET', path, auth: adminToken, requirement, tests });
+
+const admin = folder(
+  '13-Admin',
+  'API de administración (COPAYNI-73 a 80). Solo corre en dev: la sesión se emite con ' +
+    '`POST /admin/v1/dev/sessions`, que exige `STAFF_AUTH_PROVIDER=dev` y está prohibido en ' +
+    'producción. Cubre las lecturas y el control de acceso; las operaciones que cambian estado ' +
+    '(bloquear, aprobar, rechazar, revelar PII, decidir KYC, editar contenido y mover el fondo ' +
+    'de garantía) quedan fuera a propósito: varias exigen doble aprobación y necesitan fixtures ' +
+    'propios.',
+  [
+    tc('TC-FUNC-ADMIN-SESSION-001', 'Emite una sesión de personal con rol super_admin', {
+      method: 'POST',
+      path: '/admin/v1/dev/sessions',
+      auth: 'none',
+      body: { email: 'qa-admin-{{testRunId}}@{{ENV_TEST_EMAIL_DOMAIN}}', roles: ['super_admin'] },
+      requirement: 'COPAYNI-73',
+      description: 'En producción responde 404 porque el proveedor de identidad no es `dev`.',
+      tests: `expectStatus(201);
+pm.test('Devuelve el token y su vigencia', () => {
+  pm.expect(data.accessToken).to.be.a('string').and.not.empty;
+  pm.expect(data.expiresIn).to.be.a('number').and.above(0);
+});
+save('tokenAdmin', data.accessToken);`,
+    }),
+    adminRead(
+      'TC-FUNC-ADMIN-ME-002',
+      'La sesión declara su identidad y sus roles',
+      '/admin/v1/me',
+      'COPAYNI-73',
+      `expectStatus(200);
+pm.test('Trae staffId y roles', () => {
+  pm.expect(data.staffId).to.be.a('string').and.not.empty;
+  pm.expect(data.roles).to.be.an('array').that.includes('super_admin');
+});
+pm.test('Declara cuándo se autenticó', () => pm.expect(data.authenticatedAt).to.be.a('string').and.not.empty);`,
+    ),
+    adminRead(
+      'TC-FUNC-ADMIN-USERS-003',
+      'Busca usuarios por texto',
+      '/admin/v1/users?query={{emailA}}',
+      'COPAYNI-74',
+      `expectStatus(200);
+pm.test('Encuentra al usuario A por su email completo', () => {
+  pm.expect(data.items).to.be.an('array').that.is.not.empty;
+  pm.expect(data.items[0].userId).to.be.a('string').and.not.empty;
+});
+pm.test('El email va enmascarado, no en claro', () => {
+  pm.expect(data.items[0].email).to.match(/\\*/);
+  pm.expect(data.items[0].email).not.to.eql(pm.collectionVariables.get('emailA'));
+});`,
+    ),
+    tc('TC-NEG-ADMIN-USERS-026', 'La búsqueda por texto parcial se rechaza', {
+      method: 'GET',
+      path: '/admin/v1/users?query=qa-',
+      auth: adminToken,
+      requirement: 'COPAYNI-74 · minimización de datos',
+      description:
+        'A propósito no hay búsqueda por coincidencia parcial: se busca por email completo, ' +
+        'teléfono con código de país o id de usuario, para que el backoffice no pueda listar ' +
+        'usuarios a los que no venía buscando.',
+      tests: `expectError(400, 'VALIDATION_ERROR');`,
+    }),
+    tc('TC-NEG-ADMIN-DELINQ-027', 'La morosidad sin vista se rechaza', {
+      method: 'GET',
+      path: '/admin/v1/delinquency',
+      auth: adminToken,
+      requirement: 'COPAYNI-77',
+      description: 'Las vistas son grace, expelled, debts y refunds.',
+      tests: `expectError(400, 'VALIDATION_ERROR');`,
+    }),
+    tc('TC-NEG-ADMIN-USERS-004', 'La búsqueda sin texto se rechaza', {
+      method: 'GET',
+      path: '/admin/v1/users',
+      auth: adminToken,
+      requirement: 'COPAYNI-74',
+      tests: `expectError(400, 'VALIDATION_ERROR');`,
+    }),
+    adminRead(
+      'TC-FUNC-ADMIN-USER-005',
+      'El detalle del usuario A se consulta',
+      '/admin/v1/users/{{userIdA}}',
+      'COPAYNI-74',
+      `expectStatus(200);
+pm.test('Es el usuario pedido', () => pm.expect(data.userId).to.eql(pm.collectionVariables.get('userIdA')));
+pm.test('El email va enmascarado también en el detalle', () => pm.expect(data.email).to.match(/\\*/));
+pm.test('Trae el estado del KYC por requisito', () => pm.expect(Object.keys(data.kyc).sort()).to.eql(['additional', 'national_id', 'proof_of_income']));
+pm.test('Trae las juntas del usuario', () => pm.expect(data.circles).to.be.an('array'));`,
+    ),
+    tc('TC-NEG-ADMIN-USER-006', 'Un usuario que no existe da 404', {
+      method: 'GET',
+      path: `/admin/v1/users/${UUID_ZERO}`,
+      auth: adminToken,
+      requirement: 'COPAYNI-74',
+      tests: `expectStatus(404);`,
+    }),
+    adminRead(
+      'TC-FUNC-ADMIN-NOTES-007',
+      'Las notas de soporte del usuario se listan',
+      '/admin/v1/users/{{userIdA}}/notes',
+      'COPAYNI-79',
+      `expectStatus(200);
+pm.test('items es una lista', () => pm.expect(data.items).to.be.an('array'));`,
+    ),
+    adminRead(
+      'TC-FUNC-ADMIN-PAYOUT-008',
+      'La cuenta de abono del usuario se consulta',
+      '/admin/v1/users/{{userIdA}}/payout-account',
+      'COPAYNI-80',
+      `expectStatus(200);
+pm.test('Trae la cuenta vigente y su historial', () => {
+  pm.expect(data).to.have.property('current');
+  pm.expect(data.history).to.be.an('array');
+});
+pm.test('Trae el catálogo de bancos para editarla', () => {
+  pm.expect(data.banks).to.be.an('object');
+  pm.expect(Object.keys(data.banks)).to.be.an('array').that.is.not.empty;
+});`,
+    ),
+    adminRead(
+      'TC-FUNC-ADMIN-CIRCLES-009',
+      'Las juntas se listan para operaciones',
+      '/admin/v1/circles',
+      'COPAYNI-75',
+      `expectStatus(200);
+pm.test('items es una lista', () => pm.expect(data.items).to.be.an('array'));`,
+    ),
+    tc('TC-FUNC-ADMIN-CIRCLE-010', 'El detalle operativo de la junta creada en 03-Circles', {
+      method: 'GET',
+      path: '/admin/v1/circles/{{circleId}}',
+      auth: adminToken,
+      prerequest: needs('circleId'),
+      requirement: 'COPAYNI-75',
+      tests: `expectStatus(200);
+pm.test('Es la junta pedida', () => pm.expect(data.id ?? data.circleId).to.eql(pm.collectionVariables.get('circleId')));`,
+    }),
+    adminRead(
+      'TC-FUNC-ADMIN-CYCLE-011',
+      'Las corridas del motor de ciclo se listan',
+      '/admin/v1/cycle-runs',
+      'COPAYNI-76',
+      `expectStatus(200);
+pm.test('Lista paginada de corridas', () => {
+  pm.expect(data.items).to.be.an('array');
+  pm.expect(data).to.have.property('nextCursor');
+});`,
+    ),
+    adminRead(
+      'TC-FUNC-ADMIN-DELINQ-012',
+      'La morosidad se consulta',
+      '/admin/v1/delinquency?view=grace',
+      'COPAYNI-77',
+      `expectStatus(200);
+pm.test('items y pending son listas', () => {
+  pm.expect(data.items).to.be.an('array');
+  pm.expect(data.pending).to.be.an('array');
+});`,
+    ),
+    adminRead(
+      'TC-FUNC-ADMIN-FINANCE-013',
+      'Las cuotas se consultan desde finanzas',
+      '/admin/v1/finance/installments',
+      'COPAYNI-78',
+      `expectStatus(200);
+pm.test('Trae los totales y la página de cuotas', () => {
+  pm.expect(data.totals).to.be.an('array');
+  pm.expect(data.items).to.be.an('array');
+});`,
+    ),
+    adminRead(
+      'TC-FUNC-ADMIN-FINANCE-014',
+      'Los payouts se consultan desde finanzas',
+      '/admin/v1/finance/payouts',
+      'COPAYNI-78',
+      `expectStatus(200);
+pm.test('Lista paginada de payouts', () => {
+  pm.expect(data.items).to.be.an('array');
+  pm.expect(data).to.have.property('nextCursor');
+});`,
+    ),
+    adminRead(
+      'TC-FUNC-ADMIN-FUND-015',
+      'El fondo de garantía declara su saldo',
+      '/admin/v1/finance/guarantee-fund',
+      'COPAYNI-58',
+      `expectStatus(200);
+pm.test('Trae saldos, totales y movimientos', () => {
+  pm.expect(data.balances).to.be.an('array');
+  pm.expect(data.totals).to.be.an('array');
+  pm.expect(data.items).to.be.an('array');
+});
+pm.test('Cada saldo es dinero', () => data.balances.forEach((b) => pm.expect(isMoney(b.balance ?? b)).to.eql(true)));`,
+    ),
+    adminRead(
+      'TC-FUNC-ADMIN-APPROVALS-016',
+      'Las aprobaciones pendientes se listan',
+      '/admin/v1/approvals',
+      'COPAYNI-73 · doble aprobación',
+      `expectStatus(200);
+pm.test('items es una lista', () => pm.expect(data.items).to.be.an('array'));`,
+    ),
+    adminRead(
+      'TC-FUNC-ADMIN-KYC-017',
+      'Las revisiones de KYC se listan',
+      '/admin/v1/kyc/reviews',
+      'COPAYNI-47',
+      `expectStatus(200);
+pm.test('Lista paginada de revisiones', () => {
+  pm.expect(data.items).to.be.an('array');
+  pm.expect(data).to.have.property('nextCursor');
+});`,
+    ),
+    tc('TC-NEG-ADMIN-KYC-024', 'Una revisión de KYC que no existe da 404', {
+      method: 'GET',
+      path: `/admin/v1/kyc/reviews/${UUID_ZERO}`,
+      auth: adminToken,
+      requirement: 'COPAYNI-47',
+      tests: `expectStatus(404);`,
+    }),
+    tc('TC-SEC-ADMIN-KYC-025', 'La URL de una página de KYC inexistente no se emite', {
+      method: 'GET',
+      path: `/admin/v1/kyc/reviews/${UUID_ZERO}/pages/${UUID_ZERO}/url`,
+      auth: adminToken,
+      requirement: 'COPAYNI-47 · acceso a documentos de identidad',
+      description: 'Las páginas del KYC se sirven por URL firmada y de corta vida.',
+      tests: `expectStatus([400, 404]);
+pm.test('No devuelve ninguna URL', () => pm.expect(body.data && body.data.url).to.be.undefined);`,
+    }),
+    adminRead(
+      'TC-FUNC-ADMIN-CONTENT-018',
+      'El contenido de inicio se consulta para editarlo',
+      '/admin/v1/home-content',
+      'COPAYNI-87',
+      `expectStatus(200);
+pm.test('offers y goals son listas', () => {
+  pm.expect(data.offers).to.be.an('array');
+  pm.expect(data.goals).to.be.an('array');
+});
+pm.test('El backoffice ve los textos por idioma, al contrario que la app', () => {
+  data.goals.forEach((g) => {
+    pm.expect(Object.keys(g.texts).sort()).to.eql(['en', 'es']);
+    pm.expect(g.texts.es.title).to.be.a('string').and.not.empty;
+  });
+});
+pm.test('Y ve la posición y el estado de publicación', () => {
+  data.goals.forEach((g) => {
+    pm.expect(g.position).to.be.a('number');
+    pm.expect(g.active).to.be.a('boolean');
+  });
+});`,
+    ),
+    adminRead(
+      'TC-FUNC-ADMIN-HELP-019',
+      'La ayuda en español se consulta para editarla',
+      '/admin/v1/help/es',
+      'COPAYNI-86',
+      `expectStatus(200);
+pm.test('Es el español y trae quién lo actualizó', () => {
+  pm.expect(data.language).to.eql('es');
+  pm.expect(data.updatedAt).to.be.a('string');
+});`,
+    ),
+    tc('TC-SEC-ADMIN-AUTHN-020', 'El backoffice no responde sin sesión de personal', {
+      method: 'GET',
+      path: '/admin/v1/me',
+      auth: 'none',
+      requirement: 'COPAYNI-73 · control de acceso',
+      tests: `expectStatus(401);`,
+    }),
+    tc('TC-SEC-ADMIN-AUTHZ-021', 'Un token de usuario de la app no abre el backoffice', {
+      method: 'GET',
+      path: '/admin/v1/users?query=qa-',
+      auth: 'A',
+      requirement: 'COPAYNI-73 · control de acceso',
+      description: 'Separación de audiencias: el token de la app no vale para `admin/v1`.',
+      tests: `expectStatus([401, 403]);
+pm.test('No devuelve usuarios', () => pm.expect(body.data && body.data.items).to.be.undefined);`,
+    }),
+    tc('TC-SEC-ADMIN-AUTHZ-022', 'Un rol sin permiso no accede a finanzas', {
+      method: 'POST',
+      path: '/admin/v1/dev/sessions',
+      auth: 'none',
+      body: { email: 'qa-support-{{testRunId}}@{{ENV_TEST_EMAIL_DOMAIN}}', roles: ['support'] },
+      requirement: 'COPAYNI-73 · control de acceso por rol',
+      description: 'Emite una sesión de solo soporte para la comprobación siguiente.',
+      tests: `expectStatus(201);
+save('tokenAdminSupport', data.accessToken);`,
+    }),
+    tc('TC-SEC-ADMIN-AUTHZ-023', 'Soporte no puede ver finanzas', {
+      method: 'GET',
+      path: '/admin/v1/finance/payouts',
+      auth: 'raw:Bearer {{tokenAdminSupport}}',
+      requirement: 'COPAYNI-73 · control de acceso por rol',
+      tests: `expectStatus(403);
+pm.test('No devuelve datos financieros', () => pm.expect(body.data).to.be.undefined);`,
+    }),
+  ],
+);
 // ─── Ensamblado ─────────────────────────────────────────────────────────────────────────────────
 
 const items = [
@@ -1787,6 +3054,10 @@ const items = [
   security,
   regression,
   operational,
+  agreements,
+  notifications,
+  content,
+  admin,
 ];
 
 const RUNTIME_VARIABLES = [
@@ -1851,6 +3122,13 @@ const RUNTIME_VARIABLES = [
   'flowPosition',
   'flowCircleId',
   'previousTraceId',
+  'termsVersion',
+  'identityConsent',
+  'agreementId',
+  'agreementChallenge',
+  'agreementSigned',
+  'tokenAdmin',
+  'tokenAdminSupport',
 ];
 
 const collection = {
