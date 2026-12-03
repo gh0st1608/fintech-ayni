@@ -4,7 +4,6 @@ import { type Principal } from '../../../../shared/application/ports/access-toke
 import { CLOCK, type ClockPort } from '../../../../shared/application/ports/clock.port';
 import { LocalDate } from '../../../../shared/domain/value-objects/local-date';
 import { type Money } from '../../../../shared/domain/value-objects/money';
-import { Period } from '../../../../shared/domain/value-objects/period';
 import { NotFoundError, ValidationError } from '../../../../shared/errors/app-error';
 import {
   AlreadyMemberError,
@@ -166,14 +165,16 @@ export class GetAvailableSlotsUseCase {
       });
     }
     if (circle.isMember(userId)) throw new AlreadyMemberError();
-    const now = this.clock.now();
+    const today = LocalDate.fromDate(this.clock.now(), this.assignment.timeZone);
     if (!circle.isRunning()) {
-      const currentPeriod = Period.fromDate(now, this.assignment.timeZone);
-      if (!circle.terms.startsOnPeriod.isAfter(currentPeriod))
-        throw new CircleAlreadyStartedError();
+      // Una fecha y no un mes (COPAYNI-114): una junta semanal puede arrancar la semana que viene,
+      // dentro del mes en curso, y sigue admitiendo miembros. Comparar el mes la daba por empezada
+      // durante casi todo el mes, y solo la dejaba pasar cuando su arranque cruzaba al siguiente,
+      // así que la respuesta dependía del día en que se preguntara. Es el mismo criterio que
+      // `joinable()`, que decide si la junta se recomienda: las dos puertas tienen que coincidir.
+      if (!circle.terms.startsOn.isAfter(today)) throw new CircleAlreadyStartedError();
       return { circleId, terms: circle.terms, slots: this.regularSlots(circle) };
     }
-    const today = LocalDate.fromDate(now, this.assignment.timeZone);
     const open = new Map(
       openVacancies(circle, today, this.cycle.dueDay).map(({ position, joinMonth }) => [
         position,

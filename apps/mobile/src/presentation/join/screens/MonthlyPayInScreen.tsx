@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
@@ -34,11 +35,28 @@ interface MonthlyPayInScreenProps {
 export function MonthlyPayInScreen({ onEdit, onEditCadence, onNext }: MonthlyPayInScreenProps) {
   const { t } = useTranslation();
   const formatMoney = useFormatMoney();
-  const { draft } = useJoinFlow();
+  const { draft, setInstallment } = useJoinFlow();
   const config = useJoinConfig();
   const payout = draft.payoutAmount;
   // Las combinaciones dependen de la frecuencia: cambiarla las recalcula (COPAYNI-116).
   const options = useInstallmentOptions(payout, draft.cadence);
+
+  /*
+   * "Únete a esta junta" ya trae la duración de la junta, así que no se vuelve a preguntar
+   * (COPAYNI-128). Se toma la opción que devuelve el servidor, y no una armada aquí, para no
+   * saltarse su límite mensual: si esa duración ya no cabe, se elige como siempre. Al volver
+   * atrás la cuota ya está en el borrador, así que la lista se muestra y no se repite el salto.
+   */
+  const { target } = draft;
+  const fixedByTarget =
+    target !== null && draft.installment === null
+      ? options.data?.find((option) => option.turns === target.months && option.withinMonthlyLimit)
+      : undefined;
+  useEffect(() => {
+    if (!fixedByTarget) return;
+    setInstallment(fixedByTarget);
+    onNext();
+  }, [fixedByTarget, setInstallment, onNext]);
 
   let body: React.ReactNode;
   if (!payout) {
@@ -51,7 +69,7 @@ export function MonthlyPayInScreen({ onEdit, onEditCadence, onNext }: MonthlyPay
         <Button label={t('join.monthlyPayIn.choosePayout')} variant="secondary" onPress={onEdit} />
       </View>
     );
-  } else if (options.isPending) {
+  } else if (options.isPending || fixedByTarget) {
     body = <ActivityIndicator accessibilityLabel={t('common.loading')} style={styles.center} />;
   } else if (options.isError) {
     body = (

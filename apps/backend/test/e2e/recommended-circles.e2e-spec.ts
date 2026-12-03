@@ -77,6 +77,9 @@ describe('GET /v1/circles/recommended', () => {
         circleId: expect.any(String),
         payout: { amount: expect.any(Number), currency },
         months: expect.any(Number),
+        // La frecuencia viaja en la recomendación para que la app se una a esta misma junta
+        // y no abra otra con la del borrador (COPAYNI-128). Esta suite solo habilita la mensual.
+        cadence: 'monthly',
         startsOn: expect.stringMatching(/^\d{4}-\d{2}$/),
         // En cadencia mensual la fecha real del primer turno es el día 1 de ese mes
         // (COPAYNI-106). El campo existe para las cadencias en que mes y turno no coinciden.

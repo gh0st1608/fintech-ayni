@@ -4,7 +4,11 @@ import { Logger } from '@nestjs/common';
 import { type DataSource } from 'typeorm';
 
 import { AdvanceCircleCyclesUseCase } from '@src/modules/circles/application/use-cases/advance-circle-cycles.use-case';
+import { OpenAgreementsUseCase } from '@src/modules/agreements/application/agreements.use-cases';
+import { SqlAgreementsRepository } from '@src/modules/agreements/infrastructure/sql-agreements.repository';
+import { type MembershipAgreementsPort } from '@src/modules/circles/application/ports/membership-agreements.port';
 import { Circle } from '@src/modules/circles/domain/entities/circle';
+import { type DelinquencyPolicy } from '@src/modules/circles/domain/entities/circle-cycle';
 import { priceOf } from '@src/modules/circles/domain/services/slot-pricing';
 import { CircleTerms } from '@src/modules/circles/domain/value-objects/circle-terms';
 import { FakeCyclePayments } from '@src/modules/circles/infrastructure/payments/cycle-payments';
@@ -71,7 +75,7 @@ describe('aprobación del inicio de un círculo incompleto', () => {
     return { id, members };
   }
 
-  function job(circleId: string) {
+  function job(circleId: string, delinquency: DelinquencyPolicy = TEST_DELINQUENCY) {
     const clock = new TestClock();
     const payments = new FakeCyclePayments();
     const useCase = new AdvanceCircleCyclesUseCase(
@@ -80,17 +84,45 @@ describe('aprobación del inicio de un círculo incompleto', () => {
       {
         dueDay: 5,
         timeZone: 'America/Lima',
-        delinquency: TEST_DELINQUENCY,
+        delinquency,
         fundFeeShareBps: TEST_FUND_SHARE_BPS,
         startApprovalDays: 7,
       },
       payments,
       payments,
       clock,
+      undefined,
+      // El puerto real de acuerdos sobre esta misma base: lo que se prueba es la re-emisión
+      // (COPAYNI-130), y eso vive en el SQL de `reissue`.
+      agreementsPort(),
     );
     return (date: string) => {
       clock.set(at(date));
       return useCase.execute();
+    };
+  }
+
+  /** `reissueFor` contra PostgreSQL; el resto no estorba a estas pruebas. */
+  function agreementsPort(): MembershipAgreementsPort {
+    const open = new OpenAgreementsUseCase(
+      new SqlAgreementsRepository(dataSource),
+      {
+        signatureTtlHours: 48,
+      },
+      { now: () => new Date() },
+    );
+    return {
+      openFor: () => Promise.resolve(),
+      reissueFor: (props) =>
+        open.reissue({
+          userId: props.userId,
+          circleId: props.circleId,
+          position: props.position,
+          data: { ...props.terms },
+        }),
+      signedFor: () => Promise.resolve(true),
+      hasUnsigned: () => Promise.resolve(false),
+      expire: () => Promise.resolve([]),
     };
   }
 
@@ -180,6 +212,82 @@ describe('aprobación del inicio de un círculo incompleto', () => {
       [id],
     );
     expect(row?.total).toBe(0);
+  });
+
+  it('al arrancar reducida congela la política de mora vigente ese día (COPAYNI-130)', async () => {
+    // La otra mitad de la decisión del PO del 3 de diciembre de 2026: la junta que todavía no
+    // empezó arranca con los parámetros de hoy, incluida la mora. Si entre la unión y el arranque
+    // cambió una disposición, los miembros están aprobando de nuevo, y aprueban lo vigente.
+    const nueva: DelinquencyPolicy = { graceDays: 4, lateFeeBps: 900, refundPenaltyBps: 1_000 };
+    const { id, members } = await partialCircle([1, 2, 3, 4, 5]);
+    const runOn = job(id, nueva);
+    await runOn('2026-11-02');
+    for (const { userId } of members) await proposals.respond(id, userId, 'accepted', 1);
+    await runOn('2026-11-03');
+
+    const [row] = await dataSource.query<
+      { grace: number | null; fee: number | null; penalty: number | null }[]
+    >(
+      `SELECT delinquency_grace_days AS grace, delinquency_late_fee_bps AS fee,
+              delinquency_refund_penalty_bps AS penalty
+         FROM circles WHERE id = $1`,
+      [id],
+    );
+    expect(row).toEqual({ grace: 4, fee: 900, penalty: 1_000 });
+  });
+
+  it('al arrancar reducida vuelve a emitir contrato y pagaré, y conserva el firmado', async () => {
+    // Decisión del PO del 3 de diciembre de 2026: si la junta arranca con condiciones y
+    // parámetros nuevos, el documento firmado deja de describir la obligación real, así que hay
+    // que re-papelar. El anterior no se corrige ni se borra: queda sustituido con su firma, que
+    // registra lo que esa persona firmó ese día y fue cierto entonces.
+    const { id, members } = await partialCircle([1, 2, 3, 4, 5]);
+    const firmados = new Map<string, string>();
+    for (const { userId } of members) {
+      const agreementId = randomUUID();
+      await dataSource.query(
+        `INSERT INTO membership_agreements (id, user_id, circle_id, position, contract_version,
+             contract_text, contract_hash, note_version, note_text, note_hash, status,
+             expires_at, signed_at)
+         VALUES ($1, $2, $3, 1, 'v1', 'contrato viejo', repeat('a', 64), 'v1', 'pagaré viejo',
+                 repeat('b', 64), 'signed', now() + interval '2 days', now())`,
+        [agreementId, userId, id],
+      );
+      firmados.set(userId, agreementId);
+    }
+
+    const runOn = job(id);
+    await runOn('2026-11-02');
+    for (const { userId } of members) await proposals.respond(id, userId, 'accepted', 1);
+    await runOn('2026-11-03');
+
+    const rows = await dataSource.query<
+      { id: string; user_id: string; status: string; position: number; supersedes: string | null }[]
+    >(
+      `SELECT id, user_id, status, position, supersedes FROM membership_agreements
+        WHERE circle_id = $1 ORDER BY user_id, status`,
+      [id],
+    );
+    expect(rows).toHaveLength(members.length * 2);
+    for (const { userId } of members) {
+      const mine = rows.filter((row) => row.user_id === userId);
+      const anterior = mine.find((row) => row.id === firmados.get(userId))!;
+      const vigente = mine.find((row) => row.id !== firmados.get(userId))!;
+      // El viejo sigue ahí, sustituido y firmado; el nuevo está pendiente de firma.
+      expect(anterior.status).toBe('superseded');
+      expect(vigente.status).toBe('pending');
+      expect(vigente.supersedes).toBe(anterior.id);
+      // Y declara el turno nuevo: con 5 de 6, los turnos se reasignan sin huecos.
+      expect(vigente.position).toBeGreaterThanOrEqual(1);
+      expect(vigente.position).toBeLessThanOrEqual(5);
+    }
+    // El documento nuevo habla del pozo reducido, no del original.
+    const [nuevo] = await dataSource.query<{ note_text: string }[]>(
+      `SELECT note_text FROM membership_agreements
+        WHERE circle_id = $1 AND status = 'pending' LIMIT 1`,
+      [id],
+    );
+    expect(nuevo?.note_text).not.toBe('pagaré viejo');
   });
 
   it('no acepta respuestas de quien no es miembro', async () => {

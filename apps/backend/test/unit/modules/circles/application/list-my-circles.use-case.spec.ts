@@ -6,7 +6,7 @@ import { SlotPricingRules } from '@src/modules/circles/domain/value-objects/slot
 import { Money } from '@src/shared/domain/value-objects/money';
 import { Period } from '@src/shared/domain/value-objects/period';
 import { InMemoryCircleRepository } from '@test/support/in-memory-circle.repository';
-import { TEST_PRICING, TEST_PRICING_RULES } from '@test/support/join-circle.fixture';
+import { frozenPrice, TEST_PRICING, TEST_PRICING_RULES } from '@test/support/join-circle.fixture';
 
 const pen = (major: number) => Money.of(major * 100, 'PEN');
 const ANA = { userId: 'ana' };
@@ -18,14 +18,23 @@ const OTHER_PRICING = new SlotPricing(
 function setup() {
   const circles = new InMemoryCircleRepository();
   const useCase = new ListMyCirclesUseCase(circles, TEST_PRICING);
-  const addCircle = (id: string, startsOn: Period, position = 1, months = 6) =>
+  const addCircle = (id: string, startsOn: Period, position = 1, months = 6) => {
+    const terms = CircleTerms.create({ payout: pen(30_000), months, startsOn });
     circles.add(
       Circle.restore({
         id,
-        terms: CircleTerms.create({ payout: pen(30_000), months, startsOn }),
-        memberships: [{ userId: 'ana', position, idempotencyKey: `k-${id}` }],
+        terms,
+        memberships: [
+          {
+            userId: 'ana',
+            position,
+            idempotencyKey: `k-${id}`,
+            price: frozenPrice(terms, position),
+          },
+        ],
       }),
     );
+  };
   return { useCase, addCircle, circles };
 }
 
@@ -73,7 +82,7 @@ describe('ListMyCirclesUseCase', () => {
     ]);
   });
 
-  it('responde el precio congelado al unirse; sin él, cotiza con las reglas vigentes', async () => {
+  it('responde el precio congelado al unirse, no el que saldría hoy', async () => {
     const { useCase, circles } = setup();
     const terms = CircleTerms.create({
       payout: pen(30_000),
@@ -88,6 +97,22 @@ describe('ListMyCirclesUseCase', () => {
         memberships: [{ userId: 'ana', position: 2, idempotencyKey: 'k-1', price: frozen }],
       }),
     );
+
+    const { items } = await useCase.execute(ANA, { status: 'active', cursor: null });
+    const quoteOf = (id: string) => items.find(({ circleId }) => circleId === id)?.quote;
+    expect(quoteOf('congelado')).toEqual(OTHER_PRICING.quote(terms, 2));
+    expect(quoteOf('congelado')).not.toEqual(TEST_PRICING.quote(terms, 2));
+  });
+
+  it('una membresía sin precio congelado falla y no se recotiza (COPAYNI-131)', async () => {
+    // La columna es `NOT NULL` desde COPAYNI-131, así que esto no debería poder ocurrir; la
+    // prueba fija que, si ocurriera, el listado falla en vez de inventar una cuota.
+    const { useCase, circles } = setup();
+    const terms = CircleTerms.create({
+      payout: pen(30_000),
+      months: 6,
+      startsOn: Period.of(2026, 11),
+    });
     circles.add(
       Circle.restore({
         id: 'anterior',
@@ -96,10 +121,9 @@ describe('ListMyCirclesUseCase', () => {
       }),
     );
 
-    const { items } = await useCase.execute(ANA, { status: 'active', cursor: null });
-    const quoteOf = (id: string) => items.find(({ circleId }) => circleId === id)?.quote;
-    expect(quoteOf('congelado')).toEqual(OTHER_PRICING.quote(terms, 2));
-    expect(quoteOf('anterior')).toEqual(TEST_PRICING.quote(terms, 2));
+    await expect(useCase.execute(ANA, { status: 'active', cursor: null })).rejects.toThrow(
+      expect.objectContaining({ code: 'MISSING_FROZEN_PRICE' }),
+    );
   });
 
   it('pagina con el cursor del repositorio', async () => {

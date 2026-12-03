@@ -1,6 +1,6 @@
 import { Money } from '../../../../shared/domain/value-objects/money';
 import { type Period } from '../../../../shared/domain/value-objects/period';
-import { ConflictError, DomainError } from '../../../../shared/errors/app-error';
+import { AppError, ConflictError, DomainError } from '../../../../shared/errors/app-error';
 import { type CircleTerms } from '../value-objects/circle-terms';
 import { type SlotPricingRules } from '../value-objects/slot-pricing-rules';
 
@@ -11,6 +11,32 @@ export type SlotType = (typeof SLOT_TYPES)[number];
 export class SlotOutOfRangeError extends DomainError {
   constructor(months: number) {
     super('SLOT_OUT_OF_RANGE', `El slot debe estar entre 1 y ${months}`);
+  }
+}
+
+/**
+ * Una membresía sin el precio que se congeló al unirse (COPAYNI-131).
+ *
+ * Hasta la fase 4 esto se resolvía recotizando con las reglas vigentes, y por eso no era un error.
+ * Con los parámetros versionados (COPAYNI-129) esa salida es la que hay que cerrar: recotizar
+ * significaría cambiarle la cuota a alguien porque finanzas publicó una versión nueva, no porque
+ * nadie lo decidiera para esa persona. Ya no hay un valor correcto que devolver, así que esto deja
+ * de ser un caso y pasa a ser un defecto de datos.
+ *
+ * `infrastructure` y no `domain`: quien pide no ha hecho nada mal. El cliente recibe 503 con el
+ * código, y el mensaje con el turno queda en el log, que es donde sirve.
+ *
+ * La reja de verdad es `NOT NULL` en la columna (COPAYNI-131); esto es lo que se ve si alguna vez
+ * falla, por ejemplo al leer una base anterior a esa migración.
+ */
+export class MissingFrozenPriceError extends AppError {
+  readonly kind = 'infrastructure';
+
+  constructor(position: number) {
+    super(
+      'MISSING_FROZEN_PRICE',
+      `El turno ${position} no tiene el precio que se congeló al unirse`,
+    );
   }
 }
 
@@ -236,8 +262,16 @@ export class SlotPricing {
    * El precio de una membresía: el congelado al unirse o, si no lo tiene (membresías anteriores
    * a COPAYNI-55), el que resulta de las reglas vigentes.
    */
+  /**
+   * La cotización de una membresía: la que aceptó, no la que saldría hoy.
+   *
+   * `price` sigue admitiendo ausencia en el tipo porque `Membership.price` es opcional en el
+   * dominio, y endurecerlo ahí tocaría 90 literales de prueba para proteger un caso que la
+   * columna `NOT NULL` ya hace imposible: sería mucho ruido tapando el cambio que importa, que es
+   * esta línea. Lo que no sigue admitiéndose es resolverlo recotizando (COPAYNI-131).
+   */
   quoteOf(terms: CircleTerms, position: number, price: SlotPrice | undefined): SlotQuote {
-    if (!price) return this.quote(terms, position);
+    if (!price) throw new MissingFrozenPriceError(position);
     return {
       ...price,
       position,

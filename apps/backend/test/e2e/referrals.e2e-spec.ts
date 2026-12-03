@@ -7,6 +7,7 @@ import request from 'supertest';
 import { DataSource } from 'typeorm';
 
 import { createTestApp } from '@test/support/create-test-app';
+import { seededPrice } from '@test/support/seed-membership-price';
 
 /** Referidos (COPAYNI-51 a 53) con usuarios reales autenticados por OTP. */
 describe('Referidos', () => {
@@ -86,9 +87,14 @@ describe('Referidos', () => {
       [circleId],
     );
     await db.query(
-      `INSERT INTO circle_memberships (id, circle_id, user_id, position, idempotency_key)
-       VALUES ($1, $2, $3, 1, 'k')`,
-      [randomUUID(), circleId, user.userId],
+      `INSERT INTO circle_memberships (id, circle_id, user_id, position, idempotency_key, price)
+       VALUES ($1, $2, $3, 1, 'k', $4)`,
+      [
+        randomUUID(),
+        circleId,
+        user.userId,
+        seededPrice(app, { payout: 600_000, turns: 6, position: 1 }),
+      ],
     );
     await claim(user.token, code)
       .expect(409)
@@ -125,9 +131,14 @@ describe('Referidos', () => {
       [circleId],
     );
     await db.query(
-      `INSERT INTO circle_memberships (id, circle_id, user_id, position, idempotency_key)
-       VALUES ($1, $2, $3, 1, 'k')`,
-      [randomUUID(), circleId, first.userId],
+      `INSERT INTO circle_memberships (id, circle_id, user_id, position, idempotency_key, price)
+       VALUES ($1, $2, $3, 1, 'k', $4)`,
+      [
+        randomUUID(),
+        circleId,
+        first.userId,
+        seededPrice(app, { payout: 600_000, turns: 6, position: 1 }),
+      ],
     );
     await db.query(
       `INSERT INTO circle_installments (id, circle_id, user_id, position, turn, period, due_on,

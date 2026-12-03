@@ -48,6 +48,7 @@ import {
   type MembershipAgreementsPort,
 } from '../ports/membership-agreements.port';
 import { CIRCLE_TERMS, type CircleTermsSettings } from './circle-terms';
+import { agreementTermsFor } from './agreement-terms';
 import { CIRCLE_CYCLE, type CircleCycleSettings, delinquencyFor } from './cycle-settings';
 import { TRUST_SETTINGS, type TrustSettings, trustProfileOf } from './trust';
 import {
@@ -241,18 +242,20 @@ export class JoinCircleUseCase {
       userId,
       circleId,
       position,
-      terms: {
-        payout: terms.payout,
-        months: terms.months,
+      terms: agreementTermsFor({
+        terms,
         position,
-        baseInstallment: terms.baseInstallment,
-        totalPaid: quote.totalPaid,
-        retention: quote.retention,
-        startsOn: terms.startsOnPeriod.toString(),
-        payoutPeriod: quote.payoutPeriod.toString(),
-        // El documento describe la obligación con fechas reales, no con meses (COPAYNI-119).
-        ...this.agreementSchedule(terms, position, quote),
-      },
+        quote,
+        dueDay: this.cycle.dueDay,
+        // La vigente, y no la que la junta tenga congelada (COPAYNI-130). Es un hueco conocido
+        // para quien toma una vacante de una junta en curso: el motor le aplicará la congelada y
+        // el pagaré declara la de hoy. No se arregla aquí porque `findByMembershipKey`, por donde
+        // pasa el reintento con la misma clave, no lee el estado en curso: el reintento abriría
+        // un pagaré distinto del original, que es peor que decir siempre lo mismo. Hace falta
+        // llevar la política congelada por todos los caminos que abren un pagaré. Hoy la
+        // diferencia es cero, porque nada cambia la política en caliente.
+        delinquency: delinquencyFor(this.cycle, terms.cadence),
+      }),
     });
   }
 
@@ -407,49 +410,5 @@ export class JoinCircleUseCase {
       throw new CircleAlreadyStartedError();
     }
     return { circle, isNew: false };
-  }
-
-  /**
-   * Lo que el contrato y el pagaré necesitan del calendario (COPAYNI-119).
-   *
-   * El cronograma sale de `TurnSchedule`, que es el único que hace aritmética de calendario de la
-   * junta, y los parámetros de morosidad de la cadencia (COPAYNI-111): el documento tiene que
-   * decir el cargo por mora que de verdad se le va a aplicar.
-   */
-  private agreementSchedule(
-    terms: CircleTerms,
-    position: number,
-    quote: SlotQuote,
-  ): {
-    cadence: CadenceId;
-    turns: number;
-    unit: string;
-    startsOnDate: string;
-    endsOnDate: string;
-    payoutOn: string;
-    netPayout: Money;
-    dueDates: { turn: number; dueOn: string }[];
-    graceDays: number;
-    lateFeeBps: number;
-  } {
-    const schedule = TurnSchedule.forCollection({
-      startsOn: terms.startsOn,
-      cadence: terms.cadence,
-      turns: terms.turns,
-      dueDay: this.cycle.dueDay,
-    });
-    const delinquency = delinquencyFor(this.cycle, terms.cadence);
-    return {
-      cadence: terms.cadence.id,
-      turns: terms.turns,
-      unit: terms.cadence.turnLabel().toLowerCase(),
-      startsOnDate: terms.startsOn.toString(),
-      endsOnDate: terms.endsOnDate.toString(),
-      payoutOn: terms.payoutDateOf(position).toString(),
-      netPayout: quote.netPayout,
-      dueDates: schedule.all().map(({ turn, dueOn }) => ({ turn, dueOn: dueOn.toString() })),
-      graceDays: delinquency.graceDays,
-      lateFeeBps: delinquency.lateFeeBps,
-    };
   }
 }

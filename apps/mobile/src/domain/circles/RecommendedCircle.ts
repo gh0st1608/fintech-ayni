@@ -6,6 +6,8 @@ export interface RecommendedCircle {
   circleId: string;
   payout: Money;
   months: number;
+  /** Frecuencia de la junta; la mensual si el backend todavía no la envía (COPAYNI-114). */
+  cadence?: Cadence;
   /** Primer y último mes (YYYY-MM). */
   startsOn: string;
   endsOn: string;

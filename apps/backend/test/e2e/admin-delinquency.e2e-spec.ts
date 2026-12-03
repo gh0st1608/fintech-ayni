@@ -10,6 +10,7 @@ import { DataSource } from 'typeorm';
 import { type StaffRole } from '@src/shared/application/ports/staff-authenticator.port';
 import { LocalDate } from '@src/shared/domain/value-objects/local-date';
 import { createTestApp } from '@test/support/create-test-app';
+import { seededPrice } from '@test/support/seed-membership-price';
 
 const TODAY = LocalDate.fromDate(new Date(), 'America/Lima').toString();
 const day = (offset: number): string => {
@@ -60,9 +61,20 @@ describe('API del back-office: mora', () => {
       [circleId],
     );
     await database.query(
-      `INSERT INTO circle_memberships (id, circle_id, user_id, position, idempotency_key, expelled_at)
-       VALUES ($1, $2, $3, 1, $4, NULL), ($5, $2, $6, 2, $7, now())`,
-      [randomUUID(), circleId, rosa, randomUUID(), randomUUID(), luis, randomUUID()],
+      `INSERT INTO circle_memberships
+         (id, circle_id, user_id, position, idempotency_key, expelled_at, price)
+       VALUES ($1, $2, $3, 1, $4, NULL, $8), ($5, $2, $6, 2, $7, now(), $9)`,
+      [
+        randomUUID(),
+        circleId,
+        rosa,
+        randomUUID(),
+        randomUUID(),
+        luis,
+        randomUUID(),
+        seededPrice(app, { payout: 600_000, turns: 6, position: 1 }),
+        seededPrice(app, { payout: 600_000, turns: 6, position: 2 }),
+      ],
     );
     const installmentId = randomUUID();
     await database.query(

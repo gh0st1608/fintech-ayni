@@ -39,8 +39,11 @@ export interface Membership {
   /** Clave que envía el cliente al unirse; reintentar con la misma no crea otra membresía. */
   readonly idempotencyKey: string;
   /**
-   * Precio del slot congelado al unirse (COPAYNI-55). Solo falta en las membresías anteriores,
-   * que se cotizan con las reglas vigentes (`SlotPricing.quoteOf`).
+   * Precio del slot congelado al unirse (COPAYNI-55).
+   *
+   * Opcional por historia, no por diseño: faltaba en las membresías anteriores a COPAYNI-55 y
+   * entonces se recotizaban con las reglas vigentes. Desde COPAYNI-131 la columna es `NOT NULL` y
+   * leer una membresía sin precio es un error (`MissingFrozenPriceError`), no un caso a resolver.
    */
   readonly price?: SlotPrice;
   /** Versión de los términos aceptada al unirse (COPAYNI-86); falta en las membresías anteriores. */

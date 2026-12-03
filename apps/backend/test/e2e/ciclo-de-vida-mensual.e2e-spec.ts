@@ -18,6 +18,7 @@ import {
 } from '@src/modules/circles/domain/entities/circle-cycle';
 import { FakeCyclePayments } from '@src/modules/circles/infrastructure/payments/cycle-payments';
 import { createTestApp, TestClock } from '@test/support/create-test-app';
+import { seededPrice } from '@test/support/seed-membership-price';
 
 /**
  * El ciclo de vida completo de una junta mensual, de punta a punta (COPAYNI-122, criterio 2).
@@ -118,9 +119,15 @@ describe('Ciclo de vida de una junta mensual, de la creación al cierre (COPAYNI
       [circleId],
     );
     await query(
-      `INSERT INTO circle_memberships (id, circle_id, user_id, position, idempotency_key)
-       VALUES ($1, $2, $3, 1, $4)`,
-      [randomUUID(), circleId, userId, randomUUID()],
+      `INSERT INTO circle_memberships (id, circle_id, user_id, position, idempotency_key, price)
+       VALUES ($1, $2, $3, 1, $4, $5)`,
+      [
+        randomUUID(),
+        circleId,
+        userId,
+        randomUUID(),
+        seededPrice(app, { payout: 600_000, turns: 6, position: 1 }),
+      ],
     );
   }
 

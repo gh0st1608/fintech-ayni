@@ -9,6 +9,7 @@ import { DataSource } from 'typeorm';
 
 import { type StaffRole } from '@src/shared/application/ports/staff-authenticator.port';
 import { createTestApp } from '@test/support/create-test-app';
+import { seededPrice } from '@test/support/seed-membership-price';
 
 /** Búsqueda de personas para soporte (docs/backoffice-plan.md, fase 2). */
 describe('API del back-office: personas', () => {
@@ -61,9 +62,15 @@ describe('API del back-office: personas', () => {
       [circleId],
     );
     await database.query(
-      `INSERT INTO circle_memberships (id, circle_id, user_id, position, idempotency_key)
-       VALUES ($1, $2, $3, 3, $4)`,
-      [randomUUID(), circleId, userId, randomUUID()],
+      `INSERT INTO circle_memberships (id, circle_id, user_id, position, idempotency_key, price)
+       VALUES ($1, $2, $3, 3, $4, $5)`,
+      [
+        randomUUID(),
+        circleId,
+        userId,
+        randomUUID(),
+        seededPrice(app, { payout: 600_000, turns: 6, position: 3 }),
+      ],
     );
     return { userId, email, phone, circleId };
   }

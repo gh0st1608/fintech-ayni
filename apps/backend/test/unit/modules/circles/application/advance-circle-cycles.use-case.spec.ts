@@ -24,6 +24,7 @@ import { Period } from '@src/shared/domain/value-objects/period';
 import { TestClock } from '@test/support/create-test-app';
 import { InMemoryCircleCycleRepository } from '@test/support/in-memory-circle-cycle.repository';
 import {
+  frozenPrice,
   SEED_CAPITAL_SCENARIOS,
   TEST_DELINQUENCY,
   TEST_FUND_SHARE_BPS,
@@ -39,6 +40,7 @@ const TERMS = CircleTerms.create({
 const MEMBERS = Array.from({ length: 6 }, (_, index) => ({
   userId: `u-${index + 1}`,
   position: index + 1,
+  price: frozenPrice(TERMS, index + 1),
 }));
 
 /** Pagos de prueba: cobra a todos salvo a los usuarios de `failing`, y registra todo. */
@@ -364,6 +366,7 @@ describe('AdvanceCircleCyclesUseCase', () => {
           members: Array.from({ length: 10 }, (_, index) => ({
             userId: `${prefix}u-${index + 1}`,
             position: index + 1,
+            price: frozenPrice(EXAMPLE, index + 1, FLAT_PRICING),
           })),
           installments: [],
         });

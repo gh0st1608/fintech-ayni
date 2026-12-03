@@ -380,6 +380,7 @@ Criterio (coherente con la asignación `fill_oldest`, R2; pendiente con el PO):
       "circleId": "6f1c…",
       "payout": { "amount": 3000000, "currency": "PEN" },
       "months": 10,
+      "cadence": "monthly",
       "startsOn": "2026-11",
       "startsOnDate": "2026-11-01",
       "endsOn": "2027-08",
@@ -393,9 +394,10 @@ Criterio (coherente con la asignación `fill_oldest`, R2; pendiente con el PO):
 ```
 
 - `baseInstallment` es payout / meses; la cuota real depende del slot que se elija.
+- `cadence` es la frecuencia de la junta (COPAYNI-114). La app la necesita para unirse a **esta** junta: sin ella tendría que suponer la mensual, y con otra frecuencia abriría una junta nueva.
 - **Sin círculos abiertos**, `items` viene vacío y la app oculta la sección.
-- **"Join now"** entra al flujo de unión con ese payout. `slots` ofrece el mismo círculo mientras siga siendo el más antiguo con esas condiciones.
-- **Vacante** (`vacancies` no vacío): la tarjeta muestra el turno y su mes de cobro, y "Join now" pide los slots con `circleId` si el usuario elige la duración del círculo.
+- **"Join now"** entra al flujo de unión con ese payout, ese `circleId` y esa duración (COPAYNI-128). `slots` y `join` reciben el `circleId`, así que se entra a la junta recomendada y no a otra; elegir otra duración lo descarta y vuelve a emparejar por condiciones.
+- **Vacante** (`vacancies` no vacío): la tarjeta muestra además el turno y su mes de cobro.
 
 ## `GET /v1/me/circles?status=active|finished&cursor=<texto>&limit=<entero>`
 

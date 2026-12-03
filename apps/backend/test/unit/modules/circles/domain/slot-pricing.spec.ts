@@ -249,7 +249,17 @@ describe('SlotPricing', () => {
     const later = pricing({ adminFeeBps: 2_000, maxFeeBps: 1_500 });
 
     expect(later.quoteOf(terms(), 2, priceOf(accepted))).toEqual(accepted);
-    expect(later.quoteOf(terms(), 2, undefined)).toEqual(later.quote(terms(), 2));
     expect(later.quote(terms(), 2)).not.toEqual(accepted);
+  });
+
+  it('sin precio congelado falla en lugar de recotizar (COPAYNI-131)', () => {
+    // Antes devolvía `quote` con las reglas vigentes. Eso es lo que convertía un cambio de
+    // parámetro en un cambio de cuota de alguien que ya había aceptado otra, que es justo lo que
+    // los parámetros versionados (COPAYNI-129) no pueden permitirse.
+    const later = pricing({ adminFeeBps: 2_000 });
+
+    expect(() => later.quoteOf(terms(), 2, undefined)).toThrow(
+      expect.objectContaining({ code: 'MISSING_FROZEN_PRICE', kind: 'infrastructure' }),
+    );
   });
 });

@@ -103,24 +103,41 @@ class InMemoryAgreements implements AgreementRepositoryPort {
     return Promise.resolve();
   }
 
+  async reissue(agreement: NewAgreement): Promise<boolean> {
+    const previous = [...this.rows.values()].find(
+      (row) =>
+        row.userId === agreement.userId &&
+        row.circleId === agreement.circleId &&
+        row.status !== 'superseded',
+    );
+    if (!previous) return false;
+    this.rows.set(previous.id, { ...previous, status: 'superseded' });
+    await this.create(agreement);
+    return true;
+  }
+
   byId(id: string): Promise<MembershipAgreement | null> {
     return Promise.resolve(this.rows.get(id) ?? null);
   }
 
   listFor(userId: string): Promise<MembershipAgreement[]> {
-    return Promise.resolve([...this.rows.values()].filter((row) => row.userId === userId));
+    return Promise.resolve(
+      [...this.rows.values()].filter((row) => row.userId === userId && row.status !== 'superseded'),
+    );
   }
 
   find(userId: string, circleId: string): Promise<MembershipAgreement | null> {
     const found = [...this.rows.values()].find(
-      (row) => row.userId === userId && row.circleId === circleId,
+      (row) => row.userId === userId && row.circleId === circleId && row.status !== 'superseded',
     );
     return Promise.resolve(found ?? null);
   }
 
   hasUnsigned(userId: string): Promise<boolean> {
     const rows = [...this.rows.values()].filter((row) => row.userId === userId);
-    return Promise.resolve(rows.some((row) => row.status !== 'signed'));
+    return Promise.resolve(
+      rows.some((row) => row.status !== 'signed' && row.status !== 'superseded'),
+    );
   }
 
   markRead(id: string, document: AgreementDocument, now: Date): Promise<void> {

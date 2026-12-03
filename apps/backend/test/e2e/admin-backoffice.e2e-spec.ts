@@ -9,6 +9,7 @@ import { DataSource } from 'typeorm';
 
 import { type StaffRole } from '@src/shared/application/ports/staff-authenticator.port';
 import { createTestApp, TestClock } from '@test/support/create-test-app';
+import { seededPrice } from '@test/support/seed-membership-price';
 
 const NOW = new Date('2026-11-09T15:00:00Z');
 
@@ -51,9 +52,15 @@ describe('API del back-office', () => {
       [circleId, state],
     );
     await database.query(
-      `INSERT INTO circle_memberships (id, circle_id, user_id, position, idempotency_key)
-       VALUES ($1, $2, $3, 2, $4)`,
-      [randomUUID(), circleId, userId, randomUUID()],
+      `INSERT INTO circle_memberships (id, circle_id, user_id, position, idempotency_key, price)
+       VALUES ($1, $2, $3, 2, $4, $5)`,
+      [
+        randomUUID(),
+        circleId,
+        userId,
+        randomUUID(),
+        seededPrice(app, { payout: 600_000, turns: 6, position: 2 }),
+      ],
     );
     return circleId;
   }

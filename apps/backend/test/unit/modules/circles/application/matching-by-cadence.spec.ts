@@ -70,8 +70,8 @@ function setup(settings: Partial<CircleAssignmentSettings> = {}) {
     TEST_TRUST,
     new TestClock(NOW),
   );
-  /** Un círculo abierto de 10 turnos y 30.000, con la cadencia indicada. */
-  const addCircle = (id: string, cadence: Cadence) =>
+  /** Un círculo abierto de 10 turnos y 30.000, con la cadencia y el arranque indicados. */
+  const addCircle = (id: string, cadence: Cadence, startsOn = nextStart(TODAY, cadence, 1)) =>
     circles.add(
       Circle.open({
         id,
@@ -79,7 +79,7 @@ function setup(settings: Partial<CircleAssignmentSettings> = {}) {
           payout: pen(30_000),
           turns: 10,
           cadence,
-          startsOn: nextStart(TODAY, cadence, 1),
+          startsOn,
         }),
       }),
     );
@@ -155,5 +155,64 @@ describe('Emparejamiento por cadencia (COPAYNI-114)', () => {
     expect(nextStart(TODAY, Cadence.biweekly, 1).toString()).toBe('2026-10-29');
     expect(nextStart(TODAY, Cadence.weekly, 1).toString()).toBe('2026-10-22');
     expect(nextStart(TODAY, Cadence.weekly, 0).toString()).toBe('2026-10-15');
+  });
+  it('una semanal que arranca dentro del mes en curso sigue admitiendo miembros', async () => {
+    // Pedir los slots de una junta por su id comparaba el **mes** de arranque con el mes en curso,
+    // así que una semanal que arranca el 22 de octubre se daba por empezada el 15: devolvía
+    // CIRCLE_ALREADY_STARTED durante casi todo el mes y solo pasaba cuando el arranque cruzaba al
+    // mes siguiente, de modo que el resultado dependía del día en que se preguntara. Es la misma
+    // confusión de fecha y mes que COPAYNI-114 arregló en el emparejamiento, en la otra puerta.
+    const { useCase, addCircle } = setup({ cadences: BOTH });
+    addCircle('c-semanal', Cadence.weekly);
+
+    const result = await useCase.execute(
+      ANA,
+      3_000_000,
+      10,
+      'c-semanal',
+      undefined,
+      'weekly',
+      BOTH,
+    );
+
+    expect(result.circleId).toBe('c-semanal');
+    expect(result.terms.startsOn.toString()).toBe('2026-10-22');
+    expect(result.slots).toHaveLength(10);
+  });
+
+  it.each([
+    ['hoy mismo', '2026-10-15'],
+    ['ayer', '2026-10-14'],
+    ['el mes pasado', '2026-09-30'],
+  ])('una semanal que arranca %s ya no admite miembros', async (_unused, day) => {
+    // El arreglo no afloja la regla: sigue siendo `starts_on > hoy`, estrictamente, que es el
+    // criterio de `joinable()`. Una junta que arranca hoy no admite a nadie más.
+    const { useCase, addCircle } = setup({ cadences: BOTH });
+    addCircle('c-empezada', Cadence.weekly, LocalDate.parse(day));
+
+    await expect(
+      useCase.execute(ANA, 3_000_000, 10, 'c-empezada', undefined, 'weekly', BOTH),
+    ).rejects.toThrow(expect.objectContaining({ code: 'CIRCLE_ALREADY_STARTED' }));
+  });
+
+  it('una mensual del día 1 responde igual que antes del arreglo', async () => {
+    // La comparación por mes y la comparación por fecha dan la misma respuesta para una junta
+    // mensual que arranca el día 1, que son todas las que existen en producción: por eso el
+    // defecto no se vio hasta habilitar otra cadencia.
+    const { useCase, addCircle } = setup({ cadences: BOTH });
+    addCircle('c-mensual', Cadence.monthly);
+
+    const result = await useCase.execute(
+      ANA,
+      3_000_000,
+      10,
+      'c-mensual',
+      undefined,
+      'monthly',
+      BOTH,
+    );
+
+    expect(result.terms.startsOn.toString()).toBe('2026-11-01');
+    expect(result.slots).toHaveLength(10);
   });
 });

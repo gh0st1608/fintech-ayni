@@ -7,7 +7,9 @@ import {
   reducedTerms,
   resolveStart,
 } from '@src/modules/circles/domain/services/start-approval';
+import { SlotPricing } from '@src/modules/circles/domain/services/slot-pricing';
 import { CircleTerms } from '@src/modules/circles/domain/value-objects/circle-terms';
+import { SlotPricingRules } from '@src/modules/circles/domain/value-objects/slot-pricing-rules';
 import { FakeCyclePayments } from '@src/modules/circles/infrastructure/payments/cycle-payments';
 import { LocalDate } from '@src/shared/domain/value-objects/local-date';
 import { Money } from '@src/shared/domain/value-objects/money';
@@ -15,9 +17,11 @@ import { Period } from '@src/shared/domain/value-objects/period';
 import { TestClock } from '@test/support/create-test-app';
 import { InMemoryCircleCycleRepository } from '@test/support/in-memory-circle-cycle.repository';
 import {
+  frozenPrice,
   TEST_DELINQUENCY,
   TEST_FUND_SHARE_BPS,
   TEST_PRICING,
+  TEST_PRICING_RULES,
 } from '@test/support/join-circle.fixture';
 
 /** 10 turnos de 300 con cuota base de 30, desde noviembre de 2026. */
@@ -61,7 +65,11 @@ function setup(members: StoredCycle['members']) {
 }
 
 /** 7 de 10 turnos ocupados, con huecos: 2, 3, 5, 6, 7, 8 y 10. */
-const SEVEN = [2, 3, 5, 6, 7, 8, 10].map((position) => ({ userId: `u-${position}`, position }));
+const SEVEN = [2, 3, 5, 6, 7, 8, 10].map((position) => ({
+  userId: `u-${position}`,
+  position,
+  price: frozenPrice(TERMS, position),
+}));
 
 describe('reducción de un círculo incompleto (COPAYNI-62)', () => {
   beforeEach(() => {
@@ -101,7 +109,9 @@ describe('reducción de un círculo incompleto (COPAYNI-62)', () => {
   });
 
   it('con un solo miembro cancela: nadie paga', async () => {
-    const { cycles, useCase } = setup([{ userId: 'u-1', position: 1 }]);
+    const { cycles, useCase } = setup([
+      { userId: 'u-1', position: 1, price: frozenPrice(TERMS, 1) },
+    ]);
     await useCase.execute();
     expect(cycles.get(CIRCLE)?.state).toBe('cancelled');
     expect(cycles.get(CIRCLE)?.members).toEqual([]);
@@ -134,6 +144,36 @@ describe('reducción de un círculo incompleto (COPAYNI-62)', () => {
     expect(first.position).toBe(1);
     expect(first.price?.installments).toHaveLength(7);
     expect(stored.installments).toHaveLength(7);
+  });
+
+  it('al arrancar reducida recotiza con los parámetros de hoy, no con los de cuando se unieron', async () => {
+    // Decisión del PO del 3 de diciembre de 2026, que fija la frontera de la retroactividad:
+    // una junta que **todavía no empezó** tiene que poder arrancar con los parámetros vigentes,
+    // porque entre la unión y el arranque pueden haber cambiado por una ley o una disposición
+    // del Estado, y los miembros están aprobando de nuevo unas condiciones distintas. Una junta
+    // que **ya aporta** no: ahí manda lo congelado (COPAYNI-130 y 131).
+    //
+    // El código lo cumple por construcción —`startReduced` solo admite estado `approving`— y
+    // esta prueba lo fija, porque es una decisión de negocio y no un detalle de implementación.
+    const before = new SlotPricing(
+      SlotPricingRules.create({ ...TEST_PRICING_RULES.props, adminFeeBps: 2_000 }),
+    );
+    const joinedBefore = SEVEN.map(({ userId, position }) => ({
+      userId,
+      position,
+      price: frozenPrice(TERMS, position, before),
+    }));
+    const { cycles, useCase, clock } = setup(joinedBefore);
+    await useCase.execute();
+    joinedBefore.forEach(({ userId }) => cycles.respond(CIRCLE, userId, 'accepted'));
+    clock.set(at('2026-11-03'));
+    await useCase.execute();
+
+    const reduced = reducedTerms(TERMS, 7)!;
+    const first = cycles.get(CIRCLE)!.members.find(({ userId }) => userId === 'u-2')!;
+    expect(first.position).toBe(1);
+    expect(first.price).toEqual(frozenPrice(reduced, 1));
+    expect(first.price).not.toEqual(frozenPrice(reduced, 1, before));
   });
 
   it('si el vencimiento ya pasó, el calendario se corre un mes', async () => {

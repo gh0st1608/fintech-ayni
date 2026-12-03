@@ -125,11 +125,21 @@ describe('TypeOrmGuaranteeFund', () => {
   });
 
   it('informa el saldo por moneda y los círculos en curso', async () => {
-    const before = (await fund.status()).find(({ balance }) => balance.currency === 'PEN');
-    await fund.record(seed(pen(5_000)));
-    const after = (await fund.status()).find(({ balance }) => balance.currency === 'PEN')!;
-    expect(after.balance.amount - (before?.balance.amount ?? 0)).toBeGreaterThanOrEqual(5_000);
-    expect(after.activeCircles).toBeGreaterThanOrEqual(0);
+    // Sobre su propio movimiento y no sobre la diferencia del saldo global: el fondo es una
+    // cuenta compartida y los demás archivos de la suite corren en paralelo, así que entre las
+    // dos lecturas otra junta puede cubrir una cuota y restar. Esa diferencia nunca midió lo que
+    // esta prueba quiere comprobar —que el movimiento llega al saldo de su moneda—, y daba fallos
+    // falsos según qué corriera a la vez.
+    const transaction = seed(pen(5_000));
+    await fund.record(transaction);
+
+    const status = (await fund.status()).find(({ balance }) => balance.currency === 'PEN')!;
+    await expect(entriesOf(transaction.key)).resolves.toEqual([
+      { account: 'external', amount: '-5000' },
+      { account: 'guarantee_fund', amount: '5000' },
+    ]);
+    expect(status.balance.currency).toBe('PEN');
+    expect(status.activeCircles).toBeGreaterThanOrEqual(0);
   });
 
   it('el ciclo guarda sus movimientos: cada mes el pozo cierra en cero y la devolución se paga al terminar', async () => {

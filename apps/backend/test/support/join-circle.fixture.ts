@@ -13,7 +13,12 @@ import { type TrustSettings } from '@src/modules/circles/application/use-cases/t
 import { type DelinquencyPolicy } from '@src/modules/circles/domain/entities/circle-cycle';
 import { JoinConfig } from '@src/modules/circles/domain/entities/join-config';
 import { type JoinApplicant } from '@src/modules/circles/domain/services/join-eligibility';
-import { SlotPricing } from '@src/modules/circles/domain/services/slot-pricing';
+import {
+  priceOf,
+  type SlotPrice,
+  SlotPricing,
+} from '@src/modules/circles/domain/services/slot-pricing';
+import { type CircleTerms } from '@src/modules/circles/domain/value-objects/circle-terms';
 import { PayoutRange } from '@src/modules/circles/domain/value-objects/payout-range';
 import { SlotPricingRules } from '@src/modules/circles/domain/value-objects/slot-pricing-rules';
 import { Money } from '@src/shared/domain/value-objects/money';
@@ -35,6 +40,21 @@ export const TEST_PRICING_RULES = SlotPricingRules.create({
 });
 
 export const TEST_PRICING = new SlotPricing(TEST_PRICING_RULES);
+
+/**
+ * El precio que una membresía congeló al unirse (COPAYNI-55), para las pruebas que siembran
+ * membresías a mano en vez de pasar por el caso de uso.
+ *
+ * Hace falta desde COPAYNI-131: una membresía sin precio congelado ya no se recotiza con las
+ * reglas vigentes, falla. Por defecto cotiza con `TEST_PRICING`, que es lo que devolvía la
+ * recotización, de modo que las esperanzas que comparan con `TEST_PRICING.quote` siguen valiendo.
+ * Pásale otra instancia para representar a quien se unió antes de un cambio de parámetros.
+ */
+export const frozenPrice = (
+  terms: CircleTerms,
+  position: number,
+  pricing: SlotPricing = TEST_PRICING,
+): SlotPrice => priceOf(pricing.quote(terms, position));
 
 /** Los valores por defecto de la configuración: 3 días de gracia, mora de 3 % y penalidad de 5 %. */
 export const TEST_DELINQUENCY: DelinquencyPolicy = {
@@ -160,6 +180,7 @@ export function createJoinCircleUseCase(
 /** Firma del contrato y del pagaré (COPAYNI-89): por defecto no estorba a las pruebas de unión. */
 export const NO_AGREEMENTS: MembershipAgreementsPort = {
   openFor: () => Promise.resolve(),
+  reissueFor: () => Promise.resolve(true),
   signedFor: () => Promise.resolve(true),
   hasUnsigned: () => Promise.resolve(false),
   expire: () => Promise.resolve([]),

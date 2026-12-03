@@ -7,6 +7,7 @@ import request from 'supertest';
 import { DataSource } from 'typeorm';
 
 import { createTestApp } from '@test/support/create-test-app';
+import { seededPrice } from '@test/support/seed-membership-price';
 
 /** Texto visible de un PDF generado por SimplePdf: decodifica las cadenas hexadecimales. */
 function pdfText(pdf: Buffer): string {
@@ -65,9 +66,15 @@ describe('Comprobante de un movimiento', () => {
       [circleId],
     );
     await database.query(
-      `INSERT INTO circle_memberships (id, circle_id, user_id, position, idempotency_key)
-       VALUES ($1, $2, $3, 1, $4)`,
-      [randomUUID(), circleId, userId, randomUUID()],
+      `INSERT INTO circle_memberships (id, circle_id, user_id, position, idempotency_key, price)
+       VALUES ($1, $2, $3, 1, $4, $5)`,
+      [
+        randomUUID(),
+        circleId,
+        userId,
+        randomUUID(),
+        seededPrice(app, { payout: 600_000, turns: 6, position: 1 }),
+      ],
     );
     await database.query(
       `INSERT INTO circle_installments

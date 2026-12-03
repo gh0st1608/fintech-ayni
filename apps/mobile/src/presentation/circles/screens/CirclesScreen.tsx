@@ -52,7 +52,8 @@ function currentPeriod(): string {
 /**
  * Circles (Figma 55:9572 y 55:9688): pestañas Active y Finished con mis círculos. El diseño no
  * se pudo leer por el límite de Figma; se armó con el inventario y los componentes existentes.
- * El estado vacío de Active muestra los recomendados debajo (COPAYNI-25).
+ * Active muestra los recomendados debajo de las juntas propias, y también cuando no hay
+ * ninguna (COPAYNI-25, COPAYNI-128).
  */
 export function CirclesScreen({ onJoin, onJoinCircle, onOpenCircle }: CirclesScreenProps) {
   const { t } = useTranslation();
@@ -155,18 +156,27 @@ function MyCirclesList({
               action={{ label: t('circles.empty.join'), onPress: onJoin }}
               testID="circles-empty"
             />
-            <RecommendedCircles onJoin={onJoinCircle} />
           </View>
         ) : (
           <EmptyState title={t('circles.empty.finished')} testID="circles-empty" />
         )
       }
       ListFooterComponent={
-        circles.isFetchingNextPage ? (
-          <ActivityIndicator accessibilityLabel={t('common.loading')} />
-        ) : items.length > 0 && status === 'active' ? (
-          <InfoBanner message={t('circles.priceInfo')} />
-        ) : undefined
+        <View style={styles.footer}>
+          {circles.isFetchingNextPage && (
+            <ActivityIndicator accessibilityLabel={t('common.loading')} />
+          )}
+          {items.length > 0 && status === 'active' && (
+            <InfoBanner message={t('circles.priceInfo')} />
+          )}
+          {/*
+            Las juntas abiertas de otras personas, con juntas propias o sin ellas (COPAYNI-128).
+            Estaban dentro del `ListEmptyComponent`, que FlatList solo monta con la lista vacía:
+            al unirse a la primera junta desaparecía el único sitio de la pestaña donde se veían
+            las de los demás, y cada persona se quedaba viendo solo la suya.
+          */}
+          {status === 'active' && <RecommendedCircles onJoin={onJoinCircle} />}
+        </View>
       }
       onEndReached={() => {
         if (circles.hasNextPage && !circles.isFetchingNextPage) void circles.fetchNextPage();
@@ -227,4 +237,5 @@ const styles = StyleSheet.create({
   list: { flexGrow: 1, gap: spacing.l, paddingVertical: spacing.l },
   empty: { gap: spacing.xl },
   header: { gap: spacing.m },
+  footer: { gap: spacing.xl },
 });

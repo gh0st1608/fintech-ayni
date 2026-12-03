@@ -4,6 +4,7 @@ import { type Period } from '../../../../shared/domain/value-objects/period';
 import {
   type CircleCycle,
   type CycleState,
+  type DelinquencyPolicy,
   type Installment,
   type PendingRefund,
 } from '../../domain/entities/circle-cycle';
@@ -25,6 +26,11 @@ export interface StoredCycle {
    * y entonces el ciclo lo deriva del mes, igual que el backfill de la expansión (COPAYNI-107).
    */
   currentTurn?: number | null;
+  /**
+   * La política de mora congelada en la junta (COPAYNI-130). Ausente mientras las columnas estén
+   * vacías, y entonces el motor usa la vigente, que es lo que esa junta ya venía usando.
+   */
+  delinquency?: DelinquencyPolicy | null;
   /** `deductPayIn`: descontar la cuota de su turno de cobro del payout (COPAYNI-38). */
   members: { userId: string; position: number; price?: SlotPrice; deductPayIn?: boolean }[];
   /** Las cuotas del turno en curso. */

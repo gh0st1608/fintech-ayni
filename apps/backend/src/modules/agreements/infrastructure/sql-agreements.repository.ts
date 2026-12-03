@@ -78,7 +78,7 @@ export class SqlAgreementsRepository implements AgreementRepositoryPort {
                                           contract_text, contract_hash, note_version, note_text,
                                           note_hash, status, created_at, expires_at)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'pending', $11, $12)
-       ON CONFLICT ON CONSTRAINT uq_membership_agreements_member DO NOTHING`,
+       ON CONFLICT (circle_id, user_id) WHERE status <> 'superseded' DO NOTHING`,
       [
         agreement.id,
         agreement.userId,
@@ -105,10 +105,51 @@ export class SqlAgreementsRepository implements AgreementRepositoryPort {
     return row ? toAgreement(row) : null;
   }
 
+  async reissue(agreement: NewAgreement): Promise<boolean> {
+    if (!isUuid(agreement.userId) || !isUuid(agreement.circleId)) return false;
+    return this.dataSource.transaction(async (manager) => {
+      // Marcar y leer en el mismo paso: si otra corrida ganó, no quedan filas y no se emite dos
+      // veces. El `RETURNING` da el id al que el nuevo apunta.
+      const [superseded] = await manager.query<[{ id: string }[], number]>(
+        `UPDATE membership_agreements SET status = 'superseded'
+          WHERE user_id = $1 AND circle_id = $2 AND status <> 'superseded'
+          RETURNING id`,
+        [agreement.userId, agreement.circleId],
+      );
+      const previous = superseded[0];
+      if (!previous) return false;
+      await manager.query(
+        `INSERT INTO membership_agreements (id, user_id, circle_id, position, contract_version,
+                                            contract_text, contract_hash, note_version, note_text,
+                                            note_hash, status, created_at, expires_at, supersedes)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'pending', $11, $12, $13)`,
+        [
+          agreement.id,
+          agreement.userId,
+          agreement.circleId,
+          agreement.position,
+          agreement.contractVersion,
+          agreement.contractText,
+          agreement.contractHash,
+          agreement.promissoryNoteVersion,
+          agreement.promissoryNoteText,
+          agreement.promissoryNoteHash,
+          agreement.createdAt,
+          agreement.expiresAt,
+          previous.id,
+        ],
+      );
+      return true;
+    });
+  }
+
   async listFor(userId: string): Promise<MembershipAgreement[]> {
     if (!isUuid(userId)) return [];
     const rows = await this.dataSource.query<AgreementRow[]>(
-      `SELECT ${COLUMNS} FROM membership_agreements WHERE user_id = $1
+      // Sin los sustituidos: la app lista lo que hay que leer y firmar, no el historial. El
+      // anterior sigue en la base con su firma, y se alcanza por `supersedes` (COPAYNI-130).
+      `SELECT ${COLUMNS} FROM membership_agreements
+        WHERE user_id = $1 AND status <> 'superseded'
         ORDER BY created_at DESC, id DESC`,
       [userId],
     );
@@ -118,7 +159,9 @@ export class SqlAgreementsRepository implements AgreementRepositoryPort {
   async find(userId: string, circleId: string): Promise<MembershipAgreement | null> {
     if (!isUuid(userId) || !isUuid(circleId)) return null;
     const [row] = await this.dataSource.query<AgreementRow[]>(
-      `SELECT ${COLUMNS} FROM membership_agreements WHERE user_id = $1 AND circle_id = $2`,
+      // El vigente: el índice parcial garantiza que no haya dos sin sustituir (COPAYNI-130).
+      `SELECT ${COLUMNS} FROM membership_agreements
+        WHERE user_id = $1 AND circle_id = $2 AND status <> 'superseded'`,
       [userId, circleId],
     );
     return row ? toAgreement(row) : null;
@@ -127,7 +170,9 @@ export class SqlAgreementsRepository implements AgreementRepositoryPort {
   async hasUnsigned(userId: string): Promise<boolean> {
     if (!isUuid(userId)) return false;
     const [row] = await this.dataSource.query<unknown[]>(
-      `SELECT 1 FROM membership_agreements WHERE user_id = $1 AND status <> 'signed' LIMIT 1`,
+      // Un acuerdo sustituido no cuenta: lo que importa es el vigente, firmado o no.
+      `SELECT 1 FROM membership_agreements
+        WHERE user_id = $1 AND status NOT IN ('signed', 'superseded') LIMIT 1`,
       [userId],
     );
     return row !== undefined;

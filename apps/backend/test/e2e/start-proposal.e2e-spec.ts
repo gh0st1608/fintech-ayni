@@ -7,6 +7,7 @@ import request from 'supertest';
 import { DataSource } from 'typeorm';
 
 import { createTestApp, TestClock } from '@test/support/create-test-app';
+import { seededPrice } from '@test/support/seed-membership-price';
 
 /** `/v1/me/circles/start-proposals` (COPAYNI-62) con usuarios reales autenticados por OTP. */
 describe('/v1/me/circles/.../start-proposal', () => {
@@ -50,9 +51,15 @@ describe('/v1/me/circles/.../start-proposal', () => {
       [id],
     );
     await database.query(
-      `INSERT INTO circle_memberships (id, circle_id, user_id, position, idempotency_key)
-       VALUES ($1, $2, $3, 4, $4)`,
-      [randomUUID(), id, userId, randomUUID()],
+      `INSERT INTO circle_memberships (id, circle_id, user_id, position, idempotency_key, price)
+       VALUES ($1, $2, $3, 4, $4, $5)`,
+      [
+        randomUUID(),
+        id,
+        userId,
+        randomUUID(),
+        seededPrice(app, { payout: 600_000, turns: 6, position: 4 }),
+      ],
     );
     await database.query(
       `INSERT INTO circle_start_proposals (circle_id, payout_amount, months, respond_by)

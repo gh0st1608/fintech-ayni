@@ -9,9 +9,11 @@ export type AgreementDocument = (typeof AGREEMENT_DOCUMENTS)[number];
 
 /**
  * `pending`: creado al unirse, dentro del plazo de firma. `signed`: ambos documentos firmados con
- * su evidencia. `expired`: venció el plazo sin firmar y el turno se liberó.
+ * su evidencia. `expired`: venció el plazo sin firmar y el turno se liberó. `superseded`: la junta
+ * arrancó reducida y se volvió a emitir con las condiciones nuevas (COPAYNI-130); conserva su
+ * firma y su evidencia, porque lo que esa persona firmó ese día fue cierto.
  */
-export const AGREEMENT_STATUSES = ['pending', 'signed', 'expired'] as const;
+export const AGREEMENT_STATUSES = ['pending', 'signed', 'expired', 'superseded'] as const;
 export type AgreementStatus = (typeof AGREEMENT_STATUSES)[number];
 
 /** Un documento del acuerdo: el texto exacto que se firma, su versión y su hash. */

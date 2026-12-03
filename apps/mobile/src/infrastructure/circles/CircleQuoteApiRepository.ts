@@ -114,6 +114,8 @@ const recommendedDto = z.object({
       circleId: z.string().min(1),
       payout: moneyDto,
       months: z.number().int().positive(),
+      // Opcional: un backend anterior a COPAYNI-114 no la envía y se asume la mensual.
+      cadence: cadenceDto.optional(),
       startsOn: z.string().regex(PERIOD),
       endsOn: z.string().regex(PERIOD),
       baseInstallment: moneyDto,

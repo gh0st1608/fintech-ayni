@@ -1,4 +1,4 @@
-import { fireEvent, screen } from '@testing-library/react-native';
+import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { useEffect, useRef, useState } from 'react';
 import { Text } from 'react-native';
 
@@ -87,6 +87,59 @@ async function renderPayIn({
 }
 
 const option = (name: RegExp) => screen.findByRole('button', { name });
+
+/** Arranca el flujo desde una junta recomendada, como "Únete ahora" (COPAYNI-128). */
+function TargetDraft({ months }: { months: number }) {
+  const { draft, start } = useJoinFlow();
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    start(pen(30_000), { circleId: 'r-1', months });
+  }, [months, start]);
+  const installment = draft.installment;
+  return (
+    <Text testID="draft">
+      {installment ? `${installment.turns}x${installment.installment.toMajor()}` : 'none'}
+    </Text>
+  );
+}
+
+async function renderFromTarget(months: number) {
+  const onNext = jest.fn();
+  const view = await renderWithProviders(
+    <JoinFlowProvider>
+      <TargetDraft months={months} />
+      <MonthlyPayInScreen onEdit={jest.fn()} onNext={onNext} />
+    </JoinFlowProvider>,
+    createTestContainer(),
+  );
+  return { ...view, onNext };
+}
+
+describe('MonthlyPayInScreen al unirse a una junta concreta (COPAYNI-128)', () => {
+  it('toma la duración de esa junta y pasa al turno sin volver a preguntarla', async () => {
+    const { onNext } = await renderFromTarget(10);
+
+    await waitFor(() => expect(onNext).toHaveBeenCalled());
+    // La cuota es la que calculó el servidor para esa duración, no una armada en la app.
+    expect(screen.getByTestId('draft')).toHaveTextContent('10x3000');
+    // Una sola vez: con la cuota ya en el borrador el salto no se repite, así que quien vuelve
+    // atrás se queda en la lista y puede cambiar la duración.
+    expect(onNext).toHaveBeenCalledTimes(1);
+    expect(await option(/3\.?000.*por mes.*10 meses/)).toBeTruthy();
+  });
+
+  it('si esa duración ya no se ofrece, se elige como siempre', async () => {
+    // 7 turnos no reparte 30.000 en cuotas exactas, así que el servidor no lo ofrece: saltarse
+    // el paso dejaría el borrador sin cuota.
+    const { onNext } = await renderFromTarget(7);
+
+    expect(await option(/3\.?000.*por mes.*10 meses/)).toBeTruthy();
+    expect(onNext).not.toHaveBeenCalled();
+    expect(screen.getByTestId('draft')).toHaveTextContent('none');
+  });
+});
 
 describe('MonthlyPayInScreen tras cambiar un paso anterior (COPAYNI-116)', () => {
   it.each([

@@ -6,7 +6,11 @@ import { type DataSource } from 'typeorm';
 import { IdempotencyKeyExistsError } from '@src/modules/circles/application/ports/circle-repository.port';
 import { type JoinCircleUseCase } from '@src/modules/circles/application/use-cases/join-circle.use-case';
 import { Circle } from '@src/modules/circles/domain/entities/circle';
-import { priceOf, SlotPricing } from '@src/modules/circles/domain/services/slot-pricing';
+import {
+  priceOf,
+  type SlotPrice,
+  SlotPricing,
+} from '@src/modules/circles/domain/services/slot-pricing';
 import { Cadence } from '@src/modules/circles/domain/value-objects/cadence';
 import { CircleTerms } from '@src/modules/circles/domain/value-objects/circle-terms';
 import { LocalDate } from '@src/shared/domain/value-objects/local-date';
@@ -69,6 +73,21 @@ describe('TypeOrmCircleRepository', () => {
   });
 
   const user = (): Promise<string> => insertTestUser(dataSource);
+  /**
+   * El precio que esa membresía congeló al unirse. Obligatorio desde COPAYNI-131: la columna es
+   * `NOT NULL` y el adaptador rechaza una membresía sin él. No depende del arranque.
+   */
+  const frozen = (position: number, turns = MONTHS, payout = 2_400_000): SlotPrice =>
+    priceOf(
+      TEST_PRICING.quote(
+        CircleTerms.create({
+          payout: Money.of(payout, 'PEN'),
+          turns,
+          startsOn: Period.of(2026, 11),
+        }),
+        position,
+      ),
+    );
   const join = (userId: string, position: number, idempotencyKey = `key-${userId}`) =>
     useCase.execute({ circleId, ...TERMS, userId, position, idempotencyKey });
   const membershipCount = () =>
@@ -147,22 +166,22 @@ describe('TypeOrmCircleRepository', () => {
     expect(page.items[0]?.price).toEqual(membership.price);
   });
 
-  it('una membresía anterior a COPAYNI-55 se lee sin precio', async () => {
+  it('la base ya no admite una membresía sin precio congelado (COPAYNI-131)', async () => {
+    // Antes esto se podía, y la lectura recotizaba con las reglas vigentes. La restricción es la
+    // reja de verdad: sin ella, un cambio de parámetro le cambiaría la cuota a esta persona.
     const ana = await user();
     await join(ana, 2);
-    await dataSource
-      .getRepository(CircleMembershipEntity)
-      .update({ circleId, userId: ana }, { price: null });
 
-    const circle = await repository.findById(circleId);
-    expect(circle?.memberships[0]).not.toHaveProperty('price');
-    const page = await repository.listMemberships({
-      userId: ana,
-      status: 'active',
-      limit: 5,
-      cursor: null,
-    });
-    expect(page.items[0]).not.toHaveProperty('price');
+    await expect(
+      dataSource
+        .getRepository(CircleMembershipEntity)
+        .update({ circleId, userId: ana }, { price: null }),
+    ).rejects.toThrow('violates not-null constraint');
+    await expect(
+      dataSource.query(`UPDATE circle_memberships SET price = 'null'::jsonb WHERE circle_id = $1`, [
+        circleId,
+      ]),
+    ).rejects.toThrow('ck_circle_memberships_price');
   });
 
   it('guarda un círculo con membresías iniciales', async () => {
@@ -172,7 +191,12 @@ describe('TypeOrmCircleRepository', () => {
       months: 6,
       startsOn: Period.of(2027, 1),
     });
-    const member = { userId: await user(), position: 2, idempotencyKey: 'k' };
+    const member = {
+      userId: await user(),
+      position: 2,
+      idempotencyKey: 'k',
+      price: frozen(2, 6, 600_000),
+    };
     await repository.create(Circle.restore({ id, terms, memberships: [member] }));
 
     expect((await repository.findById(id))?.memberships).toEqual([member]);
@@ -222,23 +246,35 @@ describe('TypeOrmCircleRepository', () => {
 
   it('traduce cada índice único al error del puerto', async () => {
     const ana = await user();
-    await repository.addMembership(circleId, { userId: ana, position: 1, idempotencyKey: 'a' });
+    await repository.addMembership(circleId, {
+      userId: ana,
+      position: 1,
+      idempotencyKey: 'a',
+      price: frozen(1),
+    });
 
     await expect(
       repository.addMembership(circleId, {
         userId: await user(),
         position: 1,
         idempotencyKey: 'b',
+        price: frozen(1),
       }),
     ).rejects.toMatchObject({ code: 'SLOT_TAKEN' });
     await expect(
-      repository.addMembership(circleId, { userId: ana, position: 2, idempotencyKey: 'c' }),
+      repository.addMembership(circleId, {
+        userId: ana,
+        position: 2,
+        idempotencyKey: 'c',
+        price: frozen(2),
+      }),
     ).rejects.toMatchObject({ code: 'ALREADY_MEMBER' });
     await expect(
       repository.addMembership(circleId, {
         userId: await user(),
         position: 3,
         idempotencyKey: 'a',
+        price: frozen(3),
       }),
     ).rejects.toThrow('Ya existe una membresía con esa clave de idempotencia');
   });
@@ -249,6 +285,7 @@ describe('TypeOrmCircleRepository', () => {
         userId: await user(),
         position: 1,
         idempotencyKey: 'k',
+        price: frozen(1),
       }),
     ).rejects.toMatchObject({ code: 'CIRCLE_NOT_FOUND' });
   });
@@ -259,6 +296,7 @@ describe('TypeOrmCircleRepository', () => {
         userId: randomUUID(),
         position: 1,
         idempotencyKey: 'k',
+        price: frozen(1),
       }),
     ).rejects.toThrow(/fk_circle_memberships_user/);
   });
@@ -267,8 +305,11 @@ describe('TypeOrmCircleRepository', () => {
     await expect(
       repository.addMembership(circleId, {
         userId: await user(),
+        // Con un precio cualquiera: lo que se prueba es que el `CHECK` del turno llega a saltar,
+        // y para eso la guarda del precio (COPAYNI-131) tiene que haber pasado antes.
         position: 0,
         idempotencyKey: 'k',
+        price: frozen(1),
       }),
     ).rejects.toThrow(/check constraint/);
   });
@@ -282,7 +323,7 @@ describe('TypeOrmCircleRepository', () => {
           months: MONTHS,
           startsOn: Period.of(2026, 11),
         }),
-        memberships: [{ userId, position: 1, idempotencyKey }],
+        memberships: [{ userId, position: 1, idempotencyKey, price: frozen(1) }],
       });
     const circleCount = (ids: string[]) =>
       dataSource.getRepository(CircleEntity).countBy(ids.map((id) => ({ id })));
@@ -323,6 +364,7 @@ describe('TypeOrmCircleRepository', () => {
           userId: ana,
           position: 1,
           idempotencyKey: 'clave-usada',
+          price: frozen(1),
         }),
       ).rejects.toBeInstanceOf(IdempotencyKeyExistsError);
     });
@@ -347,6 +389,7 @@ describe('TypeOrmCircleRepository', () => {
             userId,
             position: index + 1,
             idempotencyKey: `k-${id}-${index}`,
+            price: frozen(index + 1, months, payout.amount),
           })),
         }),
       );
@@ -429,7 +472,9 @@ describe('TypeOrmCircleRepository', () => {
         Circle.restore({
           id,
           terms: CircleTerms.create({ payout: Money.of(1_200_000, 'PEN'), months, startsOn }),
-          memberships: [{ userId, position: 2, idempotencyKey: `k-${id}` }],
+          memberships: [
+            { userId, position: 2, idempotencyKey: `k-${id}`, price: frozen(2, months, 1_200_000) },
+          ],
         }),
       );
       return id;
