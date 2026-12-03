@@ -55,6 +55,25 @@ export interface MembershipAgreementsPort {
     position: number;
     terms: AgreementTerms;
   }): Promise<void>;
+  /**
+   * Vuelve a emitir el contrato y el pagaré con condiciones nuevas (COPAYNI-130): el anterior
+   * queda sustituido, con su firma intacta, y el nuevo nace pendiente de firma.
+   *
+   * Se usa cuando una junta incompleta arranca reducida (COPAYNI-62), que cambia el pozo, los
+   * turnos, el turno de cada uno, las fechas de vencimiento y la política de mora: todo lo que el
+   * documento firmado declara. Devuelve si había acuerdo que sustituir; quien se unió antes de
+   * COPAYNI-89 no tiene, y no se le exige una firma retroactiva.
+   *
+   * No firmar las condiciones nuevas no expulsa a nadie de una junta que ya arrancó —
+   * `removeMembership` se niega si hay cuotas—, pero sí deja a la persona sin poder cobrar el
+   * pozo hasta que firme, porque `hasUnsigned` entra en la elegibilidad.
+   */
+  reissueFor(props: {
+    userId: string;
+    circleId: string;
+    position: number;
+    terms: AgreementTerms;
+  }): Promise<boolean>;
   /** Si la persona ya firmó el contrato y el pagaré de ese círculo. */
   signedFor(userId: string, circleId: string): Promise<boolean>;
   /**

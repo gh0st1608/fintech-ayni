@@ -26,6 +26,12 @@ import {
 } from '../ports/cycle-payments.port';
 import { CYCLE_RUNS, type CycleRunFailure, type CycleRunsPort } from '../ports/cycle-runs.port';
 import { CircleTerms } from '../../domain/value-objects/circle-terms';
+import {
+  type AgreementTerms,
+  MEMBERSHIP_AGREEMENTS,
+  type MembershipAgreementsPort,
+} from '../ports/membership-agreements.port';
+import { agreementTermsFor } from './agreement-terms';
 import { CIRCLE_CYCLE, type CircleCycleSettings, delinquencyFor } from './cycle-settings';
 import { SLOT_PRICING } from './get-available-slots.use-case';
 
@@ -36,6 +42,14 @@ export interface AdvanceCyclesResult {
   /** Otra ejecución los tenía bloqueados. */
   locked: number;
   failed: number;
+}
+
+/** Un contrato y un pagaré que hay que volver a emitir tras arrancar reducida (COPAYNI-130). */
+interface ReissuePlan {
+  userId: string;
+  circleId: string;
+  position: number;
+  terms: AgreementTerms;
 }
 
 /**
@@ -69,6 +83,11 @@ export class AdvanceCircleCyclesUseCase {
     @Inject(CLOCK) private readonly clock: ClockPort,
     // Opcional: sin registro, la ejecución solo queda en los logs.
     @Optional() @Inject(CYCLE_RUNS) private readonly runs?: CycleRunsPort,
+    // Opcional por la misma razón: una junta que arranca reducida re-emite sus documentos
+    // (COPAYNI-130), y las pruebas que no miran acuerdos no tienen que montar el puerto.
+    @Optional()
+    @Inject(MEMBERSHIP_AGREEMENTS)
+    private readonly agreements?: MembershipAgreementsPort,
   ) {}
 
   async execute(): Promise<AdvanceCyclesResult> {
@@ -78,9 +97,16 @@ export class AdvanceCircleCyclesUseCase {
     const failures: CycleRunFailure[] = [];
     for (const circleId of await this.cycles.listToAdvance(today.period)) {
       try {
+        // Los documentos se re-emiten **después** del commit de la junta (COPAYNI-130): si el
+        // arranque reducido no llegara a guardarse, nadie debe quedar con un pagaré nuevo de una
+        // junta que no arrancó. El revés —la junta arranca y la re-emisión falla— se arregla
+        // solo: `reissueAgreements` lo registra y la corrida siguiente lo vuelve a intentar,
+        // porque sustituir es idempotente por el estado del acuerdo vigente.
+        const reissues: ReissuePlan[] = [];
         const advanced = await this.cycles.withLock(circleId, (stored) =>
-          this.advance(stored, today),
+          this.advance(stored, today, reissues),
         );
+        if (advanced) await this.reissueAgreements(reissues);
         result[advanced ? 'advanced' : 'locked'] += 1;
       } catch (error) {
         result.failed += 1;
@@ -142,7 +168,12 @@ export class AdvanceCircleCyclesUseCase {
   }
 
   /** Devuelve si el círculo empezó. */
-  private resolveApproval(cycle: CircleCycle, approval: StartApproval, today: LocalDate): boolean {
+  private resolveApproval(
+    cycle: CircleCycle,
+    approval: StartApproval,
+    today: LocalDate,
+    reissues: ReissuePlan[] = [],
+  ): boolean {
     const { circleId } = cycle;
     const memberIds = cycle.members.map(({ userId }) => userId);
     const outcome = resolveStart(approval, memberIds, today);
@@ -157,7 +188,7 @@ export class AdvanceCircleCyclesUseCase {
       this.propose(cycle, outcome.staying.length, today, leaving);
       return false;
     }
-    this.startReduced(cycle, approval, today);
+    this.startReduced(cycle, approval, today, reissues);
     this.logger.log({ event: 'circles.cycle.started', circleId, members: memberIds.length });
     return true;
   }
@@ -170,7 +201,12 @@ export class AdvanceCircleCyclesUseCase {
    * es el día en que arranca. Antes se medía contra el día de cobro del mes, que fuera de la
    * cadencia mensual no corresponde a ningún turno.
    */
-  private startReduced(cycle: CircleCycle, approval: StartApproval, today: LocalDate): void {
+  private startReduced(
+    cycle: CircleCycle,
+    approval: StartApproval,
+    today: LocalDate,
+    reissues: ReissuePlan[] = [],
+  ): void {
     const { cadence, turns, payout } = approval.terms;
     // Una fecha de arranque que ya pasó no vale: la junta arranca desde el presente. En cadencia
     // mensual, desde el día 1 del mes en curso, que es el día en que arrancan los mensuales.
@@ -194,14 +230,64 @@ export class AdvanceCircleCyclesUseCase {
       return { ...member, position, quote: this.pricing.quote(terms, position) };
     });
     cycle.startReduced(terms, members, randomUUID);
+    // Reducir cambia el pozo, los turnos, el turno de cada uno y las fechas de vencimiento, y con
+    // la política congelada de hoy también la gracia y la mora: todo lo que el documento firmado
+    // declara. Así que hay que re-papelar (decisión del PO del 2026-12-03, COPAYNI-130).
+    for (const member of members) {
+      reissues.push({
+        userId: member.userId,
+        circleId: cycle.circleId,
+        position: member.position,
+        terms: agreementTermsFor({
+          terms,
+          position: member.position,
+          quote: member.quote,
+          dueDay: this.settings.dueDay,
+          delinquency: cycle.delinquencyPolicy,
+        }),
+      });
+    }
   }
 
-  private async advance(stored: StoredCycle, today: LocalDate): Promise<CircleCycle> {
+  /**
+   * Re-emite los documentos de una junta que arrancó reducida. Un fallo no deshace el arranque:
+   * se registra y la corrida siguiente lo reintenta, porque sustituir el acuerdo vigente es
+   * idempotente —si ya se sustituyó, no queda ninguno sin sustituir que sustituir—.
+   */
+  private async reissueAgreements(reissues: readonly ReissuePlan[]): Promise<void> {
+    for (const plan of reissues) {
+      try {
+        const reissued = await this.agreements?.reissueFor(plan);
+        this.logger.log({
+          event: 'circles.cycle.agreement_reissued',
+          circleId: plan.circleId,
+          userId: plan.userId,
+          position: plan.position,
+          reissued: reissued ?? false,
+        });
+      } catch (error) {
+        this.logger.error({
+          event: 'circles.cycle.agreement_reissue_failed',
+          circleId: plan.circleId,
+          userId: plan.userId,
+          reason: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
+  }
+
+  private async advance(
+    stored: StoredCycle,
+    today: LocalDate,
+    reissues: ReissuePlan[] = [],
+  ): Promise<CircleCycle> {
     const { circleId, terms } = stored;
     const cycle = CircleCycle.restore({
       ...stored,
       dueDay: this.settings.dueDay,
-      delinquency: delinquencyFor(this.settings, terms.cadence),
+      // La política de la junta si ya la tiene congelada (COPAYNI-130); si no, la vigente, que es
+      // la que esa junta venía usando. El `save` la fija en la primera corrida.
+      delinquency: stored.delinquency ?? delinquencyFor(this.settings, terms.cadence),
       fund: { balance: stored.fundBalance, feeShareBps: this.settings.fundFeeShareBps },
       members: stored.members.map(({ userId, position, price, deductPayIn }) => ({
         userId,
@@ -211,7 +297,7 @@ export class AdvanceCircleCyclesUseCase {
       })),
     });
     if (cycle.state === 'approving') {
-      if (!this.resolveApproval(cycle, stored.approval!, today)) return cycle;
+      if (!this.resolveApproval(cycle, stored.approval!, today, reissues)) return cycle;
     }
     if (cycle.isStartDue(today)) {
       const missing = cycle.missingMembers();

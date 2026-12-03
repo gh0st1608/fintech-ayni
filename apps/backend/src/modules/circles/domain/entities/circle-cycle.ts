@@ -221,6 +221,23 @@ export class CircleCycle {
     return this.pausedSince;
   }
 
+  /**
+   * La política de mora con la que este ciclo está calculando (COPAYNI-130): la que la junta tiene
+   * congelada, o la vigente si todavía no la tiene. Es lo que hay que guardar para fijarla.
+   */
+  get delinquencyPolicy(): DelinquencyPolicy {
+    return this.delinquency;
+  }
+
+  /**
+   * Si ya existen cuotas que puedan vencer, que es cuando la política de mora pasa a importar y el
+   * momento en que se congela (COPAYNI-130). Mientras la junta reúne miembros o espera respuestas
+   * no se fija: tiene que poder arrancar con la política que esté vigente ese día.
+   */
+  get hasStartedContributing(): boolean {
+    return ['contributing', 'paused', 'finished'].includes(this.currentState);
+  }
+
   /** Meses que se corrió el calendario desde `restore` al reanudar (COPAYNI-61). */
   get calendarShift(): number {
     return this.shift;

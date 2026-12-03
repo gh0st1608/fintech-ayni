@@ -38,6 +38,9 @@ import { CreateExternalIdentities1764763200000 } from './1764763200000-create-ex
 import { AddSocialFlowCodeVerifier1764849600000 } from './1764849600000-add-social-flow-code-verifier';
 import { ExpandCircleTurns1764936000000 } from './1764936000000-expand-circle-turns';
 import { ContractCircleMonths1765022400000 } from './1765022400000-contract-circle-months';
+import { RequireMembershipPrice1765108800000 } from './1765108800000-require-membership-price';
+import { FreezeCircleDelinquency1765195200000 } from './1765195200000-freeze-circle-delinquency';
+import { ReissueMembershipAgreements1765281600000 } from './1765281600000-reissue-membership-agreements';
 
 /** Migraciones en orden. Se listan explícitamente: el build no depende de globs. */
 export const MIGRATIONS = [
@@ -81,4 +84,7 @@ export const MIGRATIONS = [
   AddSocialFlowCodeVerifier1764849600000,
   ExpandCircleTurns1764936000000,
   ContractCircleMonths1765022400000,
+  RequireMembershipPrice1765108800000,
+  FreezeCircleDelinquency1765195200000,
+  ReissueMembershipAgreements1765281600000,
 ];

@@ -8,6 +8,7 @@ import { DataSource } from 'typeorm';
 
 import { Period } from '@src/shared/domain/value-objects/period';
 import { createTestApp } from '@test/support/create-test-app';
+import { seededPrice } from '@test/support/seed-membership-price';
 
 /** `GET` y `PUT /v1/me/payout-method` (COPAYNI-37) con usuarios reales autenticados por OTP. */
 describe('/v1/me/payout-method', () => {
@@ -94,9 +95,14 @@ describe('/v1/me/payout-method', () => {
       [circleId, `${thisMonth}-01`],
     );
     await dataSource.query(
-      `INSERT INTO circle_memberships (id, circle_id, user_id, position, idempotency_key)
-       VALUES ($1, $2, $3, 1, 'k')`,
-      [randomUUID(), circleId, userId],
+      `INSERT INTO circle_memberships (id, circle_id, user_id, position, idempotency_key, price)
+       VALUES ($1, $2, $3, 1, 'k', $4)`,
+      [
+        randomUUID(),
+        circleId,
+        userId,
+        seededPrice(app, { payout: 600_000, turns: 6, position: 1 }),
+      ],
     );
 
     const response = await put(token, 'bank_account').expect(422);

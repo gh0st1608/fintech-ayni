@@ -47,6 +47,13 @@ export interface ExpiredMembership {
 
 export interface AgreementRepositoryPort {
   create(agreement: NewAgreement): Promise<void>;
+  /**
+   * Sustituye el acuerdo vigente de ese miembro por uno nuevo, en una transacción (COPAYNI-130):
+   * el anterior queda `superseded` con su firma intacta y el nuevo nace `pending`. Devuelve
+   * `false` si no había acuerdo vigente —quien se unió antes de COPAYNI-89 no tiene— y entonces
+   * no escribe nada: no se le exige una firma retroactiva.
+   */
+  reissue(agreement: NewAgreement): Promise<boolean>;
   byId(id: string): Promise<MembershipAgreement | null>;
   /** Los acuerdos del usuario, del más reciente al más antiguo. */
   listFor(userId: string): Promise<MembershipAgreement[]>;

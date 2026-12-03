@@ -35,6 +35,10 @@ interface CircleRow {
   current_period: string | null;
   current_turn: number | null;
   paused_on: string | null;
+  /** Política de mora congelada (COPAYNI-130); los tres van juntos o faltan los tres. */
+  delinquency_grace_days: number | null;
+  delinquency_late_fee_bps: number | null;
+  delinquency_refund_penalty_bps: number | null;
 }
 
 interface InstallmentRow {
@@ -164,7 +168,8 @@ export class TypeOrmCircleCycleRepository implements CircleCycleRepositoryPort {
   private async load(manager: EntityManager, circleId: string): Promise<StoredCycle> {
     const [circle] = await manager.query<CircleRow[]>(
       `SELECT payout_amount::text AS payout_amount, currency, turns, cycle_state, cadence,
-              current_turn,
+              current_turn, delinquency_grace_days, delinquency_late_fee_bps,
+              delinquency_refund_penalty_bps,
               to_char(starts_on, 'YYYY-MM-DD') AS starts_on,
               to_char(current_period, 'YYYY-MM') AS current_period,
               to_char(paused_on, 'YYYY-MM-DD') AS paused_on
@@ -227,6 +232,15 @@ export class TypeOrmCircleCycleRepository implements CircleCycleRepositoryPort {
       })),
       terms,
       state: circle.cycle_state,
+      // El `CHECK` de la migración garantiza que los tres estén o falten juntos; basta mirar uno.
+      delinquency:
+        circle.delinquency_grace_days === null
+          ? null
+          : {
+              graceDays: circle.delinquency_grace_days,
+              lateFeeBps: circle.delinquency_late_fee_bps!,
+              refundPenaltyBps: circle.delinquency_refund_penalty_bps!,
+            },
       currentPeriod: circle.current_period ? Period.parse(circle.current_period) : null,
       currentTurn: circle.current_turn,
       pausedOn: circle.paused_on ? LocalDate.parse(circle.paused_on) : null,
@@ -258,8 +272,16 @@ export class TypeOrmCircleCycleRepository implements CircleCycleRepositoryPort {
     await manager.query(
       // `current_period` se conserva para los informes, que hablan en meses; el número de
       // turnos ya no se escribe dos veces (contracción, COPAYNI-109).
+      //
+      // La política de mora va con `COALESCE` (COPAYNI-130): la fija la primera corrida de una
+      // junta que aporta y ninguna posterior la sobreescribe, así que un cambio de configuración
+      // no alcanza a una junta ya fijada. Mientras la junta reúne miembros se envían nulos y
+      // sigue sin fijar, para que pueda arrancar con la política que esté vigente ese día.
       `UPDATE circles SET cycle_state = $2, current_period = $3, paused_on = $4, starts_on = $5,
-              payout_amount = $6, turns = $7, current_turn = $8
+              payout_amount = $6, turns = $7, current_turn = $8,
+              delinquency_grace_days = COALESCE(delinquency_grace_days, $9),
+              delinquency_late_fee_bps = COALESCE(delinquency_late_fee_bps, $10),
+              delinquency_refund_penalty_bps = COALESCE(delinquency_refund_penalty_bps, $11)
         WHERE id = $1`,
       [
         cycle.circleId,
@@ -270,6 +292,9 @@ export class TypeOrmCircleCycleRepository implements CircleCycleRepositoryPort {
         cycle.terms.payout.amount,
         cycle.terms.turns,
         cycle.currentTurn,
+        cycle.hasStartedContributing ? cycle.delinquencyPolicy.graceDays : null,
+        cycle.hasStartedContributing ? cycle.delinquencyPolicy.lateFeeBps : null,
+        cycle.hasStartedContributing ? cycle.delinquencyPolicy.refundPenaltyBps : null,
       ],
     );
     await saveStartApproval(manager, cycle);

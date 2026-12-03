@@ -8,6 +8,7 @@ import { DataSource } from 'typeorm';
 
 import { Period } from '@src/shared/domain/value-objects/period';
 import { createTestApp, VALID_TOKEN } from '@test/support/create-test-app';
+import { seededPrice } from '@test/support/seed-membership-price';
 import { insertTestUser } from '@test/support/test-database';
 
 /** `GET /v1/circles/slots` (COPAYNI-30) con la regla provisional fill_oldest (R2). */
@@ -78,9 +79,14 @@ describe('GET /v1/circles/slots', () => {
       [circleId],
     );
     await dataSource.query(
-      `INSERT INTO circle_memberships (id, circle_id, user_id, position, idempotency_key)
-       VALUES ($1, $2, $3, 3, 'k')`,
-      [randomUUID(), circleId, await insertTestUser(dataSource)],
+      `INSERT INTO circle_memberships (id, circle_id, user_id, position, idempotency_key, price)
+       VALUES ($1, $2, $3, 3, 'k', $4)`,
+      [
+        randomUUID(),
+        circleId,
+        await insertTestUser(dataSource),
+        seededPrice(app, { payout: 4_500_000, turns: 10, position: 3 }),
+      ],
     );
 
     const response = await get({ payoutAmount: 4_500_000, months: 10 }).expect(200);
@@ -105,9 +111,15 @@ describe('GET /v1/circles/slots', () => {
     );
     const expelled = await insertTestUser(dataSource);
     await dataSource.query(
-      `INSERT INTO circle_memberships (id, circle_id, user_id, position, idempotency_key, expelled_at)
-       VALUES ($1, $2, $3, 8, 'k', now())`,
-      [randomUUID(), circleId, expelled],
+      `INSERT INTO circle_memberships
+         (id, circle_id, user_id, position, idempotency_key, expelled_at, price)
+       VALUES ($1, $2, $3, 8, 'k', now(), $4)`,
+      [
+        randomUUID(),
+        circleId,
+        expelled,
+        seededPrice(app, { payout: 3_000_000, turns: 10, position: 8 }),
+      ],
     );
     await dataSource.query(
       `INSERT INTO circle_expulsions

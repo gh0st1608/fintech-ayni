@@ -8,6 +8,7 @@ import { DataSource } from 'typeorm';
 
 import { Period } from '@src/shared/domain/value-objects/period';
 import { createTestApp } from '@test/support/create-test-app';
+import { seededPrice } from '@test/support/seed-membership-price';
 
 /** `POST /v1/me/installments/:id/pay` (COPAYNI-63) con la pasarela simulada y un usuario real. */
 describe('Pagar una cuota desde la app', () => {
@@ -48,9 +49,15 @@ describe('Pagar una cuota desde la app', () => {
       [circleId, month],
     );
     await db.query(
-      `INSERT INTO circle_memberships (id, circle_id, user_id, position, idempotency_key)
-       VALUES ($1, $2, $3, 6, $4)`,
-      [randomUUID(), circleId, owner, `k-${circleId}`],
+      `INSERT INTO circle_memberships (id, circle_id, user_id, position, idempotency_key, price)
+       VALUES ($1, $2, $3, 6, $4, $5)`,
+      [
+        randomUUID(),
+        circleId,
+        owner,
+        `k-${circleId}`,
+        seededPrice(app, { payout: 600_000, turns: 6, position: 6 }),
+      ],
     );
     await db.query(
       `INSERT INTO circle_installments (id, circle_id, user_id, position, turn, period, due_on,

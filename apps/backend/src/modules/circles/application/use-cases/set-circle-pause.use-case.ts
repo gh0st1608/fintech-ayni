@@ -56,7 +56,8 @@ export class SetCirclePauseUseCase {
         const cycle = CircleCycle.restore({
           ...stored,
           dueDay: this.settings.dueDay,
-          delinquency: delinquencyFor(this.settings, stored.terms.cadence),
+          // La congelada en la junta (COPAYNI-130); si falta, la vigente.
+          delinquency: stored.delinquency ?? delinquencyFor(this.settings, stored.terms.cadence),
           fund: { balance: stored.fundBalance, feeShareBps: this.settings.fundFeeShareBps },
           members: stored.members.map(({ userId, position, price, deductPayIn }) => ({
             userId,

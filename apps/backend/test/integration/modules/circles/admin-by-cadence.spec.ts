@@ -6,6 +6,8 @@ import { type CadenceId } from '@src/modules/circles/domain/value-objects/cadenc
 import { SqlAdminCirclesQuery } from '@src/modules/circles/infrastructure/persistence/typeorm/sql-admin-circles.query';
 import { SqlAdminFinanceQuery } from '@src/modules/circles/infrastructure/persistence/typeorm/sql-admin-finance.query';
 import { insertTestUser, openTestDatabase } from '@test/support/test-database';
+import { TEST_PRICING } from '@test/support/join-circle.fixture';
+import { seededPrice } from '@test/support/seed-membership-price';
 
 /**
  * Las lecturas del back-office por cadencia (COPAYNI-118).
@@ -47,9 +49,20 @@ describe('Back-office por cadencia sobre PostgreSQL (COPAYNI-118)', () => {
       [circleId, props.cadence, props.startsOn],
     );
     await dataSource.query(
-      `INSERT INTO circle_memberships (id, circle_id, user_id, position, idempotency_key)
-       VALUES ($1, $2, $3, 1, $4)`,
-      [randomUUID(), circleId, userId, `key-${circleId}`],
+      `INSERT INTO circle_memberships (id, circle_id, user_id, position, idempotency_key, price)
+       VALUES ($1, $2, $3, 1, $4, $5)`,
+      [
+        randomUUID(),
+        circleId,
+        userId,
+        `key-${circleId}`,
+        seededPrice(TEST_PRICING, {
+          payout: 1_200_000,
+          turns: 4,
+          position: 1,
+          cadence: props.cadence,
+        }),
+      ],
     );
     await dataSource.query(
       `INSERT INTO circle_installments (id, circle_id, user_id, position, turn, period, due_on,

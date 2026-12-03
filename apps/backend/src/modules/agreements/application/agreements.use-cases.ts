@@ -35,6 +35,7 @@ import {
   AGREEMENT_SETTINGS,
   AGREEMENTS,
   type AgreementRepositoryPort,
+  type NewAgreement,
   type AgreementSettings,
   type ExpiredMembership,
   SIGNATURE_CHALLENGES,
@@ -88,10 +89,35 @@ export class OpenAgreementsUseCase {
     position: number;
     data: AgreementData;
   }): Promise<void> {
+    await this.agreements.create(this.render(props));
+  }
+
+  /**
+   * Vuelve a emitir el contrato y el pagaré de un miembro con condiciones nuevas (COPAYNI-130):
+   * el anterior queda sustituido con su firma intacta y el nuevo nace pendiente de firma.
+   *
+   * Devuelve si había algo que sustituir. Quien se unió antes de COPAYNI-89 no tiene acuerdos, y
+   * no se le exige una firma retroactiva por el hecho de que su junta se reduzca.
+   */
+  reissue(props: {
+    userId: string;
+    circleId: string;
+    position: number;
+    data: AgreementData;
+  }): Promise<boolean> {
+    return this.agreements.reissue(this.render(props));
+  }
+
+  private render(props: {
+    userId: string;
+    circleId: string;
+    position: number;
+    data: AgreementData;
+  }): NewAgreement {
     const now = this.clock.now();
     const contractText = renderAgreement('contract', props.data);
     const noteText = renderAgreement('promissory_note', props.data);
-    await this.agreements.create({
+    return {
       id: randomUUID(),
       userId: props.userId,
       circleId: props.circleId,
@@ -105,7 +131,7 @@ export class OpenAgreementsUseCase {
       promissoryNoteHash: hashOf(noteText),
       createdAt: now,
       expiresAt: new Date(now.getTime() + this.settings.signatureTtlHours * HOUR_MS),
-    });
+    };
   }
 }
 

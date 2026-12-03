@@ -29,6 +29,7 @@ import {
   type RunningCircle,
   SlotTakenError,
 } from '../../../domain/entities/circle';
+import { MissingFrozenPriceError } from '../../../domain/services/slot-pricing';
 import { Cadence } from '../../../domain/value-objects/cadence';
 import { CircleTerms } from '../../../domain/value-objects/circle-terms';
 import { CircleMembershipEntity } from './circle-membership.entity';
@@ -309,13 +310,17 @@ export class TypeOrmCircleRepository implements CircleRepositoryPort {
   }
 
   private toRow(circleId: string, membership: Membership): CircleMembershipEntity {
+    // La columna es `NOT NULL` desde COPAYNI-131. Sin esta guarda, una membresía sin precio
+    // reventaría contra la restricción y el log diría «violates not-null constraint» en vez de
+    // qué turno y por qué; el error explícito es el mismo que da la lectura.
+    if (!membership.price) throw new MissingFrozenPriceError(membership.position);
     return Object.assign(new CircleMembershipEntity(), {
       id: randomUUID(),
       circleId,
       userId: membership.userId,
       position: membership.position,
       idempotencyKey: membership.idempotencyKey,
-      price: membership.price ? toStoredPrice(membership.price) : null,
+      price: toStoredPrice(membership.price),
       termsVersion: membership.termsVersion ?? null,
       termsAcceptedAt: membership.termsVersion ? new Date() : null,
     });

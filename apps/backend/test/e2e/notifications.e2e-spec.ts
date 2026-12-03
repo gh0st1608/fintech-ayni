@@ -10,6 +10,7 @@ import { SyncNotificationsUseCase } from '@src/modules/notifications/application
 import { SendPendingPushUseCase } from '@src/modules/notifications/application/push.use-cases';
 import { LocalDate } from '@src/shared/domain/value-objects/local-date';
 import { createTestApp } from '@test/support/create-test-app';
+import { seededPrice } from '@test/support/seed-membership-price';
 
 /** Hoy en la zona del negocio, y un día relativo a hoy (`YYYY-MM-DD`). */
 const TODAY = LocalDate.fromDate(new Date(), 'America/Lima').toString();
@@ -65,9 +66,15 @@ describe('Notificaciones', () => {
       [circleId, monthStart(TODAY)],
     );
     await database.query(
-      `INSERT INTO circle_memberships (id, circle_id, user_id, position, idempotency_key)
-       VALUES ($1, $2, $3, 1, $4)`,
-      [randomUUID(), circleId, userId, randomUUID()],
+      `INSERT INTO circle_memberships (id, circle_id, user_id, position, idempotency_key, price)
+       VALUES ($1, $2, $3, 1, $4, $5)`,
+      [
+        randomUUID(),
+        circleId,
+        userId,
+        randomUUID(),
+        seededPrice(app, { payout: 600_000, turns: 6, position: 1 }),
+      ],
     );
     // El turno va con el mes: la junta empezó este mes, así que el desplazamiento lo ordena.
     const installment = (offset: number, dueOn: string, status: string, paidAt: Date | null) =>

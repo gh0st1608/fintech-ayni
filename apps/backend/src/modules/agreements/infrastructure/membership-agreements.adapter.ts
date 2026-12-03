@@ -40,6 +40,20 @@ export class MembershipAgreementsAdapter implements MembershipAgreementsPort {
     });
   }
 
+  reissueFor(props: {
+    userId: string;
+    circleId: string;
+    position: number;
+    terms: AgreementTerms;
+  }): Promise<boolean> {
+    return this.open.reissue({
+      userId: props.userId,
+      circleId: props.circleId,
+      position: props.position,
+      data: { ...props.terms },
+    });
+  }
+
   async signedFor(userId: string, circleId: string): Promise<boolean> {
     const agreement = await this.agreements.find(userId, circleId);
     return agreement?.status === 'signed';

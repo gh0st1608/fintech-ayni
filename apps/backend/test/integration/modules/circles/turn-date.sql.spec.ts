@@ -13,6 +13,8 @@ import {
 import { SqlPayoutSchedule } from '@src/modules/payouts/infrastructure/persistence/payout.adapters';
 import { LocalDate } from '@src/shared/domain/value-objects/local-date';
 import { insertTestUser, openTestDatabase } from '@test/support/test-database';
+import { TEST_PRICING } from '@test/support/join-circle.fixture';
+import { seededPrice } from '@test/support/seed-membership-price';
 
 /**
  * El espejo en SQL de la regla de avance de la cadencia (COPAYNI-120).
@@ -103,9 +105,16 @@ describe('El día del turno en SQL coincide con el dominio (COPAYNI-120)', () =>
         [circleId, cadence, startsOn],
       );
       await dataSource.query(
-        `INSERT INTO circle_memberships (id, circle_id, user_id, position, idempotency_key)
-         VALUES ($1, $2, $3, $4, $5)`,
-        [randomUUID(), circleId, userId, position, randomUUID()],
+        `INSERT INTO circle_memberships (id, circle_id, user_id, position, idempotency_key, price)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [
+          randomUUID(),
+          circleId,
+          userId,
+          position,
+          randomUUID(),
+          seededPrice(TEST_PRICING, { payout: 1_200_000, turns: 4, position, cadence }),
+        ],
       );
       return userId;
     };
