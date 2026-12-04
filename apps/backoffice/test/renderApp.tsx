@@ -11,6 +11,7 @@ import type {
   UsersRepositoryPort,
   FinanceRepositoryPort,
   CycleRunsRepositoryPort,
+  ParametersRepositoryPort,
   HelpRepositoryPort,
   HomeContentRepositoryPort,
 } from '@/domain/ports';
@@ -20,6 +21,7 @@ import { routes } from '@/presentation/routes/routes';
 import {
   InMemoryCircles,
   InMemoryCycleRuns,
+  InMemoryParameters,
   InMemoryFinance,
   InMemoryKyc,
   InMemoryStaffAuth,
@@ -36,6 +38,7 @@ interface Options {
   users?: UsersRepositoryPort;
   finance?: FinanceRepositoryPort;
   cycleRuns?: CycleRunsRepositoryPort;
+  parameters?: ParametersRepositoryPort;
   help?: HelpRepositoryPort;
   homeContent?: HomeContentRepositoryPort;
 }
@@ -49,6 +52,7 @@ export function renderApp({
   users = new InMemoryUsers(),
   finance = new InMemoryFinance(),
   cycleRuns = new InMemoryCycleRuns(),
+  parameters = new InMemoryParameters(),
   help = new InMemoryHelp(),
   homeContent = new InMemoryHomeContent(),
 }: Options = {}) {
@@ -66,6 +70,7 @@ export function renderApp({
         users,
         finance,
         cycleRuns,
+        parameters,
         help,
         homeContent,
       })}
@@ -74,5 +79,17 @@ export function renderApp({
       <RouterProvider router={router} />
     </AppProviders>,
   );
-  return { router, user, auth, circles, kyc, users, finance, cycleRuns, help, homeContent };
+  return {
+    router,
+    user,
+    auth,
+    circles,
+    kyc,
+    users,
+    finance,
+    cycleRuns,
+    parameters,
+    help,
+    homeContent,
+  };
 }

@@ -29,6 +29,7 @@ import type {
   HomeContentRepositoryPort,
   DelinquencyFilter,
   CycleRunsRepositoryPort,
+  ParametersRepositoryPort,
 } from '@/domain/ports';
 import type { Approval, ApprovalsPage, FundMovementProposal } from '@/domain/finance/Approval';
 import type {
@@ -45,6 +46,14 @@ import type {
 } from '@/domain/content/HomeContent';
 import type { DelinquencyPage } from '@/domain/finance/Delinquency';
 import { AppError } from '@/domain/shared/AppError';
+import type {
+  BusinessParameter,
+  BusinessParameters,
+  ChangeImpact,
+  InvariantViolation,
+  ParameterProposal,
+  ParameterVersionEntry,
+} from '@/domain/parameters/BusinessParameter';
 import type { StaffMember } from '@/domain/staff/Staff';
 import type {
   BlockResult,
@@ -423,6 +432,125 @@ export class InMemoryUsers implements UsersRepositoryPort {
     this.accounts[userId] = [account, ...previous];
     return Promise.resolve(structuredClone(account));
   }
+}
+
+/** Parámetros de negocio en memoria (COPAYNI-134). */
+export class InMemoryParameters implements ParametersRepositoryPort {
+  constructor(public result: BusinessParameters = { items: [], asOf: '2026-12-03' }) {}
+
+  /** Cuántas veces se pidió el catálogo, para comprobar que no se pide por fila. */
+  requests = 0;
+
+  list(): Promise<BusinessParameters> {
+    this.requests += 1;
+    return Promise.resolve(structuredClone(this.result));
+  }
+
+  /** Lo que devuelve la vista previa; por defecto, un cambio publicable sin impacto. */
+  previewResult: { impact: ChangeImpact; violations: InvariantViolation[] } = {
+    impact: {
+      group: 'entry_gate',
+      reached: 0,
+      outOf: 0,
+      explanation: 'Nada en curso lo consulta.',
+      removed: [],
+      added: [],
+    },
+    violations: [],
+  };
+
+  readonly previewed: { parameterKey: string; value: string }[] = [];
+
+  preview(
+    parameterKey: string,
+    value: string,
+  ): Promise<{ impact: ChangeImpact; violations: InvariantViolation[] }> {
+    this.previewed.push({ parameterKey, value });
+    return Promise.resolve(structuredClone(this.previewResult));
+  }
+
+  readonly proposed: {
+    parameterKey: string;
+    value: string;
+    effectiveFrom: string;
+    reason: string;
+  }[] = [];
+
+  propose(
+    parameterKey: string,
+    input: { value: string; effectiveFrom: string; reason: string },
+  ): Promise<ParameterProposal> {
+    this.proposed.push({ parameterKey, ...input });
+    const proposal = parameterProposal({ parameterKey, ...input });
+    this.pending.push(proposal);
+    return Promise.resolve(proposal);
+  }
+
+  pending: ParameterProposal[] = [];
+
+  proposals(): Promise<{ items: ParameterProposal[]; nextCursor: string | null }> {
+    return Promise.resolve({ items: structuredClone(this.pending), nextCursor: null });
+  }
+
+  readonly decided: { id: string; action: string; reason?: string }[] = [];
+
+  decide(
+    proposalId: string,
+    decision: { action: 'approve' } | { action: 'reject'; reason: string },
+  ): Promise<ParameterProposal> {
+    this.decided.push({
+      id: proposalId,
+      action: decision.action,
+      ...(decision.action === 'reject' && { reason: decision.reason }),
+    });
+    const found = this.pending.find(({ id }) => id === proposalId) ?? parameterProposal();
+    this.pending = this.pending.filter(({ id }) => id !== proposalId);
+    return Promise.resolve({
+      ...found,
+      status: decision.action === 'approve' ? 'approved' : 'rejected',
+    });
+  }
+
+  versions: ParameterVersionEntry[] = [];
+
+  history(): Promise<ParameterVersionEntry[]> {
+    return Promise.resolve(structuredClone(this.versions));
+  }
+}
+
+/** Una propuesta pendiente con valores por defecto. */
+export function parameterProposal(overrides: Partial<ParameterProposal> = {}): ParameterProposal {
+  return {
+    id: '00000000-0000-4000-d000-000000000001',
+    parameterKey: 'RECOMMENDED_CIRCLES_LIMIT',
+    value: '7',
+    effectiveFrom: '2027-01-15',
+    reason: 'Ajuste acordado con riesgo en el comité del lunes',
+    status: 'pending',
+    proposedBy: { staffId: 'dev:riesgo@ayni.local', email: 'riesgo@ayni.local' },
+    proposedAt: NOW,
+    expiresAt: new Date(NOW.getTime() + 72 * 60 * 60 * 1000),
+    decidedBy: null,
+    decidedAt: null,
+    decisionReason: null,
+    ...overrides,
+  };
+}
+
+/** Un parámetro con los valores por defecto de la pantalla. */
+export function businessParameter(overrides: Partial<BusinessParameter> = {}): BusinessParameter {
+  return {
+    key: 'LATE_FEE_BPS',
+    group: 'read_at_runtime',
+    type: 'integer',
+    unit: 'bps',
+    editable: true,
+    note: null,
+    value: '300',
+    source: 'environment',
+    version: null,
+    ...overrides,
+  };
 }
 
 export class InMemoryCycleRuns implements CycleRunsRepositoryPort {

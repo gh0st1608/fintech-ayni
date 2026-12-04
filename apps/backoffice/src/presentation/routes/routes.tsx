@@ -30,6 +30,7 @@ const CIRCLES = () => import('../circles/CirclesScreen').then((m) => m.CirclesSc
 const CIRCLE_DETAIL = () =>
   import('../circles/CircleDetailScreen').then((m) => m.CircleDetailScreen);
 const CYCLE_RUNS = () => import('../cycle-runs/CycleRunsScreen').then((m) => m.CycleRunsScreen);
+const PARAMETERS = () => import('../parameters/ParametersScreen').then((m) => m.ParametersScreen);
 const KYC_QUEUE = () => import('../kyc/KycQueueScreen').then((m) => m.KycQueueScreen);
 const KYC_REVIEW = () => import('../kyc/KycReviewScreen').then((m) => m.KycReviewScreen);
 const USERS = () => import('../users/UsersScreen').then((m) => m.UsersScreen);
@@ -88,6 +89,11 @@ function Layout() {
               {can(staff, 'circles.read') && (
                 <NavLink to="/cycle-runs" className={navClass}>
                   Ciclo mensual
+                </NavLink>
+              )}
+              {can(staff, 'parameters.read') && (
+                <NavLink to="/parameters" className={navClass}>
+                  Parámetros
                 </NavLink>
               )}
               {can(staff, 'users.read') && (
@@ -176,6 +182,10 @@ export const routes: RouteObject[] = [
           { path: '/circles/:circleId', ...screen(CIRCLE_DETAIL) },
           { path: '/cycle-runs', ...screen(CYCLE_RUNS) },
         ],
+      },
+      {
+        element: <RequirePermission permission="parameters.read" />,
+        children: [{ path: '/parameters', ...screen(PARAMETERS) }],
       },
       {
         element: <RequirePermission permission="kyc.review" />,

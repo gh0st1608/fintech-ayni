@@ -17,6 +17,12 @@ import {
   ProposeFundMovementUseCase,
   DecideApprovalUseCase,
   RegisterPayoutAccountUseCase,
+  DecideParameterChangeUseCase,
+  ListBusinessParametersUseCase,
+  ListParameterProposalsUseCase,
+  ListParameterVersionsUseCase,
+  PreviewParameterChangeUseCase,
+  ProposeParameterChangeUseCase,
   ListCycleRunsUseCase,
   ListSupportNotesUseCase,
   RevealUserContactUseCase,
@@ -42,6 +48,7 @@ import type {
   UsersRepositoryPort,
   FinanceRepositoryPort,
   CycleRunsRepositoryPort,
+  ParametersRepositoryPort,
   HelpRepositoryPort,
   HomeContentRepositoryPort,
 } from '@/domain/ports';
@@ -52,6 +59,7 @@ import {
   UsersApiRepository,
   FinanceApiRepository,
   CycleRunsApiRepository,
+  ParametersApiRepository,
   HelpApiRepository,
   HomeContentApiRepository,
 } from '@/infrastructure/api/adapters';
@@ -95,6 +103,15 @@ export interface AppContainer {
   cycleRuns: {
     list: ListCycleRunsUseCase;
   };
+  /** Parámetros de negocio versionados (COPAYNI-134). */
+  parameters: {
+    list: ListBusinessParametersUseCase;
+    preview: PreviewParameterChangeUseCase;
+    propose: ProposeParameterChangeUseCase;
+    proposals: ListParameterProposalsUseCase;
+    decide: DecideParameterChangeUseCase;
+    history: ListParameterVersionsUseCase;
+  };
   help: {
     get: GetHelpUseCase;
     save: SaveHelpUseCase;
@@ -123,6 +140,7 @@ export interface ContainerAdapters {
   users: UsersRepositoryPort;
   finance: FinanceRepositoryPort;
   cycleRuns: CycleRunsRepositoryPort;
+  parameters: ParametersRepositoryPort;
   help: HelpRepositoryPort;
   homeContent: HomeContentRepositoryPort;
 }
@@ -167,6 +185,14 @@ export function createContainer(adapters: ContainerAdapters): AppContainer {
     cycleRuns: {
       list: new ListCycleRunsUseCase(adapters.cycleRuns),
     },
+    parameters: {
+      list: new ListBusinessParametersUseCase(adapters.parameters),
+      preview: new PreviewParameterChangeUseCase(adapters.parameters),
+      propose: new ProposeParameterChangeUseCase(adapters.parameters),
+      proposals: new ListParameterProposalsUseCase(adapters.parameters),
+      decide: new DecideParameterChangeUseCase(adapters.parameters),
+      history: new ListParameterVersionsUseCase(adapters.parameters),
+    },
     help: {
       get: new GetHelpUseCase(adapters.help),
       save: new SaveHelpUseCase(adapters.help),
@@ -209,6 +235,7 @@ export function createAppContainer(config: AppConfig): AppContainer {
     users: new UsersApiRepository(http),
     finance: new FinanceApiRepository(http),
     cycleRuns: new CycleRunsApiRepository(http),
+    parameters: new ParametersApiRepository(http),
     help: new HelpApiRepository(http),
     homeContent: new HomeContentApiRepository(http),
   });

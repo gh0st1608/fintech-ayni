@@ -28,6 +28,13 @@ export const PERMISSIONS = {
   'users.reveal': ['operations', 'super_admin'],
   'payouts.read': ['support', 'operations', 'finance', 'super_admin'],
   'payouts.register': ['operations', 'super_admin'],
+  /**
+   * Parámetros de negocio (COPAYNI-134). Riesgo y finanzas los proponen, operaciones consulta;
+   * soporte no entra, porque no necesita las reglas para atender a una persona.
+   */
+  'parameters.read': ['operations', 'finance', 'super_admin'],
+  /** Proponer un cambio. Quién lo **aprueba** depende del grupo: ver APPROVERS_BY_GROUP. */
+  'parameters.propose': ['finance', 'super_admin'],
   /** Ayuda y política de pagos de la app (COPAYNI-83). */
   'help.read': ['support', 'operations', 'super_admin'],
   'help.edit': ['operations', 'super_admin'],
