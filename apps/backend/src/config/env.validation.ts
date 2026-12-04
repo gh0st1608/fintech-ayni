@@ -1259,6 +1259,25 @@ function assertCurrencies(env: EnvironmentVariables): void {
   }
 }
 
+/**
+ * Los invariantes de negocio que cruzan varios parámetros, sin los de infraestructura.
+ *
+ * Están aquí y no en el dominio porque **esta** es la fuente de verdad: son los mismos que
+ * impiden arrancar con una configuración imposible. Se exponen para que la validación de un cambio
+ * propuesto desde el back-office (COPAYNI-135) los evalúe **los mismos**, en lugar de reescribirlos
+ * en otro sitio y arriesgarse a que las dos copias se contradigan. Por eso el criterio de que las
+ * dos validaciones no se contradigan se cumple por construcción y no por una prueba.
+ *
+ * Lanza con el mismo formato que `validateEnvironment`: `Configuración inválida:` y una línea
+ * `- CLAVE: motivo` por problema.
+ */
+export function assertBusinessInvariants(env: EnvironmentVariables): void {
+  assertDelinquencyByCadence(env);
+  assertTurnsRange(env);
+  assertDueSoonByCadence(env);
+  assertAgreementTemplates(env);
+}
+
 export function validateEnvironment(config: Record<string, unknown>): EnvironmentVariables {
   const env = plainToInstance(EnvironmentVariables, config, {
     enableImplicitConversion: true,
