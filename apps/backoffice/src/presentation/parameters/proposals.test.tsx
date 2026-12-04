@@ -259,12 +259,37 @@ describe('proponer y decidir un cambio de parámetro (COPAYNI-136 y 137)', () =>
     const repository = parameters();
     repository.versions = [
       {
+        kind: 'published',
+        state: 'effective',
         effectiveFrom: '2026-12-01',
         value: '1100',
         proposedBy: 'riesgo@ayni.local',
-        approvedBy: 'super@ayni.local',
+        decidedBy: 'super@ayni.local',
         reason: 'Baja aprobada por el comité',
-        publishedAt: NOW,
+        rejectionReason: null,
+        at: NOW,
+      },
+      {
+        kind: 'published',
+        state: 'scheduled',
+        effectiveFrom: '2027-03-01',
+        value: '900',
+        proposedBy: 'riesgo@ayni.local',
+        decidedBy: 'super@ayni.local',
+        reason: 'Baja gradual acordada',
+        rejectionReason: null,
+        at: NOW,
+      },
+      {
+        kind: 'rejected',
+        state: 'rejected',
+        effectiveFrom: '2027-02-01',
+        value: '500',
+        proposedBy: 'riesgo@ayni.local',
+        decidedBy: 'super@ayni.local',
+        reason: 'Baja más agresiva',
+        rejectionReason: 'Riesgo pide esperar al cierre',
+        at: NOW,
       },
     ];
     const { user } = renderApp({
@@ -281,5 +306,9 @@ describe('proponer y decidir un cambio de parámetro (COPAYNI-136 y 137)', () =>
     expect(history).toHaveTextContent('1100');
     expect(history).toHaveTextContent('riesgo@ayni.local');
     expect(history).toHaveTextContent('Baja aprobada por el comité');
+    // Lo que importa: una futura no se lee como vigente, y la rechazada trae su motivo.
+    expect(history).toHaveTextContent('Rige hoy');
+    expect(history).toHaveTextContent('Pendiente de entrar');
+    expect(history).toHaveTextContent('Rechazada: Riesgo pide esperar al cierre');
   });
 });

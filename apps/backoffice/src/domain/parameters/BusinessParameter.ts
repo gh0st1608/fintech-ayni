@@ -110,14 +110,34 @@ export interface ParameterProposal {
   decisionReason: string | null;
 }
 
+export const HISTORY_KINDS = ['published', 'rejected'] as const;
+export type HistoryEntryKind = (typeof HISTORY_KINDS)[number];
+
+export const HISTORY_STATES = ['effective', 'superseded', 'scheduled', 'rejected'] as const;
+export type HistoryEntryState = (typeof HISTORY_STATES)[number];
+
+/** Una decisión del historial: lo que se publicó o lo que se rechazó (COPAYNI-140). */
 export interface ParameterVersionEntry {
+  kind: HistoryEntryKind;
+  /** `scheduled` todavía no entró: sin esto se leería como vigente. */
+  state: HistoryEntryState;
   effectiveFrom: string;
   value: string;
   proposedBy: string;
-  approvedBy: string;
+  /** Quién aprobó, o quién rechazó. */
+  decidedBy: string;
   reason: string;
-  publishedAt: Date;
+  rejectionReason: string | null;
+  /** Cuándo se decidió. */
+  at: Date;
 }
+
+export const HISTORY_STATE_LABELS: Record<HistoryEntryState, string> = {
+  effective: 'Rige hoy',
+  superseded: 'Reemplazada',
+  scheduled: 'Pendiente de entrar',
+  rejected: 'Rechazada',
+};
 
 export const PROPOSAL_STATUS_LABELS: Record<ProposalStatus, string> = {
   pending: 'Pendiente',

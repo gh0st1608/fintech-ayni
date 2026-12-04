@@ -5,6 +5,8 @@ import {
   GROUP_HELP,
   GROUP_LABELS,
   GROUP_ORDER,
+  HISTORY_STATE_LABELS,
+  type HistoryEntryState,
   type RetroactivityGroup,
   SOURCE_LABELS,
 } from '@/domain/parameters/BusinessParameter';
@@ -17,6 +19,14 @@ import { useStaff } from '../providers/AppProviders';
 import { PendingProposals } from './PendingProposals';
 import { ProposeChangeDialog } from './ProposeChangeDialog';
 import { useBusinessParameters, useParameterVersions } from './useParameters';
+
+/** Verde lo que rige, ámbar lo que todavía no, gris lo que ya no, rojo lo rechazado. */
+const HISTORY_TONES: Record<HistoryEntryState, 'success' | 'warning' | 'neutral' | 'danger'> = {
+  effective: 'success',
+  scheduled: 'warning',
+  superseded: 'neutral',
+  rejected: 'danger',
+};
 
 /**
  * El historial de un parámetro (COPAYNI-140). Se pide al abrirlo y no con la lista: son 53
@@ -33,16 +43,22 @@ function History({ parameterKey }: { parameterKey: string }) {
   }
   return (
     <ol aria-label={`Historial de ${parameterKey}`} className="flex flex-col gap-2 text-sm">
-      {versions.data.map((version) => (
-        <li key={`${version.effectiveFrom}-${version.publishedAt.toISOString()}`}>
+      {versions.data.map((entry) => (
+        <li key={`${entry.kind}-${entry.effectiveFrom}-${entry.at.toISOString()}`}>
           <p>
-            <span className="font-mono">{version.value}</span> desde{' '}
-            {formatDay(version.effectiveFrom)}
+            <span className="font-mono">{entry.value}</span>
+            {/* El estado antes que la fecha: una pendiente de entrar no rige, y leerla como si
+                rigiera es el error que este marcado evita. */}
+            <Badge tone={HISTORY_TONES[entry.state]}>{HISTORY_STATE_LABELS[entry.state]}</Badge>
+            <span className="ml-2 text-ink-soft">desde {formatDay(entry.effectiveFrom)}</span>
           </p>
           <p className="text-ink-soft">
-            {version.proposedBy} → {version.approvedBy} · {formatDateTime(version.publishedAt)}
+            {entry.proposedBy} → {entry.decidedBy} · {formatDateTime(entry.at)}
           </p>
-          <p className="text-ink-soft">{version.reason}</p>
+          <p className="text-ink-soft">{entry.reason}</p>
+          {entry.rejectionReason && (
+            <p className="text-ink-soft">Rechazada: {entry.rejectionReason}</p>
+          )}
         </li>
       ))}
     </ol>
