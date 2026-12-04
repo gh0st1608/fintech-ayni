@@ -10,6 +10,8 @@
  * 2026-12-03: una junta que ya aporta no cambia de parámetros por nada; una que todavía no empezó
  * sí, aunque se reduzca.
  *
+ * Son **52**: 10 que se congelan al aceptar, 10 que relee el motor y 32 de puerta de entrada.
+ *
  * Lo que **no** está aquí, a propósito: OTP, passcode, base de datos, JWT, CORS, rate limits,
  * observabilidad, pasarelas, proveedores y secretos. Se quedan en el pipeline, como decidió
  * `docs/backoffice-plan.md`: no son reglas de negocio y abrirlos sería ampliar la superficie de
@@ -33,10 +35,32 @@ export type RetroactivityGroup = (typeof RETROACTIVITY_GROUPS)[number];
 export const PARAMETER_TYPES = ['integer', 'decimal', 'boolean', 'string', 'list', 'map'] as const;
 export type ParameterType = (typeof PARAMETER_TYPES)[number];
 
+/**
+ * De qué habla el parámetro, que es un eje **distinto** de la retroactividad (COPAYNI-141).
+ *
+ * La retroactividad dice a quién alcanza un cambio; el dominio dice de qué trata. No se solapan:
+ * `ADMIN_FEE_BPS` es de precio y se congela al aceptar, `LATE_FEE_BPS` es de riesgo y se relee en
+ * ejecución, y un parámetro de identidad y uno de catálogo son los dos puerta de entrada. Hacen
+ * falta los dos porque responden preguntas distintas: uno el impacto, el otro el permiso.
+ *
+ * `operational` no estaba en el ticket y hubo que añadirlo: hay parámetros de negocio que no son
+ * ninguno de los cuatro —la zona horaria, el plazo de aprobación del personal— y meterlos a
+ * martillazos en «catálogo comercial» habría dado permiso sobre ellos a quien gestiona la oferta.
+ */
+export const PARAMETER_DOMAINS = [
+  'risk',
+  'pricing',
+  'commercial',
+  'identity',
+  'operational',
+] as const;
+export type ParameterDomain = (typeof PARAMETER_DOMAINS)[number];
+
 export interface ParameterDefinition {
   /** La misma clave que la variable de entorno. */
   readonly key: string;
   readonly group: RetroactivityGroup;
+  readonly domain: ParameterDomain;
   readonly type: ParameterType;
   /** Para que el back-office sepa qué muestra: `bps`, `días`, unidades menores… */
   readonly unit?: string;
@@ -49,53 +73,61 @@ export interface ParameterDefinition {
   readonly note?: string;
 }
 
-const frozen = (
-  key: string,
-  type: ParameterType,
-  unit?: string,
-  note?: string,
-): ParameterDefinition => ({ key, group: 'frozen_on_accept', type, unit, editable: true, note });
+const of =
+  (group: RetroactivityGroup) =>
+  (
+    key: string,
+    domain: ParameterDomain,
+    type: ParameterType,
+    unit?: string,
+    note?: string,
+  ): ParameterDefinition => ({ key, group, domain, type, unit, editable: true, note });
 
-const runtime = (
-  key: string,
-  type: ParameterType,
-  unit?: string,
-  note?: string,
-): ParameterDefinition => ({ key, group: 'read_at_runtime', type, unit, editable: true, note });
-
-const gate = (
-  key: string,
-  type: ParameterType,
-  unit?: string,
-  note?: string,
-): ParameterDefinition => ({ key, group: 'entry_gate', type, unit, editable: true, note });
+const frozen = of('frozen_on_accept');
+const runtime = of('read_at_runtime');
+const gate = of('entry_gate');
 
 /**
  * Grupo A: se congela al aceptar. Son los diez que viajan a una columna y se leen desde ahí, así
  * que publicar una versión nueva no puede cambiarle la cuota a nadie que ya firmó.
  */
 const FROZEN_ON_ACCEPT: readonly ParameterDefinition[] = [
-  frozen('SLOT_FASTEST_SHARE_BPS', 'integer', 'bps', 'Reparto de tramos; va a price.type'),
+  frozen(
+    'SLOT_FASTEST_SHARE_BPS',
+    'pricing',
+    'integer',
+    'bps',
+    'Reparto de tramos; va a price.type',
+  ),
   frozen(
     'SLOT_HIGHEST_SHARE_BPS',
+    'pricing',
     'integer',
     'bps',
     'Si baja a 0, una cuenta nueva no puede tomar ningún puesto',
   ),
-  frozen('SLOT_MAX_FEE_BPS', 'integer', 'bps'),
-  frozen('SLOT_MAX_DISCOUNT_BPS', 'integer', 'bps'),
-  frozen('ADMIN_FEE_BPS', 'integer', 'bps'),
-  frozen('ADMIN_FEE_MODE', 'string', undefined, 'added_to_installments | deducted_from_payout'),
-  frozen('PAYOUT_RETENTION_COVERAGE_DAYS', 'integer', 'días', 'Entra en price.retention'),
-  frozen('PAYOUT_RETENTION_MAX_POT_BPS', 'integer', 'bps'),
+  frozen('SLOT_MAX_FEE_BPS', 'pricing', 'integer', 'bps'),
+  frozen('SLOT_MAX_DISCOUNT_BPS', 'pricing', 'integer', 'bps'),
+  frozen('ADMIN_FEE_BPS', 'pricing', 'integer', 'bps'),
+  frozen(
+    'ADMIN_FEE_MODE',
+    'pricing',
+    'string',
+    undefined,
+    'added_to_installments | deducted_from_payout',
+  ),
+  frozen('PAYOUT_RETENTION_COVERAGE_DAYS', 'risk', 'integer', 'días', 'Entra en price.retention'),
+  frozen('PAYOUT_RETENTION_MAX_POT_BPS', 'risk', 'integer', 'bps'),
   frozen(
     'SAVING_CASHBACK_BPS',
+    'commercial',
     'map',
     'meses:bps',
     'Se copia a saving_subscriptions.cashback_amount',
   ),
   frozen(
     'REFERRAL_REWARD_AMOUNT',
+    'commercial',
     'integer',
     'unidades menores',
     'Se copia a referrals.reward_amount',
@@ -109,13 +141,26 @@ const FROZEN_ON_ACCEPT: readonly ParameterDefinition[] = [
  * antes de abrirlos en el back-office.
  */
 const READ_AT_RUNTIME: readonly ParameterDefinition[] = [
-  runtime('DELINQUENCY_GRACE_DAYS', 'integer', 'días', 'Congelado en la junta (COPAYNI-130)'),
-  runtime('DELINQUENCY_GRACE_DAYS_BY_CADENCE', 'map', 'cadencia:días', 'Congelado (COPAYNI-130)'),
-  runtime('LATE_FEE_BPS', 'integer', 'bps', 'Congelado en la junta (COPAYNI-130)'),
-  runtime('LATE_FEE_BPS_BY_CADENCE', 'map', 'cadencia:bps', 'Congelado (COPAYNI-130)'),
-  runtime('EXPULSION_REFUND_PENALTY_BPS', 'integer', 'bps', 'Congelado (COPAYNI-130)'),
+  runtime(
+    'DELINQUENCY_GRACE_DAYS',
+    'risk',
+    'integer',
+    'días',
+    'Congelado en la junta (COPAYNI-130)',
+  ),
+  runtime(
+    'DELINQUENCY_GRACE_DAYS_BY_CADENCE',
+    'risk',
+    'map',
+    'cadencia:días',
+    'Congelado (COPAYNI-130)',
+  ),
+  runtime('LATE_FEE_BPS', 'risk', 'integer', 'bps', 'Congelado en la junta (COPAYNI-130)'),
+  runtime('LATE_FEE_BPS_BY_CADENCE', 'risk', 'map', 'cadencia:bps', 'Congelado (COPAYNI-130)'),
+  runtime('EXPULSION_REFUND_PENALTY_BPS', 'risk', 'integer', 'bps', 'Congelado (COPAYNI-130)'),
   {
     key: 'GUARANTEE_FUND_FEE_SHARE_BPS',
+    domain: 'risk',
     group: 'read_at_runtime',
     type: 'integer',
     unit: 'bps',
@@ -124,6 +169,7 @@ const READ_AT_RUNTIME: readonly ParameterDefinition[] = [
   },
   {
     key: 'CIRCLE_INSTALLMENT_DUE_DAY',
+    domain: 'operational',
     group: 'read_at_runtime',
     type: 'integer',
     unit: 'día del mes',
@@ -132,6 +178,7 @@ const READ_AT_RUNTIME: readonly ParameterDefinition[] = [
   },
   {
     key: 'CIRCLE_START_APPROVAL_DAYS',
+    domain: 'operational',
     group: 'read_at_runtime',
     type: 'integer',
     unit: 'días',
@@ -140,6 +187,7 @@ const READ_AT_RUNTIME: readonly ParameterDefinition[] = [
   },
   {
     key: 'AGREEMENT_SIGNATURE_TTL_HOURS',
+    domain: 'operational',
     group: 'read_at_runtime',
     type: 'integer',
     unit: 'horas',
@@ -148,6 +196,7 @@ const READ_AT_RUNTIME: readonly ParameterDefinition[] = [
   },
   {
     key: 'CIRCLE_TERMS_VERSION',
+    domain: 'operational',
     group: 'read_at_runtime',
     type: 'string',
     editable: false,
@@ -160,48 +209,63 @@ const READ_AT_RUNTIME: readonly ParameterDefinition[] = [
  * el grupo que el back-office puede abrir primero sin más prerrequisitos.
  */
 const ENTRY_GATE: readonly ParameterDefinition[] = [
-  gate('JOIN_PAYOUT_MIN', 'integer', 'unidades menores'),
-  gate('JOIN_PAYOUT_MAX', 'integer', 'unidades menores'),
-  gate('JOIN_PAYOUT_STEP', 'integer', 'unidades menores'),
+  gate('JOIN_PAYOUT_MIN', 'commercial', 'integer', 'unidades menores'),
+  gate('JOIN_PAYOUT_MAX', 'commercial', 'integer', 'unidades menores'),
+  gate('JOIN_PAYOUT_STEP', 'commercial', 'integer', 'unidades menores'),
   gate(
     'CIRCLE_DURATION_OPTIONS',
+    'commercial',
     'list',
     'turnos',
     'Toda duración ofrecida debe dejar un puesto tomable',
   ),
-  gate('CIRCLE_TURNS_MIN', 'integer', 'turnos', 'Con MAX, sustituye a CIRCLE_DURATION_OPTIONS'),
-  gate('CIRCLE_TURNS_MAX', 'integer', 'turnos'),
+  gate(
+    'CIRCLE_TURNS_MIN',
+    'commercial',
+    'integer',
+    'turnos',
+    'Con MAX, sustituye a CIRCLE_DURATION_OPTIONS',
+  ),
+  gate('CIRCLE_TURNS_MAX', 'commercial', 'integer', 'turnos'),
   gate(
     'CIRCLE_CADENCES_ENABLED',
+    'commercial',
     'list',
     undefined,
     'Cada cadencia habilitada necesita su plantilla aprobada',
   ),
-  gate('CIRCLE_ASSIGNMENT_STRATEGY', 'string', undefined, 'fill_oldest | always_new'),
-  gate('CIRCLE_START_OFFSET_MONTHS', 'integer', 'meses'),
-  gate('RECOMMENDED_CIRCLES_LIMIT', 'integer', 'juntas'),
-  gate('TRUST_FASTEST_MIN_COMPLETED_CIRCLES', 'integer', 'juntas'),
-  gate('GUARANTEE_FUND_MIN_INSTALLMENTS_PER_CIRCLE', 'integer', 'cuotas'),
-  gate('JOIN_IDENTITY_CHECK', 'string', undefined, 'assume_verified | assume_unverified | real'),
-  gate('JOIN_MONTHLY_PAYIN_LIMIT', 'integer', 'unidades menores', '0 = sin límite'),
-  gate('PAYIN_LIMIT_INCOME_SHARE_BPS', 'integer', 'bps'),
-  gate('PAYOUT_METHODS', 'list'),
-  gate('PAYOUT_METHODS_UNAVAILABLE', 'list'),
-  gate('PAYOUT_METHODS_NO_CHARGE', 'list'),
-  gate('SAVING_PLANS', 'map', 'plan:monto'),
-  gate('SAVING_PROGRAM_MAX', 'integer', 'unidades menores'),
-  gate('REFERRAL_MAX_REWARDED_INVITES', 'integer', 'invitaciones'),
-  gate('REFERRAL_LINK_BASE_URL', 'string'),
-  gate('NOTIFICATION_DUE_SOON_DAYS', 'integer', 'días'),
-  gate('NOTIFICATION_DUE_SOON_DAYS_BY_CADENCE', 'map', 'cadencia:días'),
-  gate('IDENTITY_CONSENT_VERSION', 'string'),
-  gate('IDENTITY_MAX_REJECTED_ATTEMPTS', 'integer', 'intentos'),
-  gate('IDENTITY_SESSION_TTL_HOURS', 'integer', 'horas'),
-  gate('STAFF_APPROVAL_TTL_HOURS', 'integer', 'horas'),
-  gate('SUPPORTED_CURRENCIES', 'list'),
-  gate('EXCHANGE_RATES', 'map', 'moneda:tasa'),
+  gate('CIRCLE_ASSIGNMENT_STRATEGY', 'commercial', 'string', undefined, 'fill_oldest | always_new'),
+  gate('CIRCLE_START_OFFSET_MONTHS', 'commercial', 'integer', 'meses'),
+  gate('RECOMMENDED_CIRCLES_LIMIT', 'commercial', 'integer', 'juntas'),
+  gate('TRUST_FASTEST_MIN_COMPLETED_CIRCLES', 'risk', 'integer', 'juntas'),
+  gate('GUARANTEE_FUND_MIN_INSTALLMENTS_PER_CIRCLE', 'risk', 'integer', 'cuotas'),
+  gate(
+    'JOIN_IDENTITY_CHECK',
+    'identity',
+    'string',
+    undefined,
+    'assume_verified | assume_unverified | real',
+  ),
+  gate('JOIN_MONTHLY_PAYIN_LIMIT', 'risk', 'integer', 'unidades menores', '0 = sin límite'),
+  gate('PAYIN_LIMIT_INCOME_SHARE_BPS', 'risk', 'integer', 'bps'),
+  gate('PAYOUT_METHODS', 'commercial', 'list'),
+  gate('PAYOUT_METHODS_UNAVAILABLE', 'commercial', 'list'),
+  gate('PAYOUT_METHODS_NO_CHARGE', 'commercial', 'list'),
+  gate('SAVING_PLANS', 'commercial', 'map', 'plan:monto'),
+  gate('SAVING_PROGRAM_MAX', 'commercial', 'integer', 'unidades menores'),
+  gate('REFERRAL_MAX_REWARDED_INVITES', 'commercial', 'integer', 'invitaciones'),
+  gate('REFERRAL_LINK_BASE_URL', 'commercial', 'string'),
+  gate('NOTIFICATION_DUE_SOON_DAYS', 'operational', 'integer', 'días'),
+  gate('NOTIFICATION_DUE_SOON_DAYS_BY_CADENCE', 'operational', 'map', 'cadencia:días'),
+  gate('IDENTITY_CONSENT_VERSION', 'identity', 'string'),
+  gate('IDENTITY_MAX_REJECTED_ATTEMPTS', 'identity', 'integer', 'intentos'),
+  gate('IDENTITY_SESSION_TTL_HOURS', 'identity', 'integer', 'horas'),
+  gate('STAFF_APPROVAL_TTL_HOURS', 'operational', 'integer', 'horas'),
+  gate('SUPPORTED_CURRENCIES', 'commercial', 'list'),
+  gate('EXCHANGE_RATES', 'commercial', 'map', 'moneda:tasa'),
   {
     key: 'DEFAULT_CURRENCY',
+    domain: 'commercial',
     group: 'entry_gate',
     type: 'string',
     editable: false,
@@ -209,6 +273,7 @@ const ENTRY_GATE: readonly ParameterDefinition[] = [
   },
   {
     key: 'BUSINESS_TIME_ZONE',
+    domain: 'operational',
     group: 'entry_gate',
     type: 'string',
     editable: false,
@@ -236,13 +301,62 @@ export const PARAMETER_CATALOG: readonly ParameterDefinition[] = [
  * El rol es la primera reja, no la única: quien aprueba nunca puede ser quien propuso, y eso lo
  * impone el riel de `staff_approvals` en la base.
  */
-export const PARAMETER_PROPOSERS = ['finance', 'super_admin'] as const;
+export const PARAMETER_PROPOSERS = ['operations', 'finance', 'super_admin'] as const;
 
+/**
+ * Quién propone cada **dominio** (COPAYNI-141).
+ *
+ * Es la propuesta que el propio ticket hace —«riesgo y precio los lleve finanzas con aprobación de
+ * `super_admin`, y el catálogo comercial lo lleve producto»— traducida a los cinco roles que
+ * existen en el proveedor de identidad, donde no hay ni «riesgo» ni «producto»: riesgo lo cubre
+ * `finance` y producto lo cubre `operations`.
+ *
+ * **Pendiente de confirmar con el PO, y la regla definitiva depende de BO6.** Está en un solo
+ * sitio a propósito: corregir el mapeo es editar esta tabla, no buscar condiciones por el código.
+ *
+ * `identity` no la lleva finanzas: cambiar el consentimiento o los intentos de verificación es
+ * cumplimiento, no dinero. `operational` tampoco: son plazos y la zona de negocio.
+ */
+export const PARAMETER_DOMAIN_PROPOSERS: Record<ParameterDomain, readonly string[]> = {
+  risk: ['finance', 'super_admin'],
+  pricing: ['finance', 'super_admin'],
+  commercial: ['operations', 'finance', 'super_admin'],
+  identity: ['operations', 'super_admin'],
+  operational: ['operations', 'super_admin'],
+};
+
+/**
+ * Quién aprueba, por **retroactividad**. Es una reja distinta de la del dominio y se exigen las
+ * dos: tener el dominio no basta para aprobar lo que alcanza a condiciones ya firmadas.
+ */
 export const PARAMETER_APPROVERS: Record<RetroactivityGroup, readonly string[]> = {
   frozen_on_accept: ['super_admin'],
   read_at_runtime: ['super_admin'],
   entry_gate: ['finance', 'super_admin'],
 };
+
+/**
+ * Si esos roles llevan el **dominio** de ese parámetro.
+ *
+ * No mira `editable` a propósito: que un parámetro no se pueda cambiar en caliente no es una
+ * falta de permiso de la persona, es una propiedad del parámetro, y responder «tu rol no puede»
+ * a algo que nadie puede sería mentirle. Esa otra reja la pone la validación, con su motivo.
+ */
+export const canProposeParameter = (
+  definition: ParameterDefinition,
+  roles: readonly string[],
+): boolean => roles.some((role) => PARAMETER_DOMAIN_PROPOSERS[definition.domain].includes(role));
+
+/**
+ * Si esos roles pueden **decidir** ese parámetro: hace falta el dominio **y** la retroactividad.
+ * Quien gestiona el catálogo comercial no aprueba un cambio que alcance a lo ya firmado.
+ */
+export const canApproveParameter = (
+  definition: ParameterDefinition,
+  roles: readonly string[],
+): boolean =>
+  roles.some((role) => PARAMETER_DOMAIN_PROPOSERS[definition.domain].includes(role)) &&
+  roles.some((role) => PARAMETER_APPROVERS[definition.group].includes(role));
 
 const BY_KEY = new Map(PARAMETER_CATALOG.map((definition) => [definition.key, definition]));
 

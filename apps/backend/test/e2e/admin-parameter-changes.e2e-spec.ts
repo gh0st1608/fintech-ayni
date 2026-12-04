@@ -207,8 +207,10 @@ describe('API del back-office: cambios de parámetros', () => {
     expect(bad.body.data.violations[0].keys).toEqual(['EXPULSION_REFUND_PENALTY_BPS']);
   });
 
-  it('un parámetro no editable no admite propuesta', async () => {
-    const proposer = await staff(['finance']);
+  it('un parámetro no editable no admite propuesta, ni de quien lleva su dominio', async () => {
+    // Con operaciones, que **sí** lleva el dominio operativo: así el 400 llega por la
+    // editabilidad y no por el permiso, que es lo que esta prueba quiere aislar.
+    const proposer = await staff(['operations']);
 
     await propose(proposer, 'CIRCLE_INSTALLMENT_DUE_DAY', {
       value: '15',
@@ -218,7 +220,8 @@ describe('API del back-office: cambios de parámetros', () => {
   });
 
   it('no se aprueba una propuesta cuya vigencia ya pasó (copayni-137)', async () => {
-    const proposer = await staff(['finance']);
+    // Identidad la lleva operaciones, no finanzas (COPAYNI-141).
+    const proposer = await staff(['operations']);
     const approver = await staff(['super_admin']);
     const effectiveFrom = futureDate();
     const created = await propose(proposer, 'IDENTITY_SESSION_TTL_HOURS', {
@@ -277,7 +280,8 @@ describe('API del back-office: cambios de parámetros', () => {
   });
 
   it('el historial marca las futuras, incluye las rechazadas y responde por fecha (copayni-140)', async () => {
-    const proposer = await staff(['finance']);
+    // Los avisos son operativos: los lleva operaciones (COPAYNI-141).
+    const proposer = await staff(['operations']);
     const approver = await staff(['super_admin']);
     const key = 'NOTIFICATION_DUE_SOON_DAYS';
     const effectiveFrom = futureDate();
@@ -340,18 +344,67 @@ describe('API del back-office: cambios de parámetros', () => {
     ).toBe('effective');
   });
 
-  it('operaciones consulta pero no propone', async () => {
+  it('operaciones propone el catálogo comercial pero no el riesgo (copayni-141)', async () => {
     const operations = await staff(['operations']);
 
     await http()
       .get('/admin/v1/parameter-proposals')
       .set('Authorization', `Bearer ${operations}`)
       .expect(200);
-    await propose(operations, 'RECOMMENDED_CIRCLES_LIMIT', {
+    // Es el ejemplo del ticket: quien gestiona la oferta no cambia el cargo por mora.
+    await propose(operations, 'LATE_FEE_BPS', {
+      value: '280',
+      effectiveFrom: futureDate(),
+      reason: REASON,
+    }).expect(403);
+    await propose(operations, 'SAVING_PLANS', {
+      value: 'lite:300000,bronze:600000',
+      effectiveFrom: futureDate(),
+      reason: REASON,
+    }).expect(201);
+  });
+
+  it('soporte no propone nada, en ningún dominio (copayni-141)', async () => {
+    const support = await staff(['support']);
+
+    await propose(support, 'RECOMMENDED_CIRCLES_LIMIT', {
       value: '8',
       effectiveFrom: futureDate(),
       reason: REASON,
     }).expect(403);
+  });
+
+  it('el catálogo dice qué puede cambiar cada persona, no qué es cambiable (copayni-141)', async () => {
+    const read = async (roles: StaffRole[]) => {
+      const token = await staff(roles);
+      const response = await http()
+        .get('/admin/v1/parameters')
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+      const items = response.body.data.items as {
+        key: string;
+        domain: string;
+        editable: boolean;
+        configurable: boolean;
+      }[];
+      return new Map(items.map((item) => [item.key, item]));
+    };
+
+    const forOperations = await read(['operations']);
+    const forFinance = await read(['finance']);
+
+    // El mismo parámetro: configurable para todos, editable solo para quien lleva su dominio.
+    expect(forOperations.get('LATE_FEE_BPS')).toMatchObject({
+      domain: 'risk',
+      configurable: true,
+      editable: false,
+    });
+    expect(forFinance.get('LATE_FEE_BPS')).toMatchObject({ configurable: true, editable: true });
+    // Y uno que nadie puede cambiar en caliente no es editable para nadie.
+    expect(forFinance.get('CIRCLE_INSTALLMENT_DUE_DAY')).toMatchObject({
+      configurable: false,
+      editable: false,
+    });
   });
 
   it('rechazar deja constancia del motivo y no publica nada', async () => {

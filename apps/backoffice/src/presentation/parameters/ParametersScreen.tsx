@@ -4,14 +4,13 @@ import {
   type BusinessParameter,
   GROUP_HELP,
   GROUP_LABELS,
+  DOMAIN_LABELS,
   GROUP_ORDER,
   HISTORY_STATE_LABELS,
   type HistoryEntryState,
   type RetroactivityGroup,
   SOURCE_LABELS,
 } from '@/domain/parameters/BusinessParameter';
-
-import { can } from '@/domain/staff/Staff';
 
 import { Badge, Button, EmptyState, ErrorAlert, Spinner } from '../components/ui';
 import { formatDateTime, formatDay } from '../format';
@@ -105,12 +104,10 @@ function Source({ parameter }: { parameter: BusinessParameter }) {
 function GroupSection({
   group,
   items,
-  canPropose,
   onPropose,
 }: {
   group: RetroactivityGroup;
   items: BusinessParameter[];
-  canPropose: boolean;
   onPropose: (parameter: BusinessParameter) => void;
 }) {
   const [openHistory, setOpenHistory] = useState<string | null>(null);
@@ -145,8 +142,10 @@ function GroupSection({
         <tbody>
           {items.map((parameter) => (
             <tr key={parameter.key} className="border-b border-line align-top">
-              <th scope="row" className="py-3 pr-4 font-mono text-sm font-normal">
-                {parameter.key}
+              <th scope="row" className="py-3 pr-4 text-sm font-normal">
+                <span className="font-mono">{parameter.key}</span>
+                {/* El dominio decide quién lo lleva, así que va junto a la clave y no escondido. */}
+                <p className="text-ink-soft">{DOMAIN_LABELS[parameter.domain]}</p>
               </th>
               <td className="py-3 pr-4">
                 <Value parameter={parameter} />
@@ -160,13 +159,22 @@ function GroupSection({
                 ) : (
                   <div className="text-sm">
                     <Badge tone="neutral">No</Badge>
-                    {parameter.note && <p className="mt-1 text-ink-soft">{parameter.note}</p>}
+                    {/* Dos motivos distintos, y conviene distinguirlos: o el parámetro no se
+                        cambia en caliente, o esta persona no lleva su dominio. */}
+                    <p className="mt-1 text-ink-soft">
+                      {parameter.configurable
+                        ? `Lo lleva ${DOMAIN_LABELS[parameter.domain].toLowerCase()}`
+                        : (parameter.note ?? 'No se cambia en caliente')}
+                    </p>
                   </div>
                 )}
               </td>
               <td className="py-3">
                 <div className="flex flex-col items-start gap-1">
-                  {canPropose && parameter.editable && (
+                  {/* `editable` ya viene calculado contra los roles de quien pregunta
+                      (COPAYNI-141): si es false, o nadie puede cambiarlo o esta persona no lleva
+                      su dominio, y en los dos casos no hay botón que ofrecer. */}
+                  {parameter.editable && (
                     <Button variant="secondary" onClick={() => onPropose(parameter)}>
                       Proponer cambio
                     </Button>
@@ -205,7 +213,6 @@ export function ParametersScreen() {
   const staff = useStaff();
   const [proposing, setProposing] = useState<BusinessParameter | null>(null);
   const items = query.data?.items ?? [];
-  const canPropose = can(staff, 'parameters.propose');
 
   return (
     <section className="flex flex-col gap-8">
@@ -234,7 +241,6 @@ export function ParametersScreen() {
           key={group}
           group={group}
           items={items.filter((parameter) => parameter.group === group)}
-          canPropose={canPropose}
           onPropose={setProposing}
         />
       ))}

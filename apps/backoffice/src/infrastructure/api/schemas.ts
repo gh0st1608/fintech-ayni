@@ -10,6 +10,7 @@ import { HELP_LANGUAGES } from '@/domain/help/Help';
 import {
   HISTORY_KINDS,
   HISTORY_STATES,
+  PARAMETER_DOMAINS,
   PARAMETER_SOURCES,
   PARAMETER_TYPES,
   PROPOSAL_STATUSES,
@@ -366,9 +367,11 @@ export const businessParametersSchema = z.object({
     z.object({
       key: z.string(),
       group: z.enum(RETROACTIVITY_GROUPS),
+      domain: z.enum(PARAMETER_DOMAINS),
       type: z.enum(PARAMETER_TYPES),
       unit: z.string().nullable(),
       editable: z.boolean(),
+      configurable: z.boolean(),
       note: z.string().nullable(),
       value: z.string().nullable(),
       source: z.enum(PARAMETER_SOURCES),

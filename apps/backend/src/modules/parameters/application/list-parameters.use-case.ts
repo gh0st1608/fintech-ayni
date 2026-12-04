@@ -2,7 +2,13 @@ import { Inject, Injectable } from '@nestjs/common';
 
 import { CLOCK, type ClockPort } from '../../../shared/application/ports/clock.port';
 import { LocalDate } from '../../../shared/domain/value-objects/local-date';
-import { PARAMETER_CATALOG, type ParameterType, type RetroactivityGroup } from '../domain/catalog';
+import {
+  canProposeParameter,
+  PARAMETER_CATALOG,
+  type ParameterDomain,
+  type ParameterType,
+  type RetroactivityGroup,
+} from '../domain/catalog';
 import { PARAMETER_ENVIRONMENT, type ParameterEnvironment } from './business-parameters.service';
 import { PARAMETER_VERSIONS, type ParameterVersionsPort } from './ports';
 
@@ -21,8 +27,14 @@ export interface ParameterView {
   group: RetroactivityGroup;
   type: ParameterType;
   unit: string | null;
-  /** Si el back-office puede proponer un cambio. */
+  domain: ParameterDomain;
+  /**
+   * Si **esta persona** puede proponer un cambio. Depende de sus roles (COPAYNI-141), no solo del
+   * parámetro: el criterio pide que el cargo por mora se vea «marcado como no editable para él».
+   */
   editable: boolean;
+  /** Si el parámetro se puede cambiar en caliente, para cualquiera. */
+  configurable: boolean;
   /** Por qué está en ese grupo, o por qué no es editable. */
   note: string | null;
   /** Texto canónico vigente hoy; `null` si nadie lo configuró. */
@@ -56,7 +68,7 @@ export class ListBusinessParametersUseCase {
     @Inject(CLOCK) private readonly clock: ClockPort,
   ) {}
 
-  async execute(): Promise<{ items: ParameterView[]; asOf: string }> {
+  async execute(roles: readonly string[] = []): Promise<{ items: ParameterView[]; asOf: string }> {
     const today = LocalDate.fromDate(this.clock.now(), this.environment.timeZone);
     const effective = await this.versions.effectiveOn(today);
     const items = PARAMETER_CATALOG.map((definition): ParameterView => {
@@ -72,8 +84,10 @@ export class ListBusinessParametersUseCase {
         key: definition.key,
         group: definition.group,
         type: definition.type,
+        domain: definition.domain,
         unit: definition.unit ?? null,
-        editable: definition.editable,
+        editable: definition.editable && canProposeParameter(definition, roles),
+        configurable: definition.editable,
         note: definition.note ?? null,
         value,
         source,

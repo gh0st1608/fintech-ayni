@@ -25,8 +25,11 @@ import {
   type StaffApproval,
 } from '../../circles/domain/staff-approval';
 import {
+  canApproveParameter,
+  canProposeParameter,
   PARAMETER_APPROVERS,
   PARAMETER_CATALOG,
+  PARAMETER_DOMAIN_PROPOSERS,
   type ParameterDefinition,
   parameterDefinition,
   type RetroactivityGroup,
@@ -102,6 +105,8 @@ export interface ProposeParameterChangeCommand {
   effectiveFrom: string;
   reason: string;
   staff: StaffActor;
+  /** Los roles de quien propone, para la regla por dominio (COPAYNI-141). */
+  roles: readonly string[];
 }
 
 const assertReason = (reason: string): string => {
@@ -138,6 +143,14 @@ export class ProposeParameterChangeUseCase {
       throw new NotFoundError(
         `${command.parameterKey} no es un parámetro de negocio`,
         'UNKNOWN_BUSINESS_PARAMETER',
+      );
+    }
+    // El rol que basta para el catálogo comercial no basta para un parámetro de riesgo
+    // (COPAYNI-141). El guardia de la ruta no puede decidirlo: depende del parámetro.
+    if (!canProposeParameter(definition, command.roles)) {
+      throw new ForbiddenError(
+        `Proponer un parámetro de ${definition.domain} exige ` +
+          PARAMETER_DOMAIN_PROPOSERS[definition.domain].join(' o '),
       );
     }
     const reason = assertReason(command.reason);
@@ -380,10 +393,11 @@ export class DecideParameterChangeUseCase {
     if (!definition) {
       throw new NotFoundError('No existe esa propuesta', 'APPROVAL_NOT_FOUND');
     }
-    const approvers = PARAMETER_APPROVERS[definition.group];
-    if (!props.roles.some((role) => approvers.includes(role))) {
+    if (!canApproveParameter(definition, props.roles)) {
       throw new ForbiddenError(
-        `Decidir un parámetro de ${definition.group} exige ${approvers.join(' o ')}`,
+        `Decidir un parámetro de ${definition.domain} que ${definition.group} exige ` +
+          `${PARAMETER_DOMAIN_PROPOSERS[definition.domain].join(' o ')} y ` +
+          PARAMETER_APPROVERS[definition.group].join(' o '),
       );
     }
     /*

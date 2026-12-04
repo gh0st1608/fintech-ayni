@@ -542,9 +542,11 @@ export function businessParameter(overrides: Partial<BusinessParameter> = {}): B
   return {
     key: 'LATE_FEE_BPS',
     group: 'read_at_runtime',
+    domain: 'risk',
     type: 'integer',
     unit: 'bps',
     editable: true,
+    configurable: true,
     note: null,
     value: '300',
     source: 'environment',

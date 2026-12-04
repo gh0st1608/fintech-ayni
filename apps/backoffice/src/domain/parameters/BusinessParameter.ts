@@ -6,6 +6,27 @@ export const PARAMETER_TYPES = ['integer', 'decimal', 'boolean', 'string', 'list
 export type ParameterType = (typeof PARAMETER_TYPES)[number];
 
 /** `unset`: está en el catálogo y nadie lo configuró. */
+/**
+ * De qué trata el parámetro: un eje **distinto** de la retroactividad, y el que decide el permiso
+ * (COPAYNI-141). La retroactividad dice a quién alcanza un cambio; el dominio, quién lo lleva.
+ */
+export const PARAMETER_DOMAINS = [
+  'risk',
+  'pricing',
+  'commercial',
+  'identity',
+  'operational',
+] as const;
+export type ParameterDomain = (typeof PARAMETER_DOMAINS)[number];
+
+export const DOMAIN_LABELS: Record<ParameterDomain, string> = {
+  risk: 'Riesgo',
+  pricing: 'Precio y comisiones',
+  commercial: 'Catálogo comercial',
+  identity: 'Identidad',
+  operational: 'Operación',
+};
+
 export const PARAMETER_SOURCES = ['version', 'environment', 'unset'] as const;
 export type ParameterSource = (typeof PARAMETER_SOURCES)[number];
 
@@ -23,9 +44,12 @@ export interface BusinessParameter {
   key: string;
   group: RetroactivityGroup;
   type: ParameterType;
+  domain: ParameterDomain;
   unit: string | null;
-  /** Si se puede proponer un cambio desde el back-office. */
+  /** Si **esta persona** puede proponer un cambio: depende de sus roles (COPAYNI-141). */
   editable: boolean;
+  /** Si el parámetro se puede cambiar en caliente, para cualquiera. */
+  configurable: boolean;
   /** Por qué está en ese grupo, o por qué no es editable. */
   note: string | null;
   /** Texto canónico vigente; `null` si nadie lo configuró. */
@@ -154,4 +178,13 @@ export const APPROVERS_BY_GROUP: Record<RetroactivityGroup, readonly string[]> =
   frozen_on_accept: ['super_admin'],
   read_at_runtime: ['super_admin'],
   entry_gate: ['finance', 'super_admin'],
+};
+
+/** Quién lleva cada dominio (COPAYNI-141). Provisional hasta que el PO confirme el mapeo. */
+export const PROPOSERS_BY_DOMAIN: Record<ParameterDomain, readonly string[]> = {
+  risk: ['finance', 'super_admin'],
+  pricing: ['finance', 'super_admin'],
+  commercial: ['operations', 'finance', 'super_admin'],
+  identity: ['operations', 'super_admin'],
+  operational: ['operations', 'super_admin'],
 };
