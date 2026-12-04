@@ -255,6 +255,7 @@ Generada por `npm run build` desde la colección: requisito de Jira → caso de 
 | TC-FUNC-ADMIN-CIRCLES-009 | 13-Admin | Las juntas se listan para operaciones | GET /admin/v1/circles | COPAYNI-75 | no |
 | TC-FUNC-ADMIN-CIRCLE-010 | 13-Admin | El detalle operativo de la junta creada en 03-Circles | GET /admin/v1/circles/{{circleId}} | COPAYNI-75 | no |
 | TC-FUNC-ADMIN-CYCLE-011 | 13-Admin | Las corridas del motor de ciclo se listan | GET /admin/v1/cycle-runs | COPAYNI-76 | no |
+| TC-FUNC-ADMIN-PARAMS-024 | 13-Admin | Los parámetros de negocio se consultan con su grupo y su procedencia | GET /admin/v1/parameters | COPAYNI-134 | no |
 | TC-FUNC-ADMIN-DELINQ-012 | 13-Admin | La morosidad se consulta | GET /admin/v1/delinquency?view=grace | COPAYNI-77 | no |
 | TC-FUNC-ADMIN-FINANCE-013 | 13-Admin | Las cuotas se consultan desde finanzas | GET /admin/v1/finance/installments | COPAYNI-78 | no |
 | TC-FUNC-ADMIN-FINANCE-014 | 13-Admin | Los payouts se consultan desde finanzas | GET /admin/v1/finance/payouts | COPAYNI-78 | no |
@@ -269,3 +270,9 @@ Generada por `npm run build` desde la colección: requisito de Jira → caso de 
 | TC-SEC-ADMIN-AUTHZ-021 | 13-Admin | Un token de usuario de la app no abre el backoffice | GET /admin/v1/users?query=qa- | COPAYNI-73 · control de acceso | no |
 | TC-SEC-ADMIN-AUTHZ-022 | 13-Admin | Un rol sin permiso no accede a finanzas | POST /admin/v1/dev/sessions | COPAYNI-73 · control de acceso por rol | no |
 | TC-SEC-ADMIN-AUTHZ-023 | 13-Admin | Soporte no puede ver finanzas | GET /admin/v1/finance/payouts | COPAYNI-73 · control de acceso por rol | no |
+| TC-FUNC-ADMIN-PARAMS-026 | 13-Admin | La vista previa de un cambio informa impacto e invariantes | POST /admin/v1/parameters/EXPULSION_REFUND_PENALTY_BPS/preview | COPAYNI-135 · invariantes del dominio | no |
+| TC-NEG-ADMIN-PARAMS-027 | 13-Admin | Una propuesta con vigencia de hoy o anterior se rechaza | POST /admin/v1/parameters/RECOMMENDED_CIRCLES_LIMIT/proposals | COPAYNI-136 | no |
+| TC-NEG-ADMIN-PARAMS-028 | 13-Admin | Un parámetro que no se cambia en caliente no admite propuesta | POST /admin/v1/parameters/CIRCLE_INSTALLMENT_DUE_DAY/proposals | COPAYNI-133 · grupo B sin congelar | no |
+| TC-FUNC-ADMIN-PARAMS-029 | 13-Admin | El historial de versiones de un parámetro se consulta | GET /admin/v1/parameters/LATE_FEE_BPS/versions | COPAYNI-140 | no |
+| TC-FUNC-ADMIN-PARAMS-030 | 13-Admin | Las propuestas de cambio se listan | GET /admin/v1/parameter-proposals?status=pending | COPAYNI-137 | no |
+| TC-SEC-ADMIN-AUTHZ-025 | 13-Admin | Soporte no puede ver los parámetros de negocio | GET /admin/v1/parameters | COPAYNI-134 · control de acceso por rol | no |
