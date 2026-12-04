@@ -40,6 +40,7 @@ import {
 } from '../application/parameter-changes.use-cases';
 import { PARAMETER_PROPOSERS } from '../domain/catalog';
 import {
+  ParameterHistoryQuery,
   ParameterProposalResponse,
   ParameterProposalsQuery,
   ParameterProposalsResponse,
@@ -197,23 +198,16 @@ export class AdminParametersController {
   @RequireStaff(PARAMETER_READERS)
   @ApiOkResponse({
     type: ParameterVersionHistoryResponse,
-    description: 'Envuelto. De la versión más reciente a la más antigua',
+    description: 'Envuelto. De la decisión más reciente, publicadas y rechazadas',
   })
+  @ApiBadRequestResponse({ description: 'asOf no es una fecha YYYY-MM-DD' })
   @ApiNotFoundResponse({ description: 'No es un parámetro de negocio' })
   async history(
     @Param('parameterKey') parameterKey: string,
+    @Query() query: ParameterHistoryQuery,
   ): Promise<ParameterVersionHistoryResponse> {
-    const items = await this.versions.execute(parameterKey);
-    return {
-      items: items.map((version) => ({
-        effectiveFrom: version.effectiveFrom.toString(),
-        value: version.value,
-        proposedBy: version.proposedBy,
-        approvedBy: version.approvedBy,
-        reason: version.reason,
-        publishedAt: version.publishedAt.toISOString(),
-      })),
-    };
+    const items = await this.versions.execute(parameterKey, query.asOf);
+    return { items: items.map((entry) => ({ ...entry, at: entry.at.toISOString() })) };
   }
 
   @Post(':parameterKey/preview')

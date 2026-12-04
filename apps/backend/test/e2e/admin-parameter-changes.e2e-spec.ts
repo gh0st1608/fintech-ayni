@@ -4,6 +4,7 @@ import './support/high-rate-limit';
 import { randomUUID } from 'node:crypto';
 
 import { type NestExpressApplication } from '@nestjs/platform-express';
+import { DataSource } from 'typeorm';
 import request from 'supertest';
 
 import { type StaffRole } from '@src/shared/application/ports/staff-authenticator.port';
@@ -34,11 +35,18 @@ describe('API del back-office: cambios de parámetros', () => {
     return response.body.data.accessToken as string;
   }
 
-  /** Una fecha futura distinta por llamada: la unicidad es por parámetro y día de vigencia. */
-  let day = 20;
+  /**
+   * Una fecha futura distinta por llamada: la unicidad es por parámetro y día de vigencia.
+   *
+   * Se calcula sumando días a una base, no formateando un contador: con el contador, pasado el 30
+   * salía `2027-06-31`, que no existe, y el rechazo llegaba como error de dominio en lugar de
+   * como la unicidad que la prueba quería ejercitar.
+   */
+  let offset = 0;
+  const BASE = Date.UTC(2027, 5, 1);
   const futureDate = (): string => {
-    day += 1;
-    return `2027-06-${String(day).padStart(2, '0')}`;
+    offset += 1;
+    return new Date(BASE + offset * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
   };
 
   const propose = (token: string, key: string, body: Record<string, unknown>) =>
@@ -209,6 +217,129 @@ describe('API del back-office: cambios de parámetros', () => {
     }).expect(400);
   });
 
+  it('no se aprueba una propuesta cuya vigencia ya pasó (copayni-137)', async () => {
+    const proposer = await staff(['finance']);
+    const approver = await staff(['super_admin']);
+    const effectiveFrom = futureDate();
+    const created = await propose(proposer, 'IDENTITY_SESSION_TTL_HOURS', {
+      value: '36',
+      effectiveFrom,
+      reason: REASON,
+    }).expect(201);
+
+    // La vigencia se queda atrás mientras la propuesta espera una decisión.
+    await app.get(DataSource).query(
+      `UPDATE staff_approvals
+            SET payload = jsonb_set(payload, '{effectiveFrom}', '"2020-01-01"')
+          WHERE id = $1`,
+      [created.body.data.proposal.id],
+    );
+
+    const rejected = await http()
+      .post(`/admin/v1/parameter-proposals/${created.body.data.proposal.id}/approve`)
+      .set('Authorization', `Bearer ${approver}`)
+      .expect(409);
+    expect(rejected.body.error.code).toBe('PARAMETER_EFFECTIVE_DATE_PASSED');
+
+    // Y sigue pendiente: no se cerró sola, la decide una persona.
+    const pending = await http()
+      .get('/admin/v1/parameter-proposals?status=pending')
+      .set('Authorization', `Bearer ${approver}`)
+      .expect(200);
+    expect(
+      (pending.body.data.items as { id: string }[]).some(
+        ({ id }) => id === created.body.data.proposal.id,
+      ),
+    ).toBe(true);
+  });
+
+  it('no se aprueba una propuesta que dejó de cumplir los invariantes (copayni-137)', async () => {
+    const proposer = await staff(['finance']);
+    const approver = await staff(['super_admin']);
+    const created = await propose(proposer, 'SLOT_MAX_DISCOUNT_BPS', {
+      value: '400',
+      effectiveFrom: futureDate(),
+      reason: REASON,
+    }).expect(201);
+
+    // Entre proponer y aprobar, el valor propuesto deja de ser válido.
+    await app.get(DataSource).query(
+      `UPDATE staff_approvals SET payload = jsonb_set(payload, '{value}', '"99999"')
+          WHERE id = $1`,
+      [created.body.data.proposal.id],
+    );
+
+    const rejected = await http()
+      .post(`/admin/v1/parameter-proposals/${created.body.data.proposal.id}/approve`)
+      .set('Authorization', `Bearer ${approver}`)
+      .expect(400);
+    expect(rejected.body.error.message).toMatch(/SLOT_MAX_DISCOUNT_BPS/);
+  });
+
+  it('el historial marca las futuras, incluye las rechazadas y responde por fecha (copayni-140)', async () => {
+    const proposer = await staff(['finance']);
+    const approver = await staff(['super_admin']);
+    const key = 'NOTIFICATION_DUE_SOON_DAYS';
+    const effectiveFrom = futureDate();
+
+    // Una publicada con vigencia futura…
+    const published = await propose(proposer, key, {
+      value: '4',
+      effectiveFrom,
+      reason: REASON,
+    }).expect(201);
+    await http()
+      .post(`/admin/v1/parameter-proposals/${published.body.data.proposal.id}/approve`)
+      .set('Authorization', `Bearer ${approver}`)
+      .expect(200);
+
+    // …y una rechazada.
+    const refused = await propose(proposer, key, {
+      value: '9',
+      effectiveFrom: futureDate(),
+      reason: REASON,
+    }).expect(201);
+    await http()
+      .post(`/admin/v1/parameter-proposals/${refused.body.data.proposal.id}/reject`)
+      .set('Authorization', `Bearer ${approver}`)
+      .send({ reason: 'Riesgo pide esperar al cierre del trimestre' })
+      .expect(200);
+
+    const history = await http()
+      .get(`/admin/v1/parameters/${key}/versions`)
+      .set('Authorization', `Bearer ${approver}`)
+      .expect(200);
+    const items = history.body.data.items as {
+      kind: string;
+      state: string;
+      value: string;
+      rejectionReason: string | null;
+    }[];
+
+    // La futura NO se muestra como vigente.
+    expect(items.find(({ value }) => value === '4')).toMatchObject({
+      kind: 'published',
+      state: 'scheduled',
+    });
+    // La rechazada aparece con su motivo.
+    expect(items.find(({ value }) => value === '9')).toMatchObject({
+      kind: 'rejected',
+      state: 'rejected',
+      rejectionReason: 'Riesgo pide esperar al cierre del trimestre',
+    });
+
+    // Y preguntando por una fecha en la que ya rige, pasa a vigente.
+    const later = await http()
+      .get(`/admin/v1/parameters/${key}/versions?asOf=${effectiveFrom}`)
+      .set('Authorization', `Bearer ${approver}`)
+      .expect(200);
+    expect(
+      (later.body.data.items as { value: string; state: string }[]).find(
+        ({ value }) => value === '4',
+      )?.state,
+    ).toBe('effective');
+  });
+
   it('operaciones consulta pero no propone', async () => {
     const operations = await staff(['operations']);
 
@@ -242,10 +373,17 @@ describe('API del back-office: cambios de parámetros', () => {
       decisionReason: 'Riesgo pide esperar al cierre del trimestre',
     });
 
+    // Nada se publicó, pero el rechazo **sí** queda en el historial con su motivo: es lo que
+    // responde «por qué esto no cambió» en una auditoría (COPAYNI-140).
     const history = await http()
       .get('/admin/v1/parameters/REFERRAL_MAX_REWARDED_INVITES/versions')
       .set('Authorization', `Bearer ${approver}`)
       .expect(200);
-    expect(history.body.data.items).toEqual([]);
+    const items = history.body.data.items as { kind: string; rejectionReason: string | null }[];
+    expect(items.every(({ kind }) => kind === 'rejected')).toBe(true);
+    expect(items[0]).toMatchObject({
+      kind: 'rejected',
+      rejectionReason: 'Riesgo pide esperar al cierre del trimestre',
+    });
   });
 });
