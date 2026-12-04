@@ -3146,6 +3146,27 @@ pm.test('Lista paginada de propuestas', () => {
   pm.expect(data).to.have.property('nextCursor');
 });`,
     ),
+    tc('TC-SEC-ADMIN-PARAMS-032', 'El catálogo dice qué puede cambiar quien pregunta', {
+      method: 'GET',
+      path: '/admin/v1/parameters',
+      auth: adminToken,
+      requirement: 'COPAYNI-141 · permisos por dominio',
+      description:
+        'Dos cosas distintas: `configurable` es si el parámetro se cambia en caliente para ' +
+        'cualquiera, y `editable` es si **esta persona** puede proponerlo, según el dominio que ' +
+        'lleve su rol. Un parámetro no configurable nunca es editable.',
+      tests: `expectStatus(200);
+pm.test('Cada parámetro declara su dominio', () => {
+  data.items.forEach((item) => {
+    pm.expect(item.domain).to.be.oneOf(['risk', 'pricing', 'commercial', 'identity', 'operational']);
+  });
+});
+pm.test('Lo que no se cambia en caliente no es editable para nadie', () => {
+  data.items
+    .filter((item) => item.configurable === false)
+    .forEach((item) => pm.expect(item.editable, item.key).to.eql(false));
+});`,
+    }),
     tc('TC-SEC-ADMIN-AUTHZ-025', 'Soporte no puede ver los parámetros de negocio', {
       method: 'GET',
       path: '/admin/v1/parameters',
