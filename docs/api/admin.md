@@ -35,6 +35,13 @@ Con `oidc`:
 | `GET /admin/v1/circles/:circleId`             | `support`, `operations`, `finance`, `super_admin` | Detalle                                       |
 | `POST /admin/v1/circles/:circleId/pause`      | `super_admin`, con step-up                        | Ver [circles.md](circles.md#pausa-copayni-61) |
 | `POST /admin/v1/circles/:circleId/resume`     | `super_admin`, con step-up                        | Igual                                         |
+| `GET /admin/v1/parameters`                    | `operations`, `finance`, `super_admin`            | `{ items, asOf }`                             |
+| `GET /admin/v1/parameters/:key/versions`      | `operations`, `finance`, `super_admin`            | `{ items }`                                   |
+| `POST /admin/v1/parameters/:key/preview`      | `finance`, `super_admin`                          | `{ impact, violations }`                      |
+| `POST /admin/v1/parameters/:key/proposals`    | `finance`, `super_admin`                          | `{ proposal, impact }`                        |
+| `GET /admin/v1/parameter-proposals?status=`   | `operations`, `finance`, `super_admin`            | `{ items, nextCursor }`                       |
+| `POST /admin/v1/parameter-proposals/:id/approve` | según el grupo, con step-up                    | La propuesta decidida                         |
+| `POST /admin/v1/parameter-proposals/:id/reject`  | según el grupo, con step-up                    | La propuesta decidida                         |
 
 - `POST /admin/v1/dev/sessions` recibe `{ email, roles }`. Sin el modo `dev` responde 404.
 - **Listado:** del más nuevo al más antiguo. `limit` entre 1 y 100 (25 por defecto). `nextCursor` es `null` en la última página; un cursor alterado responde `VALIDATION_ERROR`.
@@ -184,6 +191,49 @@ COPAYNI-94. `GET /admin/v1/delinquency?view=grace|expelled|debts|refunds&limit=&
 ## Ejecuciones del ciclo mensual
 
 `GET /admin/v1/cycle-runs?limit=&cursor=` (`support`, `operations`, `finance` y `super_admin`): cada ejecución de la tarea diaria, de la más reciente a la más antigua, con `businessDate` (día del negocio en America/Lima), `advanced`, `locked`, `failed` y `failures` (`circleId` y el mensaje del error, recortado a 300 caracteres). La tarea guarda el resumen al terminar; si no puede guardarlo, la ejecución igual termina y queda el error `circles.cycle.run_record_failed` en el log.
+
+## Parámetros de negocio (COPAYNI-134)
+
+`GET /admin/v1/parameters` (`operations`, `finance` y `super_admin`): el catálogo completo de las reglas con las que opera el producto, con el valor vigente a la fecha de negocio que devuelve `asOf`. `support` no entra: no necesita las reglas para atender a una persona.
+
+Cada entrada trae `key` —**la misma clave que la variable de entorno**, para que la trazabilidad entre lo desplegado y lo configurado sea directa—, su `type`, su `unit`, y tres cosas que deciden qué se puede hacer con ella:
+
+- **`group`**, qué alcanza un cambio. Es el eje del diseño y no una etiqueta informativa:
+  - `frozen_on_accept`: el valor se copia al aceptar y se lee desde ahí, así que un cambio solo alcanza a quien acepte después. Son el precio del turno, la retención, el cashback del ahorro y el beneficio de referidos.
+  - `read_at_runtime`: lo relee el motor en cada corrida. La mora ya se congela en la junta al empezar a aportar (COPAYNI-130), así que un cambio solo alcanza a juntas que arranquen después.
+  - `entry_gate`: solo gobierna uniones y juntas nuevas. Nada en curso lo consulta.
+- **`source`**, de dónde sale el valor: `version` si alguien publicó una versión, `environment` si viene del despliegue, y `unset` si está en el catálogo y nadie lo configuró. La distinción importa para quien audita: «lo decidió alguien aquí» y «viene del despliegue» no son lo mismo aunque el número sea idéntico. Con `version`, `version` trae `effectiveFrom`, `proposedBy`, `approvedBy`, `reason` y `publishedAt`.
+- **`editable`**, si se puede proponer un cambio, con `note` explicando por qué no cuando es `false`. Hoy quedan cerrados el día de vencimiento, el plazo de aprobación de inicio y el plazo de firma, porque siguen releyéndose en ejecución y cambiarlos alcanzaría a lo que ya está en marcha; y la moneda oficial y la zona de negocio, que no se publican sino que se migran.
+
+Fuera del catálogo, a propósito: OTP, passcode, base de datos, JWT, CORS, rate limits, observabilidad, pasarelas y secretos. No son reglas de negocio y abrirlos ampliaría la superficie de ataque sin ganar nada.
+
+Mientras ningún parámetro tenga versión publicada, toda lectura devuelve el valor del entorno, que sigue siendo la fuente de verdad del arranque.
+
+### Proponer y decidir un cambio (COPAYNI-135, 136, 137 y 141)
+
+Un cambio **nunca** lo publica una sola persona. `POST .../proposals` registra una propuesta sobre el mismo riel de `staff_approvals` que el fondo de garantía (COPAYNI-73), y solo al aprobarla se publica la versión. El listado filtra por acción, así que la pantalla del fondo no ve propuestas de parámetros ni al contrario.
+
+Lo que se rechaza antes de registrar nada:
+
+- **Un invariante incumplido** (COPAYNI-135), nombrando la regla y las claves en conflicto. Se evalúan **los mismos** invariantes que impiden arrancar con una configuración imposible —los rangos de `EnvironmentVariables`, `assertBusinessInvariants` y `SlotPricingRules`— en lugar de una copia que podría contradecirlos. Se evalúa el conjunto completo que quedaría vigente, no el valor aislado.
+- **Una vigencia que no sea posterior a hoy**, para que quede ventana de revisión y de vuelta atrás.
+- **Un motivo de menos de 10 caracteres**: queda en el registro de auditoría.
+- **Una segunda propuesta** sobre un parámetro que ya tiene una pendiente.
+- **Un parámetro no editable**, con el motivo por el que no lo es.
+
+`POST .../preview` responde lo mismo sin registrar nada, para que el formulario muestre el impacto antes de enviar. El impacto se calcula distinto por grupo, y cuenta **lo que falta congelar** en lugar de prometer que no pasa nada:
+
+| Grupo | Qué cuenta |
+| --- | --- |
+| `frozen_on_accept` | Membresías sin precio congelado, que son las únicas que se recotizarían. La columna es `NOT NULL` desde COPAYNI-131, así que es cero y lo garantiza la base |
+| `read_at_runtime` | Juntas que aportan y todavía no fijaron su política de mora. Las fija la primera corrida del motor (COPAYNI-130), así que tiende a cero |
+| `entry_gate` | Nada existente; para una lista, qué valores entran y qué valores salen de la oferta |
+
+**Quién decide depende del grupo** (COPAYNI-141): `frozen_on_accept` y `read_at_runtime` son de riesgo y exigen `super_admin`; `entry_gate` la cierra `finance`. Proponer lo pueden `finance` y `super_admin`. El guardia de la ruta no puede decidirlo porque depende del parámetro, así que la reja fina está en el caso de uso. Y quien aprueba nunca puede ser quien propuso: eso lo impone la base.
+
+Si la publicación falla después de aprobar, la propuesta **vuelve a pendiente**: aprobada sin publicar sería una mentira en la auditoría.
+
+`GET .../versions` da el historial de un parámetro, de la versión más reciente, con quién la propuso, quién la aprobó y su motivo (COPAYNI-140).
 
 ## Auditoría
 
