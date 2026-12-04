@@ -3122,6 +3122,20 @@ pm.test('Dice a quién alcanzaría', () => {
 pm.test('items es una lista', () => pm.expect(data.items).to.be.an('array'));`,
     ),
     adminRead(
+      'TC-FUNC-ADMIN-PARAMS-031',
+      'El historial responde qué valor regía en una fecha concreta',
+      '/admin/v1/parameters/LATE_FEE_BPS/versions?asOf=2026-01-01',
+      'COPAYNI-140',
+      `expectStatus(200);
+pm.test('Cada entrada dice si rige, si ya no, o si todavía no entró', () => {
+  pm.expect(data.items).to.be.an('array');
+  data.items.forEach((item) => {
+    pm.expect(item.kind).to.be.oneOf(['published', 'rejected']);
+    pm.expect(item.state).to.be.oneOf(['effective', 'superseded', 'scheduled', 'rejected']);
+  });
+});`,
+    ),
+    adminRead(
       'TC-FUNC-ADMIN-PARAMS-030',
       'Las propuestas de cambio se listan',
       '/admin/v1/parameter-proposals?status=pending',

@@ -36,7 +36,7 @@ Con `oidc`:
 | `POST /admin/v1/circles/:circleId/pause`      | `super_admin`, con step-up                        | Ver [circles.md](circles.md#pausa-copayni-61) |
 | `POST /admin/v1/circles/:circleId/resume`     | `super_admin`, con step-up                        | Igual                                         |
 | `GET /admin/v1/parameters`                    | `operations`, `finance`, `super_admin`            | `{ items, asOf }`                             |
-| `GET /admin/v1/parameters/:key/versions`      | `operations`, `finance`, `super_admin`            | `{ items }`                                   |
+| `GET /admin/v1/parameters/:key/versions?asOf=` | `operations`, `finance`, `super_admin`           | `{ items }`                                   |
 | `POST /admin/v1/parameters/:key/preview`      | `finance`, `super_admin`                          | `{ impact, violations }`                      |
 | `POST /admin/v1/parameters/:key/proposals`    | `finance`, `super_admin`                          | `{ proposal, impact }`                        |
 | `GET /admin/v1/parameter-proposals?status=`   | `operations`, `finance`, `super_admin`            | `{ items, nextCursor }`                       |
@@ -233,7 +233,27 @@ Lo que se rechaza antes de registrar nada:
 
 Si la publicación falla después de aprobar, la propuesta **vuelve a pendiente**: aprobada sin publicar sería una mentira en la auditoría.
 
-`GET .../versions` da el historial de un parámetro, de la versión más reciente, con quién la propuso, quién la aprobó y su motivo (COPAYNI-140).
+**Al aprobar se vuelve a comprobar todo** (COPAYNI-137), porque entre proponer y aprobar pudo cambiar otra cosa:
+
+- Si la **vigencia ya pasó** mientras la propuesta esperaba, se rechaza con `PARAMETER_EFFECTIVE_DATE_PASSED` y hay que proponerla de nuevo con fecha futura. No se publica con efecto retroactivo.
+- Si el valor **dejó de cumplir un invariante** —bajar la gracia de la semanal es válido hasta que alguien deshabilita esa cadencia—, la aprobación se niega nombrando el invariante y **la propuesta sigue pendiente**: no se auto-rechaza, para que una persona decida si la cierra o la reescribe.
+
+### Historial (COPAYNI-140)
+
+`GET .../versions` da el historial de un parámetro. Lleva **lo que se publicó y lo que se rechazó**, porque la pregunta de una auditoría se responde igual de bien sabiendo qué se decidió *no* cambiar.
+
+Cada entrada trae su `kind` (`published` o `rejected`) y su `state`:
+
+| `state` | |
+| --- | --- |
+| `effective` | rige hoy |
+| `superseded` | rigió y la reemplazó una posterior |
+| `scheduled` | **todavía no entró**. Sin esta distinción el historial mostraría como vigente un valor con vigencia futura |
+| `rejected` | nunca llegó a regir; trae `rejectionReason` |
+
+Se ordena por **cuándo se decidió**, no por vigencia: un rechazo no tiene vigencia que lo sitúe, y lo que se lee en una auditoría es la secuencia de decisiones. La vigencia de cada entrada va en su propio campo.
+
+`asOf=YYYY-MM-DD` responde **qué valor regía un día concreto**, que es como llega la pregunta. Por omisión, hoy.
 
 ## Auditoría
 

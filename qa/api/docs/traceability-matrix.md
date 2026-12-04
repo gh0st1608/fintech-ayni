@@ -274,5 +274,6 @@ Generada por `npm run build` desde la colección: requisito de Jira → caso de 
 | TC-NEG-ADMIN-PARAMS-027 | 13-Admin | Una propuesta con vigencia de hoy o anterior se rechaza | POST /admin/v1/parameters/RECOMMENDED_CIRCLES_LIMIT/proposals | COPAYNI-136 | no |
 | TC-NEG-ADMIN-PARAMS-028 | 13-Admin | Un parámetro que no se cambia en caliente no admite propuesta | POST /admin/v1/parameters/CIRCLE_INSTALLMENT_DUE_DAY/proposals | COPAYNI-133 · grupo B sin congelar | no |
 | TC-FUNC-ADMIN-PARAMS-029 | 13-Admin | El historial de versiones de un parámetro se consulta | GET /admin/v1/parameters/LATE_FEE_BPS/versions | COPAYNI-140 | no |
+| TC-FUNC-ADMIN-PARAMS-031 | 13-Admin | El historial responde qué valor regía en una fecha concreta | GET /admin/v1/parameters/LATE_FEE_BPS/versions?asOf=2026-01-01 | COPAYNI-140 | no |
 | TC-FUNC-ADMIN-PARAMS-030 | 13-Admin | Las propuestas de cambio se listan | GET /admin/v1/parameter-proposals?status=pending | COPAYNI-137 | no |
 | TC-SEC-ADMIN-AUTHZ-025 | 13-Admin | Soporte no puede ver los parámetros de negocio | GET /admin/v1/parameters | COPAYNI-134 · control de acceso por rol | no |
