@@ -40,6 +40,7 @@ import {
 } from '../application/parameter-changes.use-cases';
 import { PARAMETER_PROPOSERS } from '../domain/catalog';
 import {
+  ParameterHistoryQuery,
   ParameterProposalResponse,
   ParameterProposalsQuery,
   ParameterProposalsResponse,
@@ -57,7 +58,9 @@ import {
   type ParameterSource,
 } from '../application/list-parameters.use-case';
 import {
+  PARAMETER_DOMAINS,
   PARAMETER_TYPES,
+  type ParameterDomain,
   RETROACTIVITY_GROUPS,
   type ParameterType,
   type RetroactivityGroup,
@@ -127,8 +130,22 @@ class ParameterResponse {
   @ApiPropertyOptional({ nullable: true, type: String, example: 'bps' })
   unit!: string | null;
 
-  @ApiProperty({ description: 'Si se puede proponer un cambio desde el back-office' })
+  @ApiProperty({
+    enum: PARAMETER_DOMAINS,
+    description:
+      'De qué trata, que es un eje distinto de la retroactividad y decide el permiso' +
+      ' (COPAYNI-141). operational son plazos y la zona de negocio: ni oferta, ni riesgo,' +
+      ' ni identidad',
+  })
+  domain!: ParameterDomain;
+
+  @ApiProperty({
+    description: 'Si **quien pregunta** puede proponer un cambio: depende de sus roles',
+  })
   editable!: boolean;
+
+  @ApiProperty({ description: 'Si el parámetro se puede cambiar en caliente, para cualquiera' })
+  configurable!: boolean;
 
   @ApiPropertyOptional({
     nullable: true,
@@ -189,31 +206,25 @@ export class AdminParametersController {
   @ApiOkResponse({ type: ParametersResponse, description: 'Envuelto. El catálogo completo' })
   @ApiUnauthorizedResponse({ description: 'Sin token del personal o token inválido' })
   @ApiForbiddenResponse({ description: 'El rol no consulta los parámetros (FORBIDDEN)' })
-  list(): Promise<ParametersResponse> {
-    return this.parameters.execute();
+  list(@Req() request: AppRequest): Promise<ParametersResponse> {
+    // Los roles entran porque `editable` es por persona desde COPAYNI-141.
+    return this.parameters.execute(request.staff!.roles);
   }
 
   @Get(':parameterKey/versions')
   @RequireStaff(PARAMETER_READERS)
   @ApiOkResponse({
     type: ParameterVersionHistoryResponse,
-    description: 'Envuelto. De la versión más reciente a la más antigua',
+    description: 'Envuelto. De la decisión más reciente, publicadas y rechazadas',
   })
+  @ApiBadRequestResponse({ description: 'asOf no es una fecha YYYY-MM-DD' })
   @ApiNotFoundResponse({ description: 'No es un parámetro de negocio' })
   async history(
     @Param('parameterKey') parameterKey: string,
+    @Query() query: ParameterHistoryQuery,
   ): Promise<ParameterVersionHistoryResponse> {
-    const items = await this.versions.execute(parameterKey);
-    return {
-      items: items.map((version) => ({
-        effectiveFrom: version.effectiveFrom.toString(),
-        value: version.value,
-        proposedBy: version.proposedBy,
-        approvedBy: version.approvedBy,
-        reason: version.reason,
-        publishedAt: version.publishedAt.toISOString(),
-      })),
-    };
+    const items = await this.versions.execute(parameterKey, query.asOf);
+    return { items: items.map((entry) => ({ ...entry, at: entry.at.toISOString() })) };
   }
 
   @Post(':parameterKey/preview')
@@ -260,6 +271,7 @@ export class AdminParametersController {
       effectiveFrom: body.effectiveFrom,
       reason: body.reason,
       staff: actorOf(request),
+      roles: request.staff!.roles,
     });
     return {
       proposal: ParameterProposalResponse.from(approval),

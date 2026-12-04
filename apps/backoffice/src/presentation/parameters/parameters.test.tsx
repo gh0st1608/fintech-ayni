@@ -49,8 +49,11 @@ function parameters() {
       businessParameter({
         key: 'CIRCLE_INSTALLMENT_DUE_DAY',
         group: 'read_at_runtime',
+        domain: 'operational',
         unit: 'día del mes',
         value: '1',
+        // Nadie lo cambia en caliente: por eso se enseña su motivo y no «lo lleva tal dominio».
+        configurable: false,
         editable: false,
         note: 'Sin congelar: movería vencimientos ya comunicados y firmados',
       }),

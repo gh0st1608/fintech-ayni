@@ -17008,6 +17008,74 @@
           }
         },
         {
+          "name": "TC-FUNC-ADMIN-PARAMS-031 · El historial responde qué valor regía en una fecha concreta",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "const body = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "const data = body && body.data;",
+                  "const isMoney = (m) => !!m && Number.isInteger(m.amount) && /^[A-Z]{3}$/.test(m.currency);",
+                  "const expectError = (http, code) => {",
+                  "  pm.test('HTTP ' + http + ' ' + code, () => {",
+                  "    pm.response.to.have.status(http);",
+                  "    pm.expect(body.success).to.eql(false);",
+                  "    pm.expect(body.error.code).to.eql(code);",
+                  "  });",
+                  "};",
+                  "const expectStatus = (codes) => {",
+                  "  pm.test('HTTP ' + [].concat(codes).join(' o '), () => {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([].concat(codes));",
+                  "  });",
+                  "};",
+                  "const save = (name, value) => pm.collectionVariables.set(name, value);",
+                  "expectStatus(200);",
+                  "pm.test('Cada entrada dice si rige, si ya no, o si todavía no entró', () => {",
+                  "  pm.expect(data.items).to.be.an('array');",
+                  "  data.items.forEach((item) => {",
+                  "    pm.expect(item.kind).to.be.oneOf(['published', 'rejected']);",
+                  "    pm.expect(item.state).to.be.oneOf(['effective', 'superseded', 'scheduled', 'rejected']);",
+                  "  });",
+                  "});",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenAdmin}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/v1/parameters/LATE_FEE_BPS/versions?asOf=2026-01-01",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "v1",
+                "parameters",
+                "LATE_FEE_BPS",
+                "versions"
+              ],
+              "query": [
+                {
+                  "key": "asOf",
+                  "value": "2026-01-01"
+                }
+              ]
+            },
+            "description": "**Requisito:** COPAYNI-140"
+          }
+        },
+        {
           "name": "TC-FUNC-ADMIN-PARAMS-030 · Las propuestas de cambio se listan",
           "event": [
             {
@@ -17068,6 +17136,69 @@
               ]
             },
             "description": "**Requisito:** COPAYNI-137"
+          }
+        },
+        {
+          "name": "TC-SEC-ADMIN-PARAMS-032 · El catálogo dice qué puede cambiar quien pregunta",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "const body = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "const data = body && body.data;",
+                  "const isMoney = (m) => !!m && Number.isInteger(m.amount) && /^[A-Z]{3}$/.test(m.currency);",
+                  "const expectError = (http, code) => {",
+                  "  pm.test('HTTP ' + http + ' ' + code, () => {",
+                  "    pm.response.to.have.status(http);",
+                  "    pm.expect(body.success).to.eql(false);",
+                  "    pm.expect(body.error.code).to.eql(code);",
+                  "  });",
+                  "};",
+                  "const expectStatus = (codes) => {",
+                  "  pm.test('HTTP ' + [].concat(codes).join(' o '), () => {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([].concat(codes));",
+                  "  });",
+                  "};",
+                  "const save = (name, value) => pm.collectionVariables.set(name, value);",
+                  "expectStatus(200);",
+                  "pm.test('Cada parámetro declara su dominio', () => {",
+                  "  data.items.forEach((item) => {",
+                  "    pm.expect(item.domain).to.be.oneOf(['risk', 'pricing', 'commercial', 'identity', 'operational']);",
+                  "  });",
+                  "});",
+                  "pm.test('Lo que no se cambia en caliente no es editable para nadie', () => {",
+                  "  data.items",
+                  "    .filter((item) => item.configurable === false)",
+                  "    .forEach((item) => pm.expect(item.editable, item.key).to.eql(false));",
+                  "});",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenAdmin}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/v1/parameters",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "v1",
+                "parameters"
+              ]
+            },
+            "description": "**Requisito:** COPAYNI-141 · permisos por dominio\n\nDos cosas distintas: `configurable` es si el parámetro se cambia en caliente para cualquiera, y `editable` es si **esta persona** puede proponerlo, según el dominio que lleve su rol. Un parámetro no configurable nunca es editable."
           }
         },
         {

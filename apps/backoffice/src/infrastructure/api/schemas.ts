@@ -8,6 +8,9 @@ import { INSTALLMENT_STATUSES } from '@/domain/finance/Finance';
 import { APPROVAL_STATUSES, FUND_MOVEMENT_KINDS } from '@/domain/finance/Approval';
 import { HELP_LANGUAGES } from '@/domain/help/Help';
 import {
+  HISTORY_KINDS,
+  HISTORY_STATES,
+  PARAMETER_DOMAINS,
   PARAMETER_SOURCES,
   PARAMETER_TYPES,
   PROPOSAL_STATUSES,
@@ -364,9 +367,11 @@ export const businessParametersSchema = z.object({
     z.object({
       key: z.string(),
       group: z.enum(RETROACTIVITY_GROUPS),
+      domain: z.enum(PARAMETER_DOMAINS),
       type: z.enum(PARAMETER_TYPES),
       unit: z.string().nullable(),
       editable: z.boolean(),
+      configurable: z.boolean(),
       note: z.string().nullable(),
       value: z.string().nullable(),
       source: z.enum(PARAMETER_SOURCES),
@@ -426,12 +431,15 @@ export const parameterProposalsSchema = z.object({
 export const parameterVersionsSchema = z.object({
   items: z.array(
     z.object({
+      kind: z.enum(HISTORY_KINDS),
+      state: z.enum(HISTORY_STATES),
       effectiveFrom: z.string().regex(DAY),
       value: z.string(),
       proposedBy: z.string(),
-      approvedBy: z.string(),
+      decidedBy: z.string(),
       reason: z.string(),
-      publishedAt: isoDate,
+      rejectionReason: z.string().nullable(),
+      at: isoDate,
     }),
   ),
 });

@@ -25,7 +25,7 @@ function ProposalRow({
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState('');
   const decide = useDecideProposal(proposal.id);
-  const canApproveGroup = useCanApprove(parameter?.group ?? 'entry_gate');
+  const canApproveGroup = useCanApprove(parameter?.group ?? 'entry_gate', parameter?.domain);
   const canDecide = canApproveGroup && !mine;
 
   return (

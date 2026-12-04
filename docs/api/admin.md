@@ -36,7 +36,7 @@ Con `oidc`:
 | `POST /admin/v1/circles/:circleId/pause`      | `super_admin`, con step-up                        | Ver [circles.md](circles.md#pausa-copayni-61) |
 | `POST /admin/v1/circles/:circleId/resume`     | `super_admin`, con step-up                        | Igual                                         |
 | `GET /admin/v1/parameters`                    | `operations`, `finance`, `super_admin`            | `{ items, asOf }`                             |
-| `GET /admin/v1/parameters/:key/versions`      | `operations`, `finance`, `super_admin`            | `{ items }`                                   |
+| `GET /admin/v1/parameters/:key/versions?asOf=` | `operations`, `finance`, `super_admin`           | `{ items }`                                   |
 | `POST /admin/v1/parameters/:key/preview`      | `finance`, `super_admin`                          | `{ impact, violations }`                      |
 | `POST /admin/v1/parameters/:key/proposals`    | `finance`, `super_admin`                          | `{ proposal, impact }`                        |
 | `GET /admin/v1/parameter-proposals?status=`   | `operations`, `finance`, `super_admin`            | `{ items, nextCursor }`                       |
@@ -229,11 +229,54 @@ Lo que se rechaza antes de registrar nada:
 | `read_at_runtime` | Juntas que aportan y todavía no fijaron su política de mora. Las fija la primera corrida del motor (COPAYNI-130), así que tiende a cero |
 | `entry_gate` | Nada existente; para una lista, qué valores entran y qué valores salen de la oferta |
 
-**Quién decide depende del grupo** (COPAYNI-141): `frozen_on_accept` y `read_at_runtime` son de riesgo y exigen `super_admin`; `entry_gate` la cierra `finance`. Proponer lo pueden `finance` y `super_admin`. El guardia de la ruta no puede decidirlo porque depende del parámetro, así que la reja fina está en el caso de uso. Y quien aprueba nunca puede ser quien propuso: eso lo impone la base.
+### Quién puede qué (COPAYNI-141)
+
+Hay **dos ejes y se exigen los dos**, porque responden preguntas distintas:
+
+- **El dominio** dice de qué trata el parámetro, y decide **quién lo lleva**. El ejemplo que lo justifica: quien gestiona los planes de ahorro no debería poder cambiar el cargo por mora, y por retroactividad los dos serían del mismo grupo.
+- **La retroactividad** dice a quién alcanza un cambio, y decide **quién puede aprobarlo**. Tener el dominio no basta para aprobar algo que alcanza a condiciones ya firmadas.
+
+| Dominio | Lo propone | Qué incluye |
+| --- | --- | --- |
+| `risk` | `finance`, `super_admin` | mora, retención, fondo, confianza, límites de pay-in |
+| `pricing` | `finance`, `super_admin` | tramos de turno, fee, descuento, gastos de administración |
+| `commercial` | `operations`, `finance`, `super_admin` | montos, duraciones, cadencias, planes de ahorro, referidos, monedas |
+| `identity` | `operations`, `super_admin` | consentimiento, intentos de verificación, sesión de identidad |
+| `operational` | `operations`, `super_admin` | plazos, día de vencimiento, versión de términos, zona de negocio |
+
+`operational` no estaba en el ticket y hubo que añadirlo: hay parámetros de negocio que no son ninguno de los cuatro, y meterlos en «catálogo comercial» habría dado permiso sobre la zona horaria del producto a quien gestiona la oferta.
+
+Para **aprobar** hacen falta el dominio y, además: `super_admin` si el parámetro se congela al aceptar o lo relee el motor; `finance` o `super_admin` si es puerta de entrada.
+
+**El mapeo de dominios a roles es provisional** hasta que el PO lo confirme, y la regla definitiva depende de BO6. Vive en una sola tabla del código para que corregirlo sea editarla.
+
+El guardia de la ruta no puede imponer nada de esto porque depende del parámetro, así que la reja fina está en el caso de uso, donde además queda auditada. Y quien aprueba nunca puede ser quien propuso: eso lo impone la base.
+
+En la lectura del catálogo, `editable` dice si **quien pregunta** puede proponer ese cambio, y `configurable` si el parámetro se puede cambiar en caliente **para cualquiera**. Son dos cosas distintas y la pantalla las explica por separado: «lo lleva riesgo» no es lo mismo que «no se cambia en caliente».
 
 Si la publicación falla después de aprobar, la propuesta **vuelve a pendiente**: aprobada sin publicar sería una mentira en la auditoría.
 
-`GET .../versions` da el historial de un parámetro, de la versión más reciente, con quién la propuso, quién la aprobó y su motivo (COPAYNI-140).
+**Al aprobar se vuelve a comprobar todo** (COPAYNI-137), porque entre proponer y aprobar pudo cambiar otra cosa:
+
+- Si la **vigencia ya pasó** mientras la propuesta esperaba, se rechaza con `PARAMETER_EFFECTIVE_DATE_PASSED` y hay que proponerla de nuevo con fecha futura. No se publica con efecto retroactivo.
+- Si el valor **dejó de cumplir un invariante** —bajar la gracia de la semanal es válido hasta que alguien deshabilita esa cadencia—, la aprobación se niega nombrando el invariante y **la propuesta sigue pendiente**: no se auto-rechaza, para que una persona decida si la cierra o la reescribe.
+
+### Historial (COPAYNI-140)
+
+`GET .../versions` da el historial de un parámetro. Lleva **lo que se publicó y lo que se rechazó**, porque la pregunta de una auditoría se responde igual de bien sabiendo qué se decidió *no* cambiar.
+
+Cada entrada trae su `kind` (`published` o `rejected`) y su `state`:
+
+| `state` | |
+| --- | --- |
+| `effective` | rige hoy |
+| `superseded` | rigió y la reemplazó una posterior |
+| `scheduled` | **todavía no entró**. Sin esta distinción el historial mostraría como vigente un valor con vigencia futura |
+| `rejected` | nunca llegó a regir; trae `rejectionReason` |
+
+Se ordena por **cuándo se decidió**, no por vigencia: un rechazo no tiene vigencia que lo sitúe, y lo que se lee en una auditoría es la secuencia de decisiones. La vigencia de cada entrada va en su propio campo.
+
+`asOf=YYYY-MM-DD` responde **qué valor regía un día concreto**, que es como llega la pregunta. Por omisión, hoy.
 
 ## Auditoría
 

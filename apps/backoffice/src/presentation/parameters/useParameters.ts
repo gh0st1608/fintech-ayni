@@ -1,6 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import { APPROVERS_BY_GROUP, type RetroactivityGroup } from '@/domain/parameters/BusinessParameter';
+import {
+  APPROVERS_BY_GROUP,
+  type ParameterDomain,
+  PROPOSERS_BY_DOMAIN,
+  type RetroactivityGroup,
+} from '@/domain/parameters/BusinessParameter';
 
 import { useContainer, useStaff } from '../providers/AppProviders';
 
@@ -21,7 +26,7 @@ export function useParameterProposals() {
 }
 
 /**
- * El historial se pide solo cuando alguien lo abre: son 53 parámetros y casi ninguno tiene
+ * El historial se pide solo cuando alguien lo abre: son 52 parámetros y casi ninguno tiene
  * versiones. La clave llega siempre, porque el componente solo se monta con una abierta.
  */
 export function useParameterVersions(parameterKey: string) {
@@ -69,10 +74,20 @@ export function useDecideProposal(proposalId: string) {
 }
 
 /**
- * Si esta persona puede decidir ese grupo (COPAYNI-141). Se usa para no ofrecer un botón que el
- * backend va a rechazar; la autorización real es la suya.
+ * Si esta persona puede decidir ese parámetro (COPAYNI-141): hacen falta **las dos** rejas, el
+ * dominio y la retroactividad. Quien gestiona el catálogo comercial no aprueba un cambio que
+ * alcance a condiciones ya firmadas.
+ *
+ * Se usa para no ofrecer un botón que el backend va a rechazar; la autorización real es la suya.
  */
-export function useCanApprove(group: RetroactivityGroup): boolean {
+export function useCanApprove(
+  group: RetroactivityGroup,
+  domain: ParameterDomain | undefined,
+): boolean {
   const staff = useStaff();
-  return staff.roles.some((role) => APPROVERS_BY_GROUP[group].includes(role));
+  if (!domain) return false;
+  return (
+    staff.roles.some((role) => PROPOSERS_BY_DOMAIN[domain].includes(role)) &&
+    staff.roles.some((role) => APPROVERS_BY_GROUP[group].includes(role))
+  );
 }

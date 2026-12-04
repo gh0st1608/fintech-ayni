@@ -8,7 +8,11 @@ import {
   type StaffActor,
   type StaffApproval,
 } from '../../circles/domain/staff-approval';
-import { type ChangeImpact } from '../application/parameter-changes.use-cases';
+import {
+  type ChangeImpact,
+  type HistoryEntryKind,
+  type HistoryEntryState,
+} from '../application/parameter-changes.use-cases';
 import { RETROACTIVITY_GROUPS, type RetroactivityGroup } from '../domain/catalog';
 
 const DECIDABLE = ['pending', 'approved', 'rejected', 'expired'] as const;
@@ -41,6 +45,17 @@ export class RejectParameterChangeRequest {
   @IsString()
   @Length(10, 500)
   reason!: string;
+}
+
+/** Qué valor regía un día concreto (COPAYNI-140): es como llega la pregunta en una auditoría. */
+export class ParameterHistoryQuery {
+  @ApiPropertyOptional({
+    example: '2026-12-01',
+    description: 'Fecha de negocio contra la que se decide qué versión rige; por omisión, hoy',
+  })
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'asOf debe ser YYYY-MM-DD' })
+  asOf?: string;
 }
 
 export class ParameterProposalsQuery {
@@ -189,6 +204,19 @@ export class ParameterProposalsResponse {
 }
 
 export class ParameterVersionHistoryEntry {
+  @ApiProperty({
+    enum: ['published', 'rejected'],
+    description:
+      'Una rechazada nunca llegó a regir, y aparece porque explica qué se decidió no cambiar',
+  })
+  kind!: HistoryEntryKind;
+
+  @ApiProperty({
+    enum: ['effective', 'superseded', 'scheduled', 'rejected'],
+    description: 'scheduled todavía no entró: sin esto el historial la mostraría como vigente',
+  })
+  state!: HistoryEntryState;
+
   @ApiProperty({ example: '2026-12-15' })
   effectiveFrom!: string;
 
@@ -198,14 +226,17 @@ export class ParameterVersionHistoryEntry {
   @ApiProperty()
   proposedBy!: string;
 
-  @ApiProperty()
-  approvedBy!: string;
+  @ApiProperty({ description: 'Quién aprobó, o quién rechazó' })
+  decidedBy!: string;
 
   @ApiProperty()
   reason!: string;
 
-  @ApiProperty()
-  publishedAt!: string;
+  @ApiPropertyOptional({ nullable: true, type: String })
+  rejectionReason!: string | null;
+
+  @ApiProperty({ description: 'Cuándo se decidió: la publicación o el rechazo' })
+  at!: string;
 }
 
 export class ParameterVersionHistoryResponse {

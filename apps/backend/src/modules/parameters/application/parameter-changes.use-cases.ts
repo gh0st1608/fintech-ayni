@@ -20,12 +20,16 @@ import {
   ApprovalNotPendingError,
   effectiveStatus,
   isParameterVersion,
+  type ParameterVersionProposal,
   type StaffActor,
   type StaffApproval,
 } from '../../circles/domain/staff-approval';
 import {
+  canApproveParameter,
+  canProposeParameter,
   PARAMETER_APPROVERS,
   PARAMETER_CATALOG,
+  PARAMETER_DOMAIN_PROPOSERS,
   type ParameterDefinition,
   parameterDefinition,
   type RetroactivityGroup,
@@ -37,7 +41,7 @@ import {
   type ParameterEnvironment,
 } from './business-parameters.service';
 import { PARAMETER_IMPACT, type ParameterImpactPort } from './impact.port';
-import { PARAMETER_VERSIONS, type ParameterVersion, type ParameterVersionsPort } from './ports';
+import { PARAMETER_VERSIONS, type ParameterVersionsPort } from './ports';
 
 const ACTION = 'business_parameter.version' as const;
 const HOUR_MS = 60 * 60 * 1000;
@@ -48,6 +52,20 @@ export class InvariantViolatedError extends ValidationError {
     super(violations.map(({ invariant }) => invariant).join(' · '), {
       invariants: violations.map(({ keys }) => keys.join(',')).join(';'),
     });
+  }
+}
+
+/**
+ * La vigencia de la propuesta ya pasó mientras esperaba una decisión (COPAYNI-137). No se publica
+ * con efecto retroactivo: hay que proponerla de nuevo con una fecha futura.
+ */
+export class EffectiveDatePassedError extends ConflictError {
+  constructor(effectiveFrom: string) {
+    super(
+      'PARAMETER_EFFECTIVE_DATE_PASSED',
+      `La vigencia ${effectiveFrom} ya pasó: propón el cambio otra vez con una fecha futura`,
+      { effectiveFrom },
+    );
   }
 }
 
@@ -87,6 +105,8 @@ export interface ProposeParameterChangeCommand {
   effectiveFrom: string;
   reason: string;
   staff: StaffActor;
+  /** Los roles de quien propone, para la regla por dominio (COPAYNI-141). */
+  roles: readonly string[];
 }
 
 const assertReason = (reason: string): string => {
@@ -123,6 +143,14 @@ export class ProposeParameterChangeUseCase {
       throw new NotFoundError(
         `${command.parameterKey} no es un parámetro de negocio`,
         'UNKNOWN_BUSINESS_PARAMETER',
+      );
+    }
+    // El rol que basta para el catálogo comercial no basta para un parámetro de riesgo
+    // (COPAYNI-141). El guardia de la ruta no puede decidirlo: depende del parámetro.
+    if (!canProposeParameter(definition, command.roles)) {
+      throw new ForbiddenError(
+        `Proponer un parámetro de ${definition.domain} exige ` +
+          PARAMETER_DOMAIN_PROPOSERS[definition.domain].join(' o '),
       );
     }
     const reason = assertReason(command.reason);
@@ -328,9 +356,23 @@ export class DecideParameterChangeUseCase {
   constructor(
     @Inject(STAFF_APPROVALS) private readonly approvals: StaffApprovalsPort,
     @Inject(PARAMETER_VERSIONS) private readonly versions: ParameterVersionsPort,
+    @Inject(PARAMETER_ENVIRONMENT) private readonly environment: ParameterEnvironment,
     @Inject(BusinessParametersService) private readonly parameters: BusinessParametersService,
     @Inject(CLOCK) private readonly clock: ClockPort,
   ) {}
+
+  /** El conjunto vigente hoy, igual que al proponer: versión publicada de cada clave, o entorno. */
+  private async currentValues(today: LocalDate): Promise<Map<string, string>> {
+    const effective = await this.versions.effectiveOn(today);
+    const current = new Map<string, string>();
+    for (const [key, version] of effective) current.set(key, version.value);
+    for (const { key } of PARAMETER_CATALOG) {
+      if (current.has(key)) continue;
+      const fromEnvironment = this.environment.canonical(key);
+      if (fromEnvironment !== undefined) current.set(key, fromEnvironment);
+    }
+    return current;
+  }
 
   async execute(props: {
     id: string;
@@ -351,11 +393,34 @@ export class DecideParameterChangeUseCase {
     if (!definition) {
       throw new NotFoundError('No existe esa propuesta', 'APPROVAL_NOT_FOUND');
     }
-    const approvers = PARAMETER_APPROVERS[definition.group];
-    if (!props.roles.some((role) => approvers.includes(role))) {
+    if (!canApproveParameter(definition, props.roles)) {
       throw new ForbiddenError(
-        `Decidir un parámetro de ${definition.group} exige ${approvers.join(' o ')}`,
+        `Decidir un parámetro de ${definition.domain} que ${definition.group} exige ` +
+          `${PARAMETER_DOMAIN_PROPOSERS[definition.domain].join(' o ')} y ` +
+          PARAMETER_APPROVERS[definition.group].join(' o '),
       );
+    }
+    /*
+     * Aprobar exige las dos comprobaciones que proponer no basta para garantizar (COPAYNI-137).
+     * Rechazar no: una propuesta que dejó de valer se tiene que poder cerrar.
+     */
+    if (props.decision === 'approved') {
+      const today = LocalDate.fromDate(now, this.environment.timeZone);
+      // 1. La vigencia pudo quedarse atrás mientras la propuesta esperaba. Sin esto, la base la
+      //    rechazaría con su trigger de no-retroactividad y quien aprueba vería un error genérico.
+      if (!LocalDate.parse(approval.payload.effectiveFrom).isAfter(today)) {
+        throw new EffectiveDatePassedError(approval.payload.effectiveFrom);
+      }
+      // 2. Entre proponer y aprobar pudo cambiar **otro** parámetro y dejar este sin sentido:
+      //    bajar la gracia de la semanal es válido hasta que alguien deshabilita esa cadencia.
+      //    No se auto-rechaza: se niega la aprobación y la propuesta sigue pendiente, para que
+      //    una persona decida si la cierra o la reescribe.
+      const violations = validateParameterChange({
+        current: await this.currentValues(today),
+        key: approval.payload.parameterKey,
+        value: approval.payload.value,
+      });
+      if (violations.length > 0) throw new InvariantViolatedError(violations);
     }
     const decided = await this.approvals.decide({
       id: props.id,
@@ -428,18 +493,110 @@ export class ListParameterProposalsUseCase {
   }
 }
 
-/** El historial de versiones de un parámetro y quién lo cambió (COPAYNI-140). */
+/**
+ * Una entrada del historial (COPAYNI-140). `published` rige o regirá; `rejected` nunca llegó a
+ * regir, y aparece porque la pregunta de una auditoría —«por qué a esta persona se le cobró
+ * esto»— se responde igual de bien sabiendo qué se decidió **no** cambiar.
+ */
+export type HistoryEntryKind = 'published' | 'rejected';
+
+/**
+ * `effective` rige hoy, `superseded` rigió y la reemplazó una posterior, `scheduled` todavía no
+ * entró. Sin esta distinción el historial mostraría como vigente un valor con vigencia futura.
+ */
+export type HistoryEntryState = 'effective' | 'superseded' | 'scheduled' | 'rejected';
+
+export interface HistoryEntry {
+  kind: HistoryEntryKind;
+  state: HistoryEntryState;
+  value: string;
+  /** `YYYY-MM-DD`; la fecha desde la que regiría. */
+  effectiveFrom: string;
+  proposedBy: string;
+  /** Quién aprobó, o quién rechazó. */
+  decidedBy: string;
+  reason: string;
+  /** El motivo del rechazo; `null` en una publicada. */
+  rejectionReason: string | null;
+  /** Cuándo ocurrió: la publicación o el rechazo. */
+  at: Date;
+}
+
+/**
+ * El historial de un parámetro: lo que se publicó y lo que se rechazó (COPAYNI-140).
+ *
+ * Se ordena por **cuándo se decidió**, no por vigencia, y es una decisión: un rechazo no tiene
+ * vigencia que lo sitúe, y lo que se lee en una auditoría es la secuencia de decisiones. La
+ * vigencia de cada entrada va en su propio campo.
+ */
 @Injectable()
 export class ListParameterVersionsUseCase {
-  constructor(@Inject(PARAMETER_VERSIONS) private readonly versions: ParameterVersionsPort) {}
+  constructor(
+    @Inject(PARAMETER_VERSIONS) private readonly versions: ParameterVersionsPort,
+    @Inject(STAFF_APPROVALS) private readonly approvals: StaffApprovalsPort,
+    @Inject(PARAMETER_ENVIRONMENT) private readonly environment: ParameterEnvironment,
+    @Inject(CLOCK) private readonly clock: ClockPort,
+  ) {}
 
-  execute(parameterKey: string): Promise<ParameterVersion[]> {
+  async execute(parameterKey: string, asOf?: string): Promise<HistoryEntry[]> {
     if (!parameterDefinition(parameterKey)) {
       throw new NotFoundError(
         `${parameterKey} no es un parámetro de negocio`,
         'UNKNOWN_BUSINESS_PARAMETER',
       );
     }
-    return this.versions.historyOf(parameterKey);
+    const today = asOf
+      ? LocalDate.parse(asOf)
+      : LocalDate.fromDate(this.clock.now(), this.environment.timeZone);
+    const published = await this.versions.historyOf(parameterKey);
+    // `historyOf` ya viene de la más reciente: la primera que no es futura es la que rige.
+    const effective = published.find((version) => !version.effectiveFrom.isAfter(today));
+    const entries: HistoryEntry[] = published.map((version) => ({
+      kind: 'published',
+      state: version.effectiveFrom.isAfter(today)
+        ? 'scheduled'
+        : version === effective
+          ? 'effective'
+          : 'superseded',
+      value: version.value,
+      effectiveFrom: version.effectiveFrom.toString(),
+      proposedBy: version.proposedBy,
+      decidedBy: version.approvedBy,
+      reason: version.reason,
+      rejectionReason: null,
+      at: version.publishedAt,
+    }));
+    entries.push(...(await this.rejected(parameterKey)));
+    return entries.sort((a, b) => b.at.getTime() - a.at.getTime());
+  }
+
+  /** Las propuestas que se decidieron y no se publicaron, con su motivo de rechazo. */
+  private async rejected(parameterKey: string): Promise<HistoryEntry[]> {
+    const page = await this.approvals.list({
+      action: ACTION,
+      status: 'rejected',
+      limit: 100,
+      cursor: null,
+      now: this.clock.now(),
+    });
+    return page.items
+      .filter(
+        (approval) =>
+          isParameterVersion(approval) && approval.payload.parameterKey === parameterKey,
+      )
+      .map((approval) => {
+        const payload = (approval as StaffApproval & { payload: ParameterVersionProposal }).payload;
+        return {
+          kind: 'rejected' as const,
+          state: 'rejected' as const,
+          value: payload.value,
+          effectiveFrom: payload.effectiveFrom,
+          proposedBy: approval.proposedBy.email ?? approval.proposedBy.staffId,
+          decidedBy: approval.decidedBy?.email ?? approval.decidedBy?.staffId ?? '',
+          reason: payload.reason,
+          rejectionReason: approval.decisionReason,
+          at: approval.decidedAt ?? approval.proposedAt,
+        };
+      });
   }
 }
