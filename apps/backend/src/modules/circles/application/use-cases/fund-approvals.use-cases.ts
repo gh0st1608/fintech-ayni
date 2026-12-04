@@ -14,6 +14,7 @@ import {
   type ApprovalStatus,
   effectiveStatus,
   FUND_MOVEMENT_KINDS,
+  isFundMovement,
   type FundMovementKind,
   sameStaff,
   SelfApprovalError,
@@ -121,7 +122,12 @@ export class ListApprovalsUseCase {
     cursor: string | null;
   }): Promise<{ items: StaffApproval[]; nextCursor: string | null }> {
     const now = this.clock.now();
-    const page = await this.approvals.list({ ...filter, now });
+    // Solo movimientos del fondo: el riel es compartido desde COPAYNI-137.
+    const page = await this.approvals.list({
+      ...filter,
+      action: 'guarantee_fund.movement',
+      now,
+    });
     return {
       items: page.items.map((approval) => ({
         ...approval,
@@ -174,6 +180,13 @@ export class DecideApprovalUseCase {
       throw new ApprovalNotPendingError(current ? effectiveStatus(current, now) : 'expired');
     }
     if (decided.status === 'approved') {
+      // El riel lleva dos clases de propuesta desde COPAYNI-137: se comprueba la acción antes de
+      // leer la carga. Aquí nunca puede ser otra, porque `propose` filtra por acción.
+      if (!isFundMovement(decided)) {
+        throw new ValidationError('Esa propuesta no es un movimiento del fondo', {
+          action: 'invalid',
+        });
+      }
       const { kind, amount, currency, reason: movementReason } = decided.payload;
       // Idempotente por la clave `kind:id`: reintentar tras un fallo no duplica el movimiento.
       try {

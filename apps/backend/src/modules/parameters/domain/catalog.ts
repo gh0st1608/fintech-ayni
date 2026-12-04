@@ -223,6 +223,27 @@ export const PARAMETER_CATALOG: readonly ParameterDefinition[] = [
   ...ENTRY_GATE,
 ];
 
+/**
+ * Quién propone y quién aprueba, por grupo de retroactividad (COPAYNI-141).
+ *
+ * Es la regla que declara la épica: «riesgo y finanzas proponen; `super_admin` aprueba los
+ * parámetros de riesgo; operaciones consulta». No hay rol de riesgo en el proveedor de identidad,
+ * así que lo cubre `finance`.
+ *
+ * De riesgo son los dos grupos que tocan dinero y condiciones firmadas; la puerta de entrada es
+ * operativa y la puede cerrar finanzas. **Provisional hasta BO6**, como la del fondo de garantía.
+ *
+ * El rol es la primera reja, no la única: quien aprueba nunca puede ser quien propuso, y eso lo
+ * impone el riel de `staff_approvals` en la base.
+ */
+export const PARAMETER_PROPOSERS = ['finance', 'super_admin'] as const;
+
+export const PARAMETER_APPROVERS: Record<RetroactivityGroup, readonly string[]> = {
+  frozen_on_accept: ['super_admin'],
+  read_at_runtime: ['super_admin'],
+  entry_gate: ['finance', 'super_admin'],
+};
+
 const BY_KEY = new Map(PARAMETER_CATALOG.map((definition) => [definition.key, definition]));
 
 /** La definición de un parámetro, o `undefined` si no es un parámetro de negocio. */

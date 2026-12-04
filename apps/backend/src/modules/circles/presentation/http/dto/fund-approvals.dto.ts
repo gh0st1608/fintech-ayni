@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsIn, IsInt, IsOptional, IsString, Length, Matches, MaxLength } from 'class-validator';
 
 import {
+  isFundMovement,
   APPROVAL_ACTIONS,
   APPROVAL_STATUSES,
   type ApprovalAction,
@@ -79,8 +80,14 @@ export class ApprovalResponse {
   @ApiProperty({ enum: APPROVAL_ACTIONS })
   action!: ApprovalAction;
 
-  @ApiProperty({ type: FundMovementProposalResponse })
-  movement!: FundMovementProposalResponse;
+  @ApiPropertyOptional({
+    nullable: true,
+    type: FundMovementProposalResponse,
+    description:
+      'Nulo si la propuesta no es un movimiento del fondo. El listado filtra por acción, así que' +
+      ' en la práctica no ocurre; el contrato lo admite para no mentir sobre el riel compartido',
+  })
+  movement!: FundMovementProposalResponse | null;
 
   @ApiProperty({ enum: APPROVAL_STATUSES })
   status!: ApprovalStatus;
@@ -111,11 +118,15 @@ export class ApprovalResponse {
     return {
       id: approval.id,
       action: approval.action,
-      movement: {
-        kind: approval.payload.kind,
-        amount: { amount: approval.payload.amount, currency: approval.payload.currency },
-        reason: approval.payload.reason,
-      },
+      // Este contrato solo describe movimientos del fondo; el riel ya lleva otra clase de
+      // propuesta (COPAYNI-137) y el listado la filtra por acción, así que no debería llegar.
+      movement: isFundMovement(approval)
+        ? {
+            kind: approval.payload.kind,
+            amount: { amount: approval.payload.amount, currency: approval.payload.currency },
+            reason: approval.payload.reason,
+          }
+        : null,
       status: approval.status,
       proposedBy: copy(approval.proposedBy),
       proposedAt: approval.proposedAt.toISOString(),

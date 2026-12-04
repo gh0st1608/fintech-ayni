@@ -9,7 +9,11 @@ import { ConflictError, ForbiddenError } from '../../../shared/errors/app-error'
 export const APPROVAL_STATUSES = ['pending', 'approved', 'rejected', 'expired'] as const;
 export type ApprovalStatus = (typeof APPROVAL_STATUSES)[number];
 
-export const APPROVAL_ACTIONS = ['guarantee_fund.movement'] as const;
+export const APPROVAL_ACTIONS = [
+  'guarantee_fund.movement',
+  /** Publicar una versión de un parámetro de negocio (COPAYNI-137). */
+  'business_parameter.version',
+] as const;
 export type ApprovalAction = (typeof APPROVAL_ACTIONS)[number];
 
 export const FUND_MOVEMENT_KINDS = ['seed_capital', 'adjustment'] as const;
@@ -23,6 +27,23 @@ export interface FundMovementProposal {
   reason: string;
 }
 
+/**
+ * Lo que se publicará al aprobar: una versión de un parámetro de negocio (COPAYNI-136).
+ *
+ * El valor viaja como **texto canónico**, la misma gramática que la variable de entorno, para que
+ * aprobar no pueda cambiar el significado de lo que se propuso.
+ */
+export interface ParameterVersionProposal {
+  parameterKey: string;
+  value: string;
+  /** `YYYY-MM-DD` en la zona del negocio: desde cuándo regiría. */
+  effectiveFrom: string;
+  reason: string;
+}
+
+/** Lo que una propuesta lleva, según su acción. */
+export type ApprovalPayload = FundMovementProposal | ParameterVersionProposal;
+
 export interface StaffActor {
   staffId: string;
   email: string | null;
@@ -31,7 +52,7 @@ export interface StaffActor {
 export interface StaffApproval {
   id: string;
   action: ApprovalAction;
-  payload: FundMovementProposal;
+  payload: ApprovalPayload;
   status: ApprovalStatus;
   proposedBy: StaffActor;
   proposedAt: Date;
@@ -41,6 +62,20 @@ export interface StaffApproval {
   /** Motivo del rechazo; `null` si se aprobó o sigue pendiente. */
   decisionReason: string | null;
 }
+
+/**
+ * Estrecha una propuesta a su carga por la acción. Hace falta desde que el riel lleva dos clases
+ * de propuesta (COPAYNI-137): leer `payload` sin comprobar la acción daría el tipo equivocado.
+ */
+export const isFundMovement = (
+  approval: StaffApproval,
+): approval is StaffApproval & { payload: FundMovementProposal } =>
+  approval.action === 'guarantee_fund.movement';
+
+export const isParameterVersion = (
+  approval: StaffApproval,
+): approval is StaffApproval & { payload: ParameterVersionProposal } =>
+  approval.action === 'business_parameter.version';
 
 /** Una pendiente vencida se informa como `expired` aunque nadie la haya cerrado todavía. */
 export function effectiveStatus(approval: StaffApproval, now: Date): ApprovalStatus {
