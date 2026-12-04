@@ -2,6 +2,14 @@ import { z } from 'zod';
 
 import type { CircleDetail, CirclesPage, PauseAction, PauseResult } from '@/domain/circles/Circle';
 import type {
+  BusinessParameters,
+  ChangeImpact,
+  InvariantViolation,
+  ParameterProposal,
+  ParameterVersionEntry,
+  ProposalStatus,
+} from '@/domain/parameters/BusinessParameter';
+import type {
   KycApproval,
   KycPageUrl,
   KycRejection,
@@ -20,6 +28,7 @@ import type {
   InstallmentsFilter,
   PageFilter,
   CycleRunsRepositoryPort,
+  ParametersRepositoryPort,
   ApprovalsFilter,
   HelpRepositoryPort,
   DelinquencyFilter,
@@ -65,6 +74,11 @@ import {
   userDetailSchema,
   usersSearchSchema,
   blockResultSchema,
+  businessParametersSchema,
+  parameterProposalSchema,
+  parameterProposalsSchema,
+  parameterVersionsSchema,
+  previewChangeSchema,
   cycleRunsPageSchema,
   revokeSessionsSchema,
   supportNoteSchema,
@@ -376,6 +390,68 @@ export class HomeContentApiRepository implements HomeContentRepositoryPort {
       `/admin/v1/home-content/${kind === 'offer' ? 'offers' : 'goals'}/${id}`,
       { schema: z.unknown() },
     );
+  }
+}
+
+export class ParametersApiRepository implements ParametersRepositoryPort {
+  constructor(private readonly http: HttpClientPort) {}
+
+  list(signal?: AbortSignal): Promise<BusinessParameters> {
+    return this.http.get('/admin/v1/parameters', { schema: businessParametersSchema, signal });
+  }
+
+  preview(
+    parameterKey: string,
+    value: string,
+    signal?: AbortSignal,
+  ): Promise<{ impact: ChangeImpact; violations: InvariantViolation[] }> {
+    return this.http.post(`/admin/v1/parameters/${encodeURIComponent(parameterKey)}/preview`, {
+      schema: previewChangeSchema,
+      body: { value },
+      signal,
+    });
+  }
+
+  async propose(
+    parameterKey: string,
+    input: { value: string; effectiveFrom: string; reason: string },
+  ): Promise<ParameterProposal> {
+    const created = await this.http.post(
+      `/admin/v1/parameters/${encodeURIComponent(parameterKey)}/proposals`,
+      {
+        schema: z.object({ proposal: parameterProposalSchema, impact: z.unknown() }),
+        body: input,
+      },
+    );
+    return created.proposal;
+  }
+
+  proposals(
+    filter: { status?: ProposalStatus },
+    signal?: AbortSignal,
+  ): Promise<{ items: ParameterProposal[]; nextCursor: string | null }> {
+    const query = filter.status ? `?status=${filter.status}` : '';
+    return this.http.get(`/admin/v1/parameter-proposals${query}`, {
+      schema: parameterProposalsSchema,
+      signal,
+    });
+  }
+
+  decide(
+    proposalId: string,
+    decision: { action: 'approve' } | { action: 'reject'; reason: string },
+  ): Promise<ParameterProposal> {
+    const path = `/admin/v1/parameter-proposals/${proposalId}/${decision.action}`;
+    const body = decision.action === 'reject' ? { reason: decision.reason } : {};
+    return this.http.post(path, { schema: parameterProposalSchema, body });
+  }
+
+  async history(parameterKey: string, signal?: AbortSignal): Promise<ParameterVersionEntry[]> {
+    const page = await this.http.get(
+      `/admin/v1/parameters/${encodeURIComponent(parameterKey)}/versions`,
+      { schema: parameterVersionsSchema, signal },
+    );
+    return page.items;
   }
 }
 

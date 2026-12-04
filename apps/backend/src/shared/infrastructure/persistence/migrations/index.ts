@@ -42,6 +42,7 @@ import { RequireMembershipPrice1765108800000 } from './1765108800000-require-mem
 import { FreezeCircleDelinquency1765195200000 } from './1765195200000-freeze-circle-delinquency';
 import { ReissueMembershipAgreements1765281600000 } from './1765281600000-reissue-membership-agreements';
 import { CreateBusinessParameters1765368000000 } from './1765368000000-create-business-parameters';
+import { ApproveBusinessParameters1765454400000 } from './1765454400000-approve-business-parameters';
 
 /** Migraciones en orden. Se listan explícitamente: el build no depende de globs. */
 export const MIGRATIONS = [
@@ -89,4 +90,5 @@ export const MIGRATIONS = [
   FreezeCircleDelinquency1765195200000,
   ReissueMembershipAgreements1765281600000,
   CreateBusinessParameters1765368000000,
+  ApproveBusinessParameters1765454400000,
 ];

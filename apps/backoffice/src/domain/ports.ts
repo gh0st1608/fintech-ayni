@@ -15,6 +15,14 @@ import type {
   KycStatus,
   KycType,
 } from './kyc/Kyc';
+import type {
+  BusinessParameters,
+  ChangeImpact,
+  InvariantViolation,
+  ParameterProposal,
+  ParameterVersionEntry,
+  ProposalStatus,
+} from './parameters/BusinessParameter';
 import type { StaffMember, StaffRole } from './staff/Staff';
 import type { BlockResult, SupportNote, UserContact, UserDetail, UserSummary } from './users/User';
 import type { CycleRunsPage } from './circles/CycleRun';
@@ -156,6 +164,31 @@ export interface HomeContentRepositoryPort {
   /** Sin `id` crea; con `id` edita. Se publica al instante en la app. */
   save(kind: ContentKind, id: string | null, input: ContentInput): Promise<ContentItem>;
   remove(kind: ContentKind, id: string): Promise<void>;
+}
+
+/** Parámetros de negocio versionados (COPAYNI-134, 136, 137 y 140). */
+export interface ParametersRepositoryPort {
+  list(signal?: AbortSignal): Promise<BusinessParameters>;
+  /** El impacto y los invariantes de un valor, sin registrar nada. */
+  preview(
+    parameterKey: string,
+    value: string,
+    signal?: AbortSignal,
+  ): Promise<{ impact: ChangeImpact; violations: InvariantViolation[] }>;
+  propose(
+    parameterKey: string,
+    input: { value: string; effectiveFrom: string; reason: string },
+  ): Promise<ParameterProposal>;
+  proposals(
+    filter: { status?: ProposalStatus },
+    signal?: AbortSignal,
+  ): Promise<{ items: ParameterProposal[]; nextCursor: string | null }>;
+  decide(
+    proposalId: string,
+    decision: { action: 'approve' } | { action: 'reject'; reason: string },
+  ): Promise<ParameterProposal>;
+  /** El historial de versiones, de la más reciente (COPAYNI-140). */
+  history(parameterKey: string, signal?: AbortSignal): Promise<ParameterVersionEntry[]>;
 }
 
 /** Ejecuciones de la tarea diaria del ciclo mensual (docs/api/admin.md). */

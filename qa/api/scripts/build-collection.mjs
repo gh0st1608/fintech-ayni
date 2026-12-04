@@ -2891,6 +2891,30 @@ pm.test('Lista paginada de corridas', () => {
 });`,
     ),
     adminRead(
+      'TC-FUNC-ADMIN-PARAMS-024',
+      'Los parámetros de negocio se consultan con su grupo y su procedencia',
+      '/admin/v1/parameters',
+      'COPAYNI-134',
+      `expectStatus(200);
+pm.test('Devuelve el catálogo y la fecha de resolución', () => {
+  pm.expect(data.items).to.be.an('array').that.is.not.empty;
+  pm.expect(data.asOf).to.match(/^\\d{4}-\\d{2}-\\d{2}$/);
+});
+pm.test('Cada parámetro dice a quién alcanza un cambio y de dónde sale su valor', () => {
+  data.items.forEach((item) => {
+    pm.expect(item.group).to.be.oneOf(['frozen_on_accept', 'read_at_runtime', 'entry_gate']);
+    pm.expect(item.source).to.be.oneOf(['version', 'environment', 'unset']);
+    pm.expect(item.editable).to.be.a('boolean');
+  });
+});
+pm.test('No expone parámetros que no son de negocio', () => {
+  const keys = data.items.map((item) => item.key);
+  ['OTP_PEPPER', 'DB_PASSWORD', 'JWT_PRIVATE_KEY', 'CORS_ALLOWED_ORIGINS'].forEach((key) =>
+    pm.expect(keys).to.not.include(key),
+  );
+});`,
+    ),
+    adminRead(
       'TC-FUNC-ADMIN-DELINQ-012',
       'La morosidad se consulta',
       '/admin/v1/delinquency?view=grace',
@@ -3038,6 +3062,86 @@ save('tokenAdminSupport', data.accessToken);`,
       requirement: 'COPAYNI-73 · control de acceso por rol',
       tests: `expectStatus(403);
 pm.test('No devuelve datos financieros', () => pm.expect(body.data).to.be.undefined);`,
+    }),
+    tc('TC-FUNC-ADMIN-PARAMS-026', 'La vista previa de un cambio informa impacto e invariantes', {
+      method: 'POST',
+      path: '/admin/v1/parameters/EXPULSION_REFUND_PENALTY_BPS/preview',
+      auth: adminToken,
+      body: { value: '1' },
+      requirement: 'COPAYNI-135 · invariantes del dominio',
+      description:
+        'No registra nada. La penalidad no baja del piso de 500 bps que fijó el PO, así que la ' +
+        'vista previa nombra el invariante y las claves en conflicto.',
+      tests: `expectStatus(200);
+pm.test('Nombra el invariante incumplido y su clave', () => {
+  pm.expect(data.violations).to.be.an('array').that.is.not.empty;
+  pm.expect(data.violations[0].keys).to.include('EXPULSION_REFUND_PENALTY_BPS');
+  pm.expect(data.violations[0].invariant).to.be.a('string').and.not.empty;
+});
+pm.test('Dice a quién alcanzaría', () => {
+  pm.expect(data.impact.group).to.be.oneOf(['frozen_on_accept', 'read_at_runtime', 'entry_gate']);
+  pm.expect(data.impact.explanation).to.be.a('string').and.not.empty;
+});`,
+    }),
+    tc('TC-NEG-ADMIN-PARAMS-027', 'Una propuesta con vigencia de hoy o anterior se rechaza', {
+      method: 'POST',
+      path: '/admin/v1/parameters/RECOMMENDED_CIRCLES_LIMIT/proposals',
+      auth: adminToken,
+      body: {
+        value: '7',
+        effectiveFrom: '2020-01-01',
+        reason: 'Motivo de prueba suficientemente largo',
+      },
+      requirement: 'COPAYNI-136',
+      description:
+        'La vigencia tiene que ser posterior a hoy para que quede ventana de revisión y de ' +
+        'vuelta atrás antes de que el valor rija.',
+      tests: `expectError(400, 'VALIDATION_ERROR');`,
+    }),
+    tc('TC-NEG-ADMIN-PARAMS-028', 'Un parámetro que no se cambia en caliente no admite propuesta', {
+      method: 'POST',
+      path: '/admin/v1/parameters/CIRCLE_INSTALLMENT_DUE_DAY/proposals',
+      auth: adminToken,
+      body: {
+        value: '15',
+        effectiveFrom: '2030-01-01',
+        reason: 'Motivo de prueba suficientemente largo',
+      },
+      requirement: 'COPAYNI-133 · grupo B sin congelar',
+      description:
+        'El día de vencimiento se relee en ejecución y no está congelado, así que cambiarlo ' +
+        'alcanzaría a cuotas ya comunicadas y firmadas.',
+      tests: `expectError(400, 'VALIDATION_ERROR');`,
+    }),
+    adminRead(
+      'TC-FUNC-ADMIN-PARAMS-029',
+      'El historial de versiones de un parámetro se consulta',
+      '/admin/v1/parameters/LATE_FEE_BPS/versions',
+      'COPAYNI-140',
+      `expectStatus(200);
+pm.test('items es una lista', () => pm.expect(data.items).to.be.an('array'));`,
+    ),
+    adminRead(
+      'TC-FUNC-ADMIN-PARAMS-030',
+      'Las propuestas de cambio se listan',
+      '/admin/v1/parameter-proposals?status=pending',
+      'COPAYNI-137',
+      `expectStatus(200);
+pm.test('Lista paginada de propuestas', () => {
+  pm.expect(data.items).to.be.an('array');
+  pm.expect(data).to.have.property('nextCursor');
+});`,
+    ),
+    tc('TC-SEC-ADMIN-AUTHZ-025', 'Soporte no puede ver los parámetros de negocio', {
+      method: 'GET',
+      path: '/admin/v1/parameters',
+      auth: 'raw:Bearer {{tokenAdminSupport}}',
+      requirement: 'COPAYNI-134 · control de acceso por rol',
+      description:
+        'Soporte no necesita las reglas del producto para atender a una persona, y abrir la ' +
+        'lectura a todo el personal ampliaría sin motivo quién ve la configuración.',
+      tests: `expectStatus(403);
+pm.test('No devuelve el catálogo', () => pm.expect(body.data).to.be.undefined);`,
     }),
   ],
 );

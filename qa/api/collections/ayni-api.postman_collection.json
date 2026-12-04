@@ -15870,6 +15870,76 @@
           }
         },
         {
+          "name": "TC-FUNC-ADMIN-PARAMS-024 · Los parámetros de negocio se consultan con su grupo y su procedencia",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "const body = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "const data = body && body.data;",
+                  "const isMoney = (m) => !!m && Number.isInteger(m.amount) && /^[A-Z]{3}$/.test(m.currency);",
+                  "const expectError = (http, code) => {",
+                  "  pm.test('HTTP ' + http + ' ' + code, () => {",
+                  "    pm.response.to.have.status(http);",
+                  "    pm.expect(body.success).to.eql(false);",
+                  "    pm.expect(body.error.code).to.eql(code);",
+                  "  });",
+                  "};",
+                  "const expectStatus = (codes) => {",
+                  "  pm.test('HTTP ' + [].concat(codes).join(' o '), () => {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([].concat(codes));",
+                  "  });",
+                  "};",
+                  "const save = (name, value) => pm.collectionVariables.set(name, value);",
+                  "expectStatus(200);",
+                  "pm.test('Devuelve el catálogo y la fecha de resolución', () => {",
+                  "  pm.expect(data.items).to.be.an('array').that.is.not.empty;",
+                  "  pm.expect(data.asOf).to.match(/^\\d{4}-\\d{2}-\\d{2}$/);",
+                  "});",
+                  "pm.test('Cada parámetro dice a quién alcanza un cambio y de dónde sale su valor', () => {",
+                  "  data.items.forEach((item) => {",
+                  "    pm.expect(item.group).to.be.oneOf(['frozen_on_accept', 'read_at_runtime', 'entry_gate']);",
+                  "    pm.expect(item.source).to.be.oneOf(['version', 'environment', 'unset']);",
+                  "    pm.expect(item.editable).to.be.a('boolean');",
+                  "  });",
+                  "});",
+                  "pm.test('No expone parámetros que no son de negocio', () => {",
+                  "  const keys = data.items.map((item) => item.key);",
+                  "  ['OTP_PEPPER', 'DB_PASSWORD', 'JWT_PRIVATE_KEY', 'CORS_ALLOWED_ORIGINS'].forEach((key) =>",
+                  "    pm.expect(keys).to.not.include(key),",
+                  "  );",
+                  "});",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenAdmin}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/v1/parameters",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "v1",
+                "parameters"
+              ]
+            },
+            "description": "**Requisito:** COPAYNI-134"
+          }
+        },
+        {
           "name": "TC-FUNC-ADMIN-DELINQ-012 · La morosidad se consulta",
           "event": [
             {
@@ -16681,6 +16751,377 @@
               ]
             },
             "description": "**Requisito:** COPAYNI-73 · control de acceso por rol"
+          }
+        },
+        {
+          "name": "TC-FUNC-ADMIN-PARAMS-026 · La vista previa de un cambio informa impacto e invariantes",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "const body = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "const data = body && body.data;",
+                  "const isMoney = (m) => !!m && Number.isInteger(m.amount) && /^[A-Z]{3}$/.test(m.currency);",
+                  "const expectError = (http, code) => {",
+                  "  pm.test('HTTP ' + http + ' ' + code, () => {",
+                  "    pm.response.to.have.status(http);",
+                  "    pm.expect(body.success).to.eql(false);",
+                  "    pm.expect(body.error.code).to.eql(code);",
+                  "  });",
+                  "};",
+                  "const expectStatus = (codes) => {",
+                  "  pm.test('HTTP ' + [].concat(codes).join(' o '), () => {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([].concat(codes));",
+                  "  });",
+                  "};",
+                  "const save = (name, value) => pm.collectionVariables.set(name, value);",
+                  "expectStatus(200);",
+                  "pm.test('Nombra el invariante incumplido y su clave', () => {",
+                  "  pm.expect(data.violations).to.be.an('array').that.is.not.empty;",
+                  "  pm.expect(data.violations[0].keys).to.include('EXPULSION_REFUND_PENALTY_BPS');",
+                  "  pm.expect(data.violations[0].invariant).to.be.a('string').and.not.empty;",
+                  "});",
+                  "pm.test('Dice a quién alcanzaría', () => {",
+                  "  pm.expect(data.impact.group).to.be.oneOf(['frozen_on_accept', 'read_at_runtime', 'entry_gate']);",
+                  "  pm.expect(data.impact.explanation).to.be.a('string').and.not.empty;",
+                  "});",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenAdmin}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"value\": \"1\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/admin/v1/parameters/EXPULSION_REFUND_PENALTY_BPS/preview",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "v1",
+                "parameters",
+                "EXPULSION_REFUND_PENALTY_BPS",
+                "preview"
+              ]
+            },
+            "description": "**Requisito:** COPAYNI-135 · invariantes del dominio\n\nNo registra nada. La penalidad no baja del piso de 500 bps que fijó el PO, así que la vista previa nombra el invariante y las claves en conflicto."
+          }
+        },
+        {
+          "name": "TC-NEG-ADMIN-PARAMS-027 · Una propuesta con vigencia de hoy o anterior se rechaza",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "const body = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "const data = body && body.data;",
+                  "const isMoney = (m) => !!m && Number.isInteger(m.amount) && /^[A-Z]{3}$/.test(m.currency);",
+                  "const expectError = (http, code) => {",
+                  "  pm.test('HTTP ' + http + ' ' + code, () => {",
+                  "    pm.response.to.have.status(http);",
+                  "    pm.expect(body.success).to.eql(false);",
+                  "    pm.expect(body.error.code).to.eql(code);",
+                  "  });",
+                  "};",
+                  "const expectStatus = (codes) => {",
+                  "  pm.test('HTTP ' + [].concat(codes).join(' o '), () => {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([].concat(codes));",
+                  "  });",
+                  "};",
+                  "const save = (name, value) => pm.collectionVariables.set(name, value);",
+                  "expectError(400, 'VALIDATION_ERROR');",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenAdmin}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"value\": \"7\",\n  \"effectiveFrom\": \"2020-01-01\",\n  \"reason\": \"Motivo de prueba suficientemente largo\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/admin/v1/parameters/RECOMMENDED_CIRCLES_LIMIT/proposals",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "v1",
+                "parameters",
+                "RECOMMENDED_CIRCLES_LIMIT",
+                "proposals"
+              ]
+            },
+            "description": "**Requisito:** COPAYNI-136\n\nLa vigencia tiene que ser posterior a hoy para que quede ventana de revisión y de vuelta atrás antes de que el valor rija."
+          }
+        },
+        {
+          "name": "TC-NEG-ADMIN-PARAMS-028 · Un parámetro que no se cambia en caliente no admite propuesta",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "const body = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "const data = body && body.data;",
+                  "const isMoney = (m) => !!m && Number.isInteger(m.amount) && /^[A-Z]{3}$/.test(m.currency);",
+                  "const expectError = (http, code) => {",
+                  "  pm.test('HTTP ' + http + ' ' + code, () => {",
+                  "    pm.response.to.have.status(http);",
+                  "    pm.expect(body.success).to.eql(false);",
+                  "    pm.expect(body.error.code).to.eql(code);",
+                  "  });",
+                  "};",
+                  "const expectStatus = (codes) => {",
+                  "  pm.test('HTTP ' + [].concat(codes).join(' o '), () => {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([].concat(codes));",
+                  "  });",
+                  "};",
+                  "const save = (name, value) => pm.collectionVariables.set(name, value);",
+                  "expectError(400, 'VALIDATION_ERROR');",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenAdmin}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"value\": \"15\",\n  \"effectiveFrom\": \"2030-01-01\",\n  \"reason\": \"Motivo de prueba suficientemente largo\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/admin/v1/parameters/CIRCLE_INSTALLMENT_DUE_DAY/proposals",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "v1",
+                "parameters",
+                "CIRCLE_INSTALLMENT_DUE_DAY",
+                "proposals"
+              ]
+            },
+            "description": "**Requisito:** COPAYNI-133 · grupo B sin congelar\n\nEl día de vencimiento se relee en ejecución y no está congelado, así que cambiarlo alcanzaría a cuotas ya comunicadas y firmadas."
+          }
+        },
+        {
+          "name": "TC-FUNC-ADMIN-PARAMS-029 · El historial de versiones de un parámetro se consulta",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "const body = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "const data = body && body.data;",
+                  "const isMoney = (m) => !!m && Number.isInteger(m.amount) && /^[A-Z]{3}$/.test(m.currency);",
+                  "const expectError = (http, code) => {",
+                  "  pm.test('HTTP ' + http + ' ' + code, () => {",
+                  "    pm.response.to.have.status(http);",
+                  "    pm.expect(body.success).to.eql(false);",
+                  "    pm.expect(body.error.code).to.eql(code);",
+                  "  });",
+                  "};",
+                  "const expectStatus = (codes) => {",
+                  "  pm.test('HTTP ' + [].concat(codes).join(' o '), () => {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([].concat(codes));",
+                  "  });",
+                  "};",
+                  "const save = (name, value) => pm.collectionVariables.set(name, value);",
+                  "expectStatus(200);",
+                  "pm.test('items es una lista', () => pm.expect(data.items).to.be.an('array'));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenAdmin}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/v1/parameters/LATE_FEE_BPS/versions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "v1",
+                "parameters",
+                "LATE_FEE_BPS",
+                "versions"
+              ]
+            },
+            "description": "**Requisito:** COPAYNI-140"
+          }
+        },
+        {
+          "name": "TC-FUNC-ADMIN-PARAMS-030 · Las propuestas de cambio se listan",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "const body = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "const data = body && body.data;",
+                  "const isMoney = (m) => !!m && Number.isInteger(m.amount) && /^[A-Z]{3}$/.test(m.currency);",
+                  "const expectError = (http, code) => {",
+                  "  pm.test('HTTP ' + http + ' ' + code, () => {",
+                  "    pm.response.to.have.status(http);",
+                  "    pm.expect(body.success).to.eql(false);",
+                  "    pm.expect(body.error.code).to.eql(code);",
+                  "  });",
+                  "};",
+                  "const expectStatus = (codes) => {",
+                  "  pm.test('HTTP ' + [].concat(codes).join(' o '), () => {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([].concat(codes));",
+                  "  });",
+                  "};",
+                  "const save = (name, value) => pm.collectionVariables.set(name, value);",
+                  "expectStatus(200);",
+                  "pm.test('Lista paginada de propuestas', () => {",
+                  "  pm.expect(data.items).to.be.an('array');",
+                  "  pm.expect(data).to.have.property('nextCursor');",
+                  "});",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenAdmin}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/v1/parameter-proposals?status=pending",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "v1",
+                "parameter-proposals"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "pending"
+                }
+              ]
+            },
+            "description": "**Requisito:** COPAYNI-137"
+          }
+        },
+        {
+          "name": "TC-SEC-ADMIN-AUTHZ-025 · Soporte no puede ver los parámetros de negocio",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "const body = (() => { try { return pm.response.json(); } catch (e) { return null; } })();",
+                  "const data = body && body.data;",
+                  "const isMoney = (m) => !!m && Number.isInteger(m.amount) && /^[A-Z]{3}$/.test(m.currency);",
+                  "const expectError = (http, code) => {",
+                  "  pm.test('HTTP ' + http + ' ' + code, () => {",
+                  "    pm.response.to.have.status(http);",
+                  "    pm.expect(body.success).to.eql(false);",
+                  "    pm.expect(body.error.code).to.eql(code);",
+                  "  });",
+                  "};",
+                  "const expectStatus = (codes) => {",
+                  "  pm.test('HTTP ' + [].concat(codes).join(' o '), () => {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([].concat(codes));",
+                  "  });",
+                  "};",
+                  "const save = (name, value) => pm.collectionVariables.set(name, value);",
+                  "expectStatus(403);",
+                  "pm.test('No devuelve el catálogo', () => pm.expect(body.data).to.be.undefined);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenAdminSupport}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/v1/parameters",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "v1",
+                "parameters"
+              ]
+            },
+            "description": "**Requisito:** COPAYNI-134 · control de acceso por rol\n\nSoporte no necesita las reglas del producto para atender a una persona, y abrir la lectura a todo el personal ampliaría sin motivo quién ve la configuración."
           }
         }
       ]

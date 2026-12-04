@@ -1,4 +1,5 @@
 import {
+  type ApprovalAction,
   type ApprovalStatus,
   type StaffActor,
   type StaffApproval,
@@ -13,6 +14,11 @@ export interface StaffApprovalSettings {
 }
 
 export interface ApprovalsFilter {
+  /**
+   * Qué clase de propuesta. Obligatorio desde que el riel lleva dos (COPAYNI-137): sin filtrar,
+   * la pantalla del fondo mostraría propuestas de parámetros y al revés.
+   */
+  action: ApprovalAction;
   status?: ApprovalStatus;
   limit: number;
   cursor: string | null;

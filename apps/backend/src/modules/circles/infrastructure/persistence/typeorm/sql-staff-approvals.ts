@@ -106,6 +106,7 @@ export class SqlStaffApprovals implements StaffApprovalsPort {
       return `$${params.length}`;
     };
     // `expired` no se guarda: es una pendiente cuyo plazo ya pasó.
+    where.push(`action = ${param(filter.action)}`);
     if (filter.status === 'expired') {
       where.push(`status = 'pending' AND expires_at <= ${param(filter.now)}`);
     } else if (filter.status === 'pending') {

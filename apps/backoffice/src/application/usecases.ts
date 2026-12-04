@@ -19,11 +19,18 @@ import type {
   InstallmentsFilter,
   PageFilter,
   CycleRunsRepositoryPort,
+  ParametersRepositoryPort,
   ApprovalsFilter,
   HelpRepositoryPort,
   HomeContentRepositoryPort,
   DelinquencyFilter,
 } from '@/domain/ports';
+import type {
+  BusinessParameters,
+  ParameterProposal,
+  ParameterVersionEntry,
+  ProposalStatus,
+} from '@/domain/parameters/BusinessParameter';
 import type { DelinquencyPage } from '@/domain/finance/Delinquency';
 import {
   type HelpContent,
@@ -576,6 +583,65 @@ export class SaveHelpUseCase {
       throw new AppError('validation', `La política admite hasta ${MAX_POLICY} caracteres`);
     }
     return this.help.save(language, { faqs, paymentPolicy: policy });
+  }
+}
+
+/** Los parámetros de negocio vigentes, su grupo y de dónde sale cada valor (COPAYNI-134). */
+export class ListBusinessParametersUseCase {
+  constructor(private readonly parameters: ParametersRepositoryPort) {}
+
+  execute(signal?: AbortSignal): Promise<BusinessParameters> {
+    return this.parameters.list(signal);
+  }
+}
+
+/** El impacto y los invariantes de un valor, sin registrar nada (COPAYNI-136). */
+export class PreviewParameterChangeUseCase {
+  constructor(private readonly parameters: ParametersRepositoryPort) {}
+
+  execute(parameterKey: string, value: string, signal?: AbortSignal) {
+    return this.parameters.preview(parameterKey, value, signal);
+  }
+}
+
+/** Propone un valor nuevo. No publica nada: otra persona tiene que aprobarlo (COPAYNI-136). */
+export class ProposeParameterChangeUseCase {
+  constructor(private readonly parameters: ParametersRepositoryPort) {}
+
+  execute(
+    parameterKey: string,
+    input: { value: string; effectiveFrom: string; reason: string },
+  ): Promise<ParameterProposal> {
+    return this.parameters.propose(parameterKey, input);
+  }
+}
+
+export class ListParameterProposalsUseCase {
+  constructor(private readonly parameters: ParametersRepositoryPort) {}
+
+  execute(filter: { status?: ProposalStatus }, signal?: AbortSignal) {
+    return this.parameters.proposals(filter, signal);
+  }
+}
+
+/** Aprueba o rechaza. Al aprobar, la versión queda publicada (COPAYNI-137). */
+export class DecideParameterChangeUseCase {
+  constructor(private readonly parameters: ParametersRepositoryPort) {}
+
+  execute(
+    proposalId: string,
+    decision: { action: 'approve' } | { action: 'reject'; reason: string },
+  ): Promise<ParameterProposal> {
+    return this.parameters.decide(proposalId, decision);
+  }
+}
+
+/** El historial de versiones de un parámetro y quién lo cambió (COPAYNI-140). */
+export class ListParameterVersionsUseCase {
+  constructor(private readonly parameters: ParametersRepositoryPort) {}
+
+  execute(parameterKey: string, signal?: AbortSignal): Promise<ParameterVersionEntry[]> {
+    return this.parameters.history(parameterKey, signal);
   }
 }
 

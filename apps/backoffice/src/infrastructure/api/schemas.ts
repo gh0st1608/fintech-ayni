@@ -7,6 +7,12 @@ import { KYC_DOCUMENT_STATES, USER_STATUSES } from '@/domain/users/User';
 import { INSTALLMENT_STATUSES } from '@/domain/finance/Finance';
 import { APPROVAL_STATUSES, FUND_MOVEMENT_KINDS } from '@/domain/finance/Approval';
 import { HELP_LANGUAGES } from '@/domain/help/Help';
+import {
+  PARAMETER_SOURCES,
+  PARAMETER_TYPES,
+  PROPOSAL_STATUSES,
+  RETROACTIVITY_GROUPS,
+} from '@/domain/parameters/BusinessParameter';
 import { CONTENT_TARGETS, ILLUSTRATIONS } from '@/domain/content/HomeContent';
 import {
   BANK_ACCOUNT_TYPES,
@@ -351,6 +357,83 @@ export const payoutAccountsSchema = z.object({
   current: payoutAccountSchema.nullable(),
   history: z.array(payoutAccountSchema),
   banks: z.record(z.string(), z.string()),
+});
+
+export const businessParametersSchema = z.object({
+  items: z.array(
+    z.object({
+      key: z.string(),
+      group: z.enum(RETROACTIVITY_GROUPS),
+      type: z.enum(PARAMETER_TYPES),
+      unit: z.string().nullable(),
+      editable: z.boolean(),
+      note: z.string().nullable(),
+      value: z.string().nullable(),
+      source: z.enum(PARAMETER_SOURCES),
+      version: z
+        .object({
+          effectiveFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+          proposedBy: z.string(),
+          approvedBy: z.string(),
+          reason: z.string(),
+          publishedAt: isoDate,
+        })
+        .nullable(),
+    }),
+  ),
+  asOf: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+});
+
+/** Fecha de negocio, `YYYY-MM-DD`. */
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+const changeImpactSchema = z.object({
+  group: z.enum(RETROACTIVITY_GROUPS),
+  reached: z.number().int().nonnegative(),
+  outOf: z.number().int().nonnegative(),
+  explanation: z.string(),
+  removed: z.array(z.string()),
+  added: z.array(z.string()),
+});
+
+export const previewChangeSchema = z.object({
+  impact: changeImpactSchema,
+  violations: z.array(z.object({ invariant: z.string(), keys: z.array(z.string()) })),
+});
+
+const staffActorSchema = z.object({ staffId: z.string(), email: z.string().nullable() });
+
+export const parameterProposalSchema = z.object({
+  id: z.uuid(),
+  parameterKey: z.string(),
+  value: z.string(),
+  effectiveFrom: z.string().regex(DAY),
+  reason: z.string(),
+  status: z.enum(PROPOSAL_STATUSES),
+  proposedBy: staffActorSchema,
+  proposedAt: isoDate,
+  expiresAt: isoDate,
+  decidedBy: staffActorSchema.nullable(),
+  decidedAt: isoDate.nullable(),
+  decisionReason: z.string().nullable(),
+});
+
+export const parameterProposalsSchema = z.object({
+  items: z.array(parameterProposalSchema),
+  nextCursor: z.string().nullable(),
+});
+
+export const parameterVersionsSchema = z.object({
+  items: z.array(
+    z.object({
+      effectiveFrom: z.string().regex(DAY),
+      value: z.string(),
+      proposedBy: z.string(),
+      approvedBy: z.string(),
+      reason: z.string(),
+      publishedAt: isoDate,
+    }),
+  ),
 });
 
 export const cycleRunsPageSchema = z.object({

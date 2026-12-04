@@ -7,9 +7,28 @@ import {
   PARAMETER_ENVIRONMENT,
   type ParameterEnvironment,
 } from './application/business-parameters.service';
+import {
+  STAFF_APPROVAL_SETTINGS,
+  STAFF_APPROVALS,
+  type StaffApprovalSettings,
+} from '../circles/application/ports/staff-approvals.port';
+import { SqlStaffApprovals } from '../circles/infrastructure/persistence/typeorm/sql-staff-approvals';
+import { PARAMETER_IMPACT } from './application/impact.port';
+import { ListBusinessParametersUseCase } from './application/list-parameters.use-case';
+import {
+  DecideParameterChangeUseCase,
+  ListParameterProposalsUseCase,
+  ListParameterVersionsUseCase,
+  ProposeParameterChangeUseCase,
+} from './application/parameter-changes.use-cases';
 import { BUSINESS_PARAMETERS, PARAMETER_VERSIONS } from './application/ports';
 import { canonicalText } from './domain/canonical';
+import { SqlParameterImpact } from './infrastructure/sql-parameter-impact';
 import { SqlParameterVersionsRepository } from './infrastructure/sql-parameter-versions.repository';
+import {
+  AdminParameterProposalsController,
+  AdminParametersController,
+} from './presentation/admin-parameters.controller';
 
 /**
  * Parámetros de negocio versionados (COPAYNI-129, fase 4 de `docs/backoffice-plan.md`).
@@ -18,6 +37,7 @@ import { SqlParameterVersionsRepository } from './infrastructure/sql-parameter-v
  * puede desplegar sin cambiar ningún comportamiento, que es el punto de COPAYNI-133.
  */
 @Module({
+  controllers: [AdminParametersController, AdminParameterProposalsController],
   providers: [
     { provide: PARAMETER_VERSIONS, useClass: SqlParameterVersionsRepository },
     {
@@ -39,6 +59,26 @@ import { SqlParameterVersionsRepository } from './infrastructure/sql-parameter-v
     },
     { provide: BUSINESS_PARAMETERS, useClass: BusinessParametersService },
     BusinessParametersService,
+    ListBusinessParametersUseCase,
+    { provide: PARAMETER_IMPACT, useClass: SqlParameterImpact },
+    /*
+     * El riel de doble aprobación, el mismo adaptador y la misma tabla que usa el fondo de
+     * garantía (COPAYNI-73). Se provee aquí en lugar de importar `CirclesModule`: las dos clases
+     * de propuesta comparten el almacenamiento, no el módulo, y acoplar los dos módulos por seis
+     * líneas de fábrica sería peor. El filtro por acción impide que una vea las de la otra.
+     */
+    { provide: STAFF_APPROVALS, useClass: SqlStaffApprovals },
+    {
+      provide: STAFF_APPROVAL_SETTINGS,
+      inject: [ConfigService],
+      useFactory: (config: AppConfigService): StaffApprovalSettings => ({
+        ttlHours: config.get('STAFF_APPROVAL_TTL_HOURS', { infer: true }),
+      }),
+    },
+    ProposeParameterChangeUseCase,
+    DecideParameterChangeUseCase,
+    ListParameterProposalsUseCase,
+    ListParameterVersionsUseCase,
   ],
   exports: [BUSINESS_PARAMETERS, PARAMETER_VERSIONS, BusinessParametersService],
 })
