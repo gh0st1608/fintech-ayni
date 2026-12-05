@@ -12,19 +12,20 @@ import { Money } from '@src/shared/domain/value-objects/money';
 import { Period } from '@src/shared/domain/value-objects/period';
 import { TestClock } from '@test/support/create-test-app';
 import { InMemoryCircleRepository } from '@test/support/in-memory-circle.repository';
-import { Cadence } from '@src/modules/circles/domain/value-objects/cadence';
 import {
+  assignmentResolver,
   createJoinCircleUseCase,
   cycleSettingsResolver,
   ELIGIBLE,
   historyWith,
   pricingResolver,
+  recommendationsResolver,
   TEST_CURRENCIES,
   TEST_DUE_DAY,
   TEST_JOIN_CONFIG,
   TEST_PRICING,
   TEST_TERMS_VERSION,
-  TEST_TRUST,
+  trustResolver,
 } from '@test/support/join-circle.fixture';
 
 const pen = (major: number) => Money.of(major * 100, 'PEN');
@@ -200,12 +201,7 @@ describe('Unirse a una vacante', () => {
 });
 
 describe('Vacantes en slots y recomendados', () => {
-  const assignment = {
-    strategy: 'fill_oldest' as const,
-    cadences: [Cadence.monthly],
-    startOffsetMonths: 1,
-    timeZone: 'America/Lima',
-  };
+  const assignment = assignmentResolver();
   const joinConfigs = { getForUser: () => Promise.resolve(TEST_JOIN_CONFIG) };
 
   function setup(now: Date) {
@@ -223,7 +219,7 @@ describe('Vacantes en slots y recomendados', () => {
         cycleSettingsResolver(cycle),
         { applicantFor: () => Promise.resolve(ELIGIBLE) },
         historyWith(1),
-        TEST_TRUST,
+        trustResolver(),
         clock,
       ),
       recommended: new ListRecommendedCirclesUseCase(
@@ -231,7 +227,7 @@ describe('Vacantes en slots y recomendados', () => {
         circles,
         pricingResolver(TEST_PRICING),
         assignment,
-        { limit: 5 },
+        recommendationsResolver(5),
         cycleSettingsResolver(cycle),
         TEST_CURRENCIES,
         clock,

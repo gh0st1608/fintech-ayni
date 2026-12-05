@@ -9,8 +9,6 @@ import {
 } from '@src/modules/parameters/application/ports';
 import { canonicalText } from '@src/modules/parameters/domain/canonical';
 import { validateEnvironment } from '@src/config/env.validation';
-import { type CurrencySettings } from '@src/shared/application/ports/currencies.port';
-import { ExchangeRates } from '@src/shared/domain/value-objects/exchange-rates';
 import { TEST_ENV } from '@test/setup-env';
 import { TestClock } from '@test/support/create-test-app';
 
@@ -49,11 +47,4 @@ export const testParameters = (
     timeZone: 'America/Lima',
   };
   return new BusinessParametersService(NO_VERSIONS, asParameters, new TestClock());
-};
-
-/** Las monedas del entorno de pruebas: PEN oficial, sin conversiones que compliquen un importe. */
-export const TEST_CURRENCIES: CurrencySettings = {
-  official: 'PEN',
-  supported: ['PEN'],
-  rates: ExchangeRates.create('PEN', {}),
 };

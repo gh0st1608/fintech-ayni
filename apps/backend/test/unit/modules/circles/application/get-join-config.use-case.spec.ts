@@ -4,7 +4,7 @@ import {
   JOIN_CONFIG_REPOSITORY,
   type JoinConfigRepositoryPort,
 } from '@src/modules/circles/application/ports/join-config-repository.port';
-import { CIRCLE_ASSIGNMENT } from '@src/modules/circles/application/use-cases/assignment-settings';
+import { CIRCLE_ASSIGNMENT_RESOLVER } from '@src/modules/parameters/application/circle-offer-resolvers';
 import { GetJoinConfigUseCase } from '@src/modules/circles/application/use-cases/get-join-config.use-case';
 import { Cadence } from '@src/modules/circles/domain/value-objects/cadence';
 import { JoinConfig } from '@src/modules/circles/domain/entities/join-config';
@@ -12,7 +12,7 @@ import { PayoutRange } from '@src/modules/circles/domain/value-objects/payout-ra
 import { Money } from '@src/shared/domain/value-objects/money';
 import { InfrastructureError } from '@src/shared/errors/app-error';
 import { CURRENCIES } from '@src/shared/application/ports/currencies.port';
-import { TEST_CURRENCIES_WITH_USD } from '@test/support/join-circle.fixture';
+import { assignmentResolver, TEST_CURRENCIES_WITH_USD } from '@test/support/join-circle.fixture';
 
 const pen = (amount: number) => Money.of(amount, 'PEN');
 const joinConfig = JoinConfig.create({
@@ -23,7 +23,7 @@ const joinConfig = JoinConfig.create({
 });
 
 /** Solo la mensual, como en producción, salvo que una prueba habilite más (COPAYNI-121). */
-const MONTHLY_ONLY = { strategy: 'fill_oldest' as const, cadences: [Cadence.monthly] };
+const MONTHLY_ONLY = { cadences: [Cadence.monthly] };
 
 describe('GetJoinConfigUseCase', () => {
   async function setup(assignment: { cadences: Cadence[] } = MONTHLY_ONLY) {
@@ -33,7 +33,7 @@ describe('GetJoinConfigUseCase', () => {
         GetJoinConfigUseCase,
         { provide: JOIN_CONFIG_REPOSITORY, useValue: repository },
         { provide: CURRENCIES, useValue: TEST_CURRENCIES_WITH_USD },
-        { provide: CIRCLE_ASSIGNMENT, useValue: assignment },
+        { provide: CIRCLE_ASSIGNMENT_RESOLVER, useValue: assignmentResolver(assignment) },
       ],
     }).compile();
     return { useCase: moduleRef.get(GetJoinConfigUseCase), repository };

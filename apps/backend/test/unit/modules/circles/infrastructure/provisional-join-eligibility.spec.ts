@@ -5,7 +5,8 @@ import { type KycStatusPort } from '@src/modules/documents/application/ports';
 import { type GetSelectedPayoutMethodUseCase } from '@src/modules/payouts/application/use-cases/payout-method.use-cases';
 import { type PayoutMethod } from '@src/modules/payouts/domain/payout-method';
 import { Money } from '@src/shared/domain/value-objects/money';
-import { TEST_CURRENCIES, testParameters } from '@test/support/business-parameters.fixture';
+import { testParameters } from '@test/support/business-parameters.fixture';
+import { TEST_CURRENCIES } from '@test/support/join-circle.fixture';
 
 const LIMITED_WALLET: PayoutMethod = {
   type: 'wallet',

@@ -6,7 +6,6 @@ import {
 } from '../../domain/staff-approval';
 
 export const STAFF_APPROVALS = Symbol('STAFF_APPROVALS');
-export const STAFF_APPROVAL_SETTINGS = Symbol('STAFF_APPROVAL_SETTINGS');
 
 export interface StaffApprovalSettings {
   /** Cuánto vive una propuesta sin decidir. */

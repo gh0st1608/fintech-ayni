@@ -5,7 +5,8 @@ import { GetMyProfileUseCase } from '@src/modules/users/application/use-cases/ge
 import { User } from '@src/modules/users/domain/entities/user';
 import { MeResponse } from '@src/modules/users/presentation/http/dto/me.dto';
 import { Money } from '@src/shared/domain/value-objects/money';
-import { TEST_CURRENCIES, testParameters } from '@test/support/business-parameters.fixture';
+import { testParameters } from '@test/support/business-parameters.fixture';
+import { TEST_CURRENCIES } from '@test/support/join-circle.fixture';
 
 const ANA = User.restore({
   id: 'u-1',

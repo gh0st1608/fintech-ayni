@@ -1,5 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
 
+import {
+  CIRCLE_ASSIGNMENT_RESOLVER,
+  type CircleAssignmentResolverPort,
+  TRUST_SETTINGS_RESOLVER,
+  type TrustSettingsResolverPort,
+} from '../../../parameters/application/circle-offer-resolvers';
+
 import { type Principal } from '../../../../shared/application/ports/access-token-verifier.port';
 import { CLOCK, type ClockPort } from '../../../../shared/application/ports/clock.port';
 import { LocalDate } from '../../../../shared/domain/value-objects/local-date';
@@ -32,11 +39,11 @@ import {
   CYCLE_SETTINGS_RESOLVER,
   type CycleSettingsResolverPort,
 } from '../../../parameters/application/cycle-settings-resolver';
-import { TRUST_SETTINGS, type TrustSettings, trustProfileOf } from './trust';
+import { trustProfileOf } from './trust';
 import { offeredPayout } from './offered-payout';
-import { CIRCLE_ASSIGNMENT, type CircleAssignmentSettings } from './assignment-settings';
+import { type CircleAssignmentSettings } from './assignment-settings';
 
-export { CIRCLE_ASSIGNMENT, type CircleAssignmentSettings };
+export { type CircleAssignmentSettings };
 
 export interface AvailableSlot extends SlotQuote {
   available: boolean;
@@ -72,11 +79,12 @@ export class GetAvailableSlotsUseCase {
      * notarse aquí desde su vigencia.
      */
     @Inject(SLOT_PRICING_RESOLVER) private readonly pricing: SlotPricingResolverPort,
-    @Inject(CIRCLE_ASSIGNMENT) private readonly assignment: CircleAssignmentSettings,
+    @Inject(CIRCLE_ASSIGNMENT_RESOLVER)
+    private readonly assignment: CircleAssignmentResolverPort,
     @Inject(CYCLE_SETTINGS_RESOLVER) private readonly cycleSettings: CycleSettingsResolverPort,
     @Inject(JOIN_ELIGIBILITY) private readonly eligibility: JoinEligibilityPort,
     @Inject(MEMBER_HISTORY) private readonly history: MemberHistoryPort,
-    @Inject(TRUST_SETTINGS) private readonly trust: TrustSettings,
+    @Inject(TRUST_SETTINGS_RESOLVER) private readonly trust: TrustSettingsResolverPort,
     @Inject(CLOCK) private readonly clock: ClockPort,
   ) {}
 
@@ -94,9 +102,18 @@ export class GetAvailableSlotsUseCase {
      */
     supported: readonly Cadence[] = [Cadence.default],
   ): Promise<AvailableSlotsResult> {
-    const [joinConfig, profile] = await Promise.all([
+    /*
+     * La oferta **vigente**, resuelta una vez por petición y pasada hacia abajo (COPAYNI-133).
+     * Se pasa como argumento en lugar de releerse en cada método privado porque esta respuesta
+     * tiene que ser coherente consigo misma: la zona que decide «hoy», la estrategia que elige la
+     * junta y el desfase del arranque se usan en tres sitios, y mezclar dos versiones daría una
+     * pantalla donde el círculo ofrecido no corresponde a la fecha calculada.
+     */
+    const [joinConfig, profile, assignment, trust] = await Promise.all([
       this.joinConfigs.getForUser(principal.userId, currency),
       trustProfileOf(principal.userId, this.eligibility, this.history),
+      this.assignment.current(),
+      this.trust.current(),
     ]);
     const payout = offeredPayout(joinConfig, payoutAmount, months);
     // Con `circleId` la cadencia que manda es la del círculo, que `slotsOf` comprueba contra lo
@@ -107,14 +124,15 @@ export class GetAvailableSlotsUseCase {
             principal.userId,
             payout,
             months,
-            requestedCadence(cadenceId, this.assignment.cadences, supported),
+            requestedCadence(cadenceId, assignment.cadences, supported),
+            assignment,
           )
-        : await this.slotsOf(circleId, principal.userId, payout, months, supported);
+        : await this.slotsOf(circleId, principal.userId, payout, months, supported, assignment);
     return {
       ...result,
       slots: result.slots.map((slot) => ({
         ...slot,
-        restriction: slotRestriction(slot.type, profile, this.trust),
+        restriction: slotRestriction(slot.type, profile, trust),
       })),
     };
   }
@@ -124,10 +142,11 @@ export class GetAvailableSlotsUseCase {
     payout: Money,
     months: number,
     cadence: Cadence,
+    assignment: CircleAssignmentSettings,
   ): Promise<SlotsWithoutRestrictions> {
-    const today = LocalDate.fromDate(this.clock.now(), this.assignment.timeZone);
+    const today = LocalDate.fromDate(this.clock.now(), assignment.timeZone);
     const circle =
-      this.assignment.strategy === 'fill_oldest'
+      assignment.strategy === 'fill_oldest'
         ? await this.circles.findOldestJoinable({
             payout,
             months,
@@ -142,7 +161,7 @@ export class GetAvailableSlotsUseCase {
         payout,
         turns: months,
         cadence,
-        startsOn: nextStart(today, cadence, this.assignment.startOffsetMonths),
+        startsOn: nextStart(today, cadence, assignment.startOffsetMonths),
       });
 
     return {
@@ -161,6 +180,7 @@ export class GetAvailableSlotsUseCase {
     payout: Money,
     months: number,
     supported: readonly Cadence[],
+    assignment: CircleAssignmentSettings,
   ): Promise<SlotsWithoutRestrictions> {
     const circle = await this.circles.findById(circleId);
     if (!circle) throw new NotFoundError('No se encontró el círculo', 'CIRCLE_NOT_FOUND');
@@ -174,7 +194,7 @@ export class GetAvailableSlotsUseCase {
       });
     }
     if (circle.isMember(userId)) throw new AlreadyMemberError();
-    const today = LocalDate.fromDate(this.clock.now(), this.assignment.timeZone);
+    const today = LocalDate.fromDate(this.clock.now(), assignment.timeZone);
     if (!circle.isRunning()) {
       // Una fecha y no un mes (COPAYNI-114): una junta semanal puede arrancar la semana que viene,
       // dentro del mes en curso, y sigue admitiendo miembros. Comparar el mes la daba por empezada

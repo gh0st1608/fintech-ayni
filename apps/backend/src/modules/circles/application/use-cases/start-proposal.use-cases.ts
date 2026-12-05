@@ -1,5 +1,10 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 
+import {
+  TRUST_SETTINGS_RESOLVER,
+  type TrustSettingsResolverPort,
+} from '../../../parameters/application/circle-offer-resolvers';
+
 import { type Principal } from '../../../../shared/application/ports/access-token-verifier.port';
 import { CLOCK, type ClockPort } from '../../../../shared/application/ports/clock.port';
 import { LocalDate } from '../../../../shared/domain/value-objects/local-date';
@@ -20,7 +25,7 @@ import {
   type CycleSettingsResolverPort,
 } from '../../../parameters/application/cycle-settings-resolver';
 import { startProposalChanged } from './start-proposal-errors';
-import { TRUST_SETTINGS, trustProfileOf, type TrustSettings } from './trust';
+import { trustProfileOf } from './trust';
 import {
   SLOT_PRICING_RESOLVER,
   type SlotPricingResolverPort,
@@ -77,7 +82,7 @@ export class RespondStartProposalUseCase {
     @Inject(SLOT_PRICING_RESOLVER) private readonly pricing: SlotPricingResolverPort,
     @Inject(JOIN_ELIGIBILITY) private readonly eligibility: JoinEligibilityPort,
     @Inject(MEMBER_HISTORY) private readonly history: MemberHistoryPort,
-    @Inject(TRUST_SETTINGS) private readonly trust: TrustSettings,
+    @Inject(TRUST_SETTINGS_RESOLVER) private readonly trust: TrustSettingsResolverPort,
     @Inject(CYCLE_SETTINGS_RESOLVER) private readonly cycleSettings: CycleSettingsResolverPort,
     @Inject(CLOCK) private readonly clock: ClockPort,
   ) {}
@@ -116,8 +121,13 @@ export class RespondStartProposalUseCase {
 
   private async assertTrusted(userId: string, proposal: MemberStartProposal): Promise<void> {
     const type = (await this.pricing.current()).typeOf(proposal.position, proposal.proposed.months);
-    const profile = await trustProfileOf(userId, this.eligibility, this.history);
-    const restriction = slotRestriction(type, profile, this.trust);
+    // El umbral **vigente** (COPAYNI-133): gobierna el turno que se puede tomar al aceptar, y lo
+    // que ya se tomó queda en la membresía, así que subirlo no revoca ningún turno concedido.
+    const [profile, trust] = await Promise.all([
+      trustProfileOf(userId, this.eligibility, this.history),
+      this.trust.current(),
+    ]);
+    const restriction = slotRestriction(type, profile, trust);
     if (restriction) throw new SlotNotAllowedError(restriction);
   }
 }

@@ -1,5 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
 
+import {
+  CIRCLE_ASSIGNMENT_RESOLVER,
+  type CircleAssignmentResolverPort,
+  RECOMMENDATIONS_RESOLVER,
+  type RecommendationsResolverPort,
+} from '../../../parameters/application/circle-offer-resolvers';
+
 import { type Principal } from '../../../../shared/application/ports/access-token-verifier.port';
 import { CLOCK, type ClockPort } from '../../../../shared/application/ports/clock.port';
 import {
@@ -24,13 +31,10 @@ import {
   CYCLE_SETTINGS_RESOLVER,
   type CycleSettingsResolverPort,
 } from '../../../parameters/application/cycle-settings-resolver';
-import { CIRCLE_ASSIGNMENT, type CircleAssignmentSettings } from './get-available-slots.use-case';
 import {
   SLOT_PRICING_RESOLVER,
   type SlotPricingResolverPort,
 } from '../../../parameters/application/slot-pricing-resolver';
-
-export const RECOMMENDATIONS = Symbol('RECOMMENDATIONS');
 
 export interface RecommendationSettings {
   /** Máximo de círculos recomendados (`RECOMMENDED_CIRCLES_LIMIT`). */
@@ -66,8 +70,9 @@ export class ListRecommendedCirclesUseCase {
     @Inject(JOIN_CONFIG_REPOSITORY) private readonly joinConfigs: JoinConfigRepositoryPort,
     @Inject(CIRCLE_REPOSITORY) private readonly circles: CircleRepositoryPort,
     @Inject(SLOT_PRICING_RESOLVER) private readonly pricing: SlotPricingResolverPort,
-    @Inject(CIRCLE_ASSIGNMENT) private readonly assignment: CircleAssignmentSettings,
-    @Inject(RECOMMENDATIONS) private readonly settings: RecommendationSettings,
+    @Inject(CIRCLE_ASSIGNMENT_RESOLVER)
+    private readonly assignment: CircleAssignmentResolverPort,
+    @Inject(RECOMMENDATIONS_RESOLVER) private readonly settings: RecommendationsResolverPort,
     @Inject(CYCLE_SETTINGS_RESOLVER) private readonly cycleSettings: CycleSettingsResolverPort,
     @Inject(CURRENCIES) private readonly currencies: CurrencySettings,
     @Inject(CLOCK) private readonly clock: ClockPort,
@@ -82,7 +87,13 @@ export class ListRecommendedCirclesUseCase {
     principal: Principal,
     supported: readonly Cadence[] = [Cadence.default],
   ): Promise<RecommendedCircle[]> {
-    const today = LocalDate.fromDate(this.clock.now(), this.assignment.timeZone);
+    // La oferta **vigente**: una resolución por petición, y la lista entera se filtra y se
+    // recorta con los mismos valores (COPAYNI-133).
+    const [{ timeZone }, { limit }] = await Promise.all([
+      this.assignment.current(),
+      this.settings.current(),
+    ]);
+    const today = LocalDate.fromDate(this.clock.now(), timeZone);
     const [joinConfigs, candidates] = await Promise.all([
       Promise.all(
         this.currencies.supported.map((currency) =>
@@ -107,7 +118,7 @@ export class ListRecommendedCirclesUseCase {
           supported.some((cadence) => cadence.equals(terms.cadence)) &&
           this.offers(joinConfigs, terms),
       )
-      .slice(0, this.settings.limit)
+      .slice(0, limit)
       .map(({ circle, vacancies }) => ({
         circleId: circle.id,
         terms: circle.terms,

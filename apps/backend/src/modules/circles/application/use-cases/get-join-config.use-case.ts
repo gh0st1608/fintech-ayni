@@ -1,5 +1,10 @@
 import { Inject, Injectable } from '@nestjs/common';
 
+import {
+  CIRCLE_ASSIGNMENT_RESOLVER,
+  type CircleAssignmentResolverPort,
+} from '../../../parameters/application/circle-offer-resolvers';
+
 import { type Principal } from '../../../../shared/application/ports/access-token-verifier.port';
 import {
   CURRENCIES,
@@ -11,7 +16,6 @@ import {
   JOIN_CONFIG_REPOSITORY,
   type JoinConfigRepositoryPort,
 } from '../ports/join-config-repository.port';
-import { CIRCLE_ASSIGNMENT, type CircleAssignmentSettings } from './assignment-settings';
 
 /** Una moneda que el usuario puede elegir, con su tipo de cambio frente a la oficial. */
 export interface CurrencyOption {
@@ -53,8 +57,8 @@ export class GetJoinConfigUseCase {
     @Inject(JOIN_CONFIG_REPOSITORY)
     private readonly joinConfigs: JoinConfigRepositoryPort,
     @Inject(CURRENCIES) private readonly currencies: CurrencySettings,
-    @Inject(CIRCLE_ASSIGNMENT)
-    private readonly assignment: Pick<CircleAssignmentSettings, 'cadences'>,
+    @Inject(CIRCLE_ASSIGNMENT_RESOLVER)
+    private readonly assignment: CircleAssignmentResolverPort,
   ) {}
 
   async execute(
@@ -63,7 +67,12 @@ export class GetJoinConfigUseCase {
     /** Cadencias que el cliente declara soportar (COPAYNI-115); solo la mensual por defecto. */
     supportedCadences: readonly Cadence[] = [Cadence.default],
   ): Promise<JoinConfigView> {
-    const config = await this.joinConfigs.getForUser(principal.userId, currency);
+    // Las dos lecturas **vigentes** a la vez: el rango que se puede pedir y las cadencias que se
+    // pueden crear salen del mismo puerto y de la misma consulta cacheada (COPAYNI-133).
+    const [config, { cadences }] = await Promise.all([
+      this.joinConfigs.getForUser(principal.userId, currency),
+      this.assignment.current(),
+    ]);
     const { official, supported, rates } = this.currencies;
     return {
       config,
@@ -74,7 +83,7 @@ export class GetJoinConfigUseCase {
       })),
       // La intersección de las dos puertas: no se ofrece lo que el servidor no puede crear ni lo
       // que el cliente no sabe dibujar.
-      cadences: this.assignment.cadences
+      cadences: cadences
         .filter((cadence) => supportedCadences.some((declared) => declared.equals(cadence)))
         .map((cadence) => ({
           id: cadence.id,

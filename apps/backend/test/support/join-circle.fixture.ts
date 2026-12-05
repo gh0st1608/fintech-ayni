@@ -28,6 +28,15 @@ import {
 import { type CircleTerms } from '@src/modules/circles/domain/value-objects/circle-terms';
 import { PayoutRange } from '@src/modules/circles/domain/value-objects/payout-range';
 import { SlotPricingRules } from '@src/modules/circles/domain/value-objects/slot-pricing-rules';
+import {
+  type CircleAssignmentResolverPort,
+  type RecommendationsResolverPort,
+  type TrustSettingsResolverPort,
+} from '@src/modules/parameters/application/circle-offer-resolvers';
+import {
+  type GuaranteeFundSettingsResolverPort,
+  type StaffApprovalSettingsResolverPort,
+} from '@src/modules/parameters/application/approval-settings-resolvers';
 import { Money } from '@src/shared/domain/value-objects/money';
 import { currencySettingsFrom } from '@src/shared/infrastructure/currency/currency-settings';
 
@@ -140,6 +149,47 @@ export const SEED_CAPITAL_SCENARIOS = [
 /** El valor por defecto de la regla de confianza: Fastest Payout pide 1 círculo completado. */
 export const TEST_TRUST: TrustSettings = { fastestMinCompletedCircles: 1 };
 
+/**
+ * Los puertos que resuelven la **oferta vigente** (COPAYNI-133, paso 3).
+ *
+ * Son dobles con `current()` y no el servicio real, al contrario que `testParameters`: estos
+ * paquetes son de tres campos o menos y la mayoría de las pruebas quiere fijar justamente el
+ * número que mira. Cuando lo que importa es que el valor venga del catálogo con su tipo
+ * comprobado, el sitio correcto es `testParameters`.
+ */
+export const trustResolver = (trust: TrustSettings = TEST_TRUST): TrustSettingsResolverPort => ({
+  current: () => Promise.resolve(trust),
+});
+
+/** La configuración de asignación por defecto de las pruebas: mensual, un mes de desfase, Lima. */
+export const TEST_ASSIGNMENT: CircleAssignmentSettings = {
+  strategy: 'fill_oldest',
+  cadences: [Cadence.monthly],
+  startOffsetMonths: 1,
+  timeZone: 'America/Lima',
+};
+
+export const assignmentResolver = (
+  settings: Partial<CircleAssignmentSettings> = {},
+): CircleAssignmentResolverPort => {
+  const current = { ...TEST_ASSIGNMENT, ...settings };
+  return { current: () => Promise.resolve(current) };
+};
+
+export const recommendationsResolver = (limit: number): RecommendationsResolverPort => ({
+  current: () => Promise.resolve({ limit }),
+});
+
+export const fundSettingsResolver = (
+  minInstallmentsPerCircle: number,
+): GuaranteeFundSettingsResolverPort => ({
+  current: () => Promise.resolve({ minInstallmentsPerCircle }),
+});
+
+export const staffApprovalResolver = (ttlHours: number): StaffApprovalSettingsResolverPort => ({
+  current: () => Promise.resolve({ ttlHours }),
+});
+
 /** Historial de un usuario con `completed` círculos completados sin expulsión. */
 export const historyWith = (completed: number): MemberHistoryPort => ({
   completedCirclesOf: () => Promise.resolve(completed),
@@ -210,19 +260,13 @@ export function createJoinCircleUseCase(
     joinConfigsFor(options.currencies ?? TEST_CURRENCIES),
     circles,
     pricingResolver(options.pricing ?? TEST_PRICING),
-    {
-      strategy: 'fill_oldest',
-      cadences: [Cadence.monthly],
-      startOffsetMonths: 1,
-      timeZone: 'America/Lima',
-      ...options.assignment,
-    },
+    assignmentResolver(options.assignment),
     { applicantFor: () => Promise.resolve(applicant) },
     options.debts ?? NO_DEBTS,
     // La unión necesita la morosidad para el documento que se firma (COPAYNI-119).
     cycleSettingsResolver(),
     historyWith(options.completedCircles ?? 1),
-    TEST_TRUST,
+    trustResolver(),
     options.currencies ?? TEST_CURRENCIES,
     new TestClock(options.now ?? JOIN_NOW),
     circleTermsResolver(),

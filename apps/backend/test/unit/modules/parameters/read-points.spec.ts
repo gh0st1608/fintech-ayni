@@ -83,11 +83,25 @@ describe('Puntos de lectura de los parámetros (COPAYNI-133, paso 3)', () => {
 
   it('el grupo C solo puede bajar', () => {
     /*
-     * 12 de 32 claves, en 20 sitios. Al migrar una, este número baja y la prueba lo pide. Lo que
-     * impide es que **suba**: añadir una clave al catálogo leyéndola del arranque, o volver a
-     * cablear una ya migrada, falla aquí y obliga a decidirlo a la vista.
+     * **6 de 32 claves, en 11 sitios**, y las seis están así por un motivo, no por falta de
+     * trabajo. Conviene saber cuál antes de bajar este número:
+     *
+     * - `DEFAULT_CURRENCY` y `BUSINESS_TIME_ZONE` son `editable: false`. Cambiarlas reinterpreta
+     *   importes guardados o mueve fechas ya calculadas: se migran, no se publican, así que
+     *   leerlas del arranque es lo correcto y no deuda.
+     * - `CIRCLE_CADENCES_ENABLED` solo queda en la línea de registro del arranque, que describe
+     *   **lo desplegado**. Resolverla por vigencia ahí sería mentir en el log.
+     * - `SUPPORTED_CURRENCIES` y `EXCHANGE_RATES` las construye un proveedor `@Global()`
+     *   sincrónico que se inyecta en cinco casos de uso. Volverlo asíncrono es su propio trabajo.
+     * - `JOIN_IDENTITY_CHECK` **no se debe migrar sin una decisión de producto**: con
+     *   `assume_verified` da por verificada la identidad y por declarado el ingreso, así que
+     *   resolverla por vigencia permitiría apagar el KYC en caliente desde el back-office. Lo que
+     *   corresponde discutir es si debería ser `editable: false`.
+     *
+     * Lo que esta prueba impide es que el número **suba**: añadir una clave al catálogo leyéndola
+     * del arranque, o volver a cablear una ya migrada, falla aquí y obliga a decidirlo a la vista.
      */
-    expect(pendingIn('entry_gate').length).toBeLessThanOrEqual(12);
+    expect(pendingIn('entry_gate').length).toBeLessThanOrEqual(6);
   });
 
   it('las claves que no se pueden publicar siguen teniendo un valor de entorno', () => {

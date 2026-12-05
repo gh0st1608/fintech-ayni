@@ -1,14 +1,17 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 
 import {
+  GUARANTEE_FUND_SETTINGS_RESOLVER,
+  type GuaranteeFundSettingsResolverPort,
+} from '../../../parameters/application/approval-settings-resolvers';
+
+import {
   FUND_METRICS,
   type FundMetricsPort,
   type FundStatus,
   GUARANTEE_FUND,
   type GuaranteeFundPort,
 } from '../ports/guarantee-fund.port';
-
-export const GUARANTEE_FUND_SETTINGS = Symbol('GUARANTEE_FUND_SETTINGS');
 
 export interface GuaranteeFundSettings {
   /** Cuotas base por círculo en curso que el fondo debe tener (R18, propuesto: 2). */
@@ -27,13 +30,19 @@ export class CheckGuaranteeFundUseCase {
   constructor(
     @Inject(GUARANTEE_FUND) private readonly fund: GuaranteeFundPort,
     @Inject(FUND_METRICS) private readonly metrics: FundMetricsPort,
-    @Inject(GUARANTEE_FUND_SETTINGS) private readonly settings: GuaranteeFundSettings,
+    @Inject(GUARANTEE_FUND_SETTINGS_RESOLVER)
+    private readonly settings: GuaranteeFundSettingsResolverPort,
   ) {}
 
   async execute(): Promise<(FundStatus & { belowMinimum: boolean })[]> {
-    const statuses = await this.fund.status();
+    // El mínimo **vigente** (COPAYNI-133): la alerta se recalcula en cada corrida, así que
+    // moverlo tiene efecto en la siguiente y no reescribe ninguna alerta ya emitida.
+    const [statuses, { minInstallmentsPerCircle }] = await Promise.all([
+      this.fund.status(),
+      this.settings.current(),
+    ]);
     return statuses.map((status) => {
-      const minimum = status.activeBaseInstallments.times(this.settings.minInstallmentsPerCircle);
+      const minimum = status.activeBaseInstallments.times(minInstallmentsPerCircle);
       const belowMinimum = status.balance.amount < minimum.amount;
       this.metrics.report({ ...status, minimum, belowMinimum });
       const summary = {

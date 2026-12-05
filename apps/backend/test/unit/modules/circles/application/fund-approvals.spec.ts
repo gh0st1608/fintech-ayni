@@ -1,3 +1,4 @@
+import { staffApprovalResolver } from '@test/support/join-circle.fixture';
 import {
   type ApprovalsFilter,
   type StaffApprovalsPort,
@@ -81,7 +82,12 @@ function setup(now = NOW) {
     approvals,
     clock,
     record,
-    propose: new ProposeFundMovementUseCase(approvals, { ttlHours: 72 }, currencies, clock),
+    propose: new ProposeFundMovementUseCase(
+      approvals,
+      staffApprovalResolver(72),
+      currencies,
+      clock,
+    ),
     list: new ListApprovalsUseCase(approvals, clock),
     decide: new DecideApprovalUseCase(
       approvals,

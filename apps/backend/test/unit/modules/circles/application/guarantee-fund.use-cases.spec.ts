@@ -10,7 +10,7 @@ import { RecordFundMovementUseCase } from '@src/modules/circles/application/use-
 import { type LedgerTransaction } from '@src/modules/circles/domain/value-objects/ledger-transaction';
 import { OtelFundMetrics } from '@src/modules/circles/infrastructure/observability/otel-fund-metrics';
 import { Money } from '@src/shared/domain/value-objects/money';
-import { SEED_CAPITAL_SCENARIOS } from '@test/support/join-circle.fixture';
+import { fundSettingsResolver, SEED_CAPITAL_SCENARIOS } from '@test/support/join-circle.fixture';
 
 const pen = (amount: number) => Money.of(amount, 'PEN');
 
@@ -48,7 +48,7 @@ describe('CheckGuaranteeFundUseCase', () => {
         },
       ]),
       { report: (status) => reports.push(status) },
-      { minInstallmentsPerCircle: 2 },
+      fundSettingsResolver(2),
     );
 
     const result = await useCase.execute();
@@ -81,7 +81,7 @@ describe('CheckGuaranteeFundUseCase', () => {
         new CheckGuaranteeFundUseCase(
           new FakeFund([statusWith(active)]),
           { report: () => undefined },
-          { minInstallmentsPerCircle: 2 },
+          fundSettingsResolver(2),
         ).execute();
 
       expect((await check(circles))[0]?.belowMinimum).toBe(false);
