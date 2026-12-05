@@ -56,7 +56,7 @@ describe('Pagar una cuota desde la app', () => {
         circleId,
         owner,
         `k-${circleId}`,
-        seededPrice(app, { payout: 600_000, turns: 6, position: 6 }),
+        await seededPrice(app, { payout: 600_000, turns: 6, position: 6 }),
       ],
     );
     await db.query(

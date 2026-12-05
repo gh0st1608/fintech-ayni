@@ -85,7 +85,7 @@ describe('GET /v1/circles/slots', () => {
         randomUUID(),
         circleId,
         await insertTestUser(dataSource),
-        seededPrice(app, { payout: 4_500_000, turns: 10, position: 3 }),
+        await seededPrice(app, { payout: 4_500_000, turns: 10, position: 3 }),
       ],
     );
 
@@ -118,7 +118,7 @@ describe('GET /v1/circles/slots', () => {
         randomUUID(),
         circleId,
         expelled,
-        seededPrice(app, { payout: 3_000_000, turns: 10, position: 8 }),
+        await seededPrice(app, { payout: 3_000_000, turns: 10, position: 8 }),
       ],
     );
     await dataSource.query(

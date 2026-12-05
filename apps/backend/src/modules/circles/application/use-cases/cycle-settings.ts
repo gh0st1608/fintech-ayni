@@ -1,8 +1,6 @@
 import { type DelinquencyPolicy } from '../../domain/entities/circle-cycle';
 import { type Cadence, type CadenceId } from '../../domain/value-objects/cadence';
 
-export const CIRCLE_CYCLE = Symbol('CIRCLE_CYCLE');
-
 export interface CircleCycleSettings {
   /** Día del mes en que vence cada cuota (pending-scope R19, provisional). */
   dueDay: number;

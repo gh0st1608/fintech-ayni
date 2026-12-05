@@ -11,6 +11,9 @@ import { Period } from '@src/shared/domain/value-objects/period';
 
 const pen = (major: number) => Money.of(major * 100, 'PEN');
 const SETTINGS = { reward: pen(150), maxRewardedInvites: 10, linkBaseUrl: 'ayni://invite' };
+/** Las reglas vigentes son una constante en la prueba (COPAYNI-133): lo que se fija es el
+ * descuento con unas reglas dadas, no la resolución. */
+const RULES = { current: () => Promise.resolve(SETTINGS) };
 
 function setup(balance: number, redeemable = balance) {
   const referrals = {
@@ -21,7 +24,7 @@ function setup(balance: number, redeemable = balance) {
     status: jest.fn(),
     record: jest.fn().mockResolvedValue(true),
   };
-  return { referrals, ledger, discounts: new ReferralDiscounts(referrals, SETTINGS, ledger) };
+  return { referrals, ledger, discounts: new ReferralDiscounts(referrals, RULES, ledger) };
 }
 const INSTALLMENT = {
   id: 'inst-1',

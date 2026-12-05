@@ -21,6 +21,9 @@ import { Money } from '@src/shared/domain/value-objects/money';
 import { Period } from '@src/shared/domain/value-objects/period';
 import { TestClock } from '@test/support/create-test-app';
 import {
+  agreementSettingsResolver,
+  cycleSettingsResolver,
+  pricingResolver,
   TEST_DELINQUENCY,
   TEST_FUND_SHARE_BPS,
   TEST_PRICING,
@@ -80,14 +83,14 @@ describe('aprobación del inicio de un círculo incompleto', () => {
     const payments = new FakeCyclePayments();
     const useCase = new AdvanceCircleCyclesUseCase(
       { listToAdvance: () => Promise.resolve([circleId]), withLock: cycles.withLock.bind(cycles) },
-      TEST_PRICING,
-      {
+      pricingResolver(TEST_PRICING),
+      cycleSettingsResolver({
         dueDay: 5,
         timeZone: 'America/Lima',
         delinquency,
         fundFeeShareBps: TEST_FUND_SHARE_BPS,
         startApprovalDays: 7,
-      },
+      }),
       payments,
       payments,
       clock,
@@ -106,9 +109,7 @@ describe('aprobación del inicio de un círculo incompleto', () => {
   function agreementsPort(): MembershipAgreementsPort {
     const open = new OpenAgreementsUseCase(
       new SqlAgreementsRepository(dataSource),
-      {
-        signatureTtlHours: 48,
-      },
+      agreementSettingsResolver(48),
       { now: () => new Date() },
     );
     return {

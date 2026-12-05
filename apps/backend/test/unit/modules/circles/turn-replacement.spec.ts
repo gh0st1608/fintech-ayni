@@ -15,14 +15,16 @@ import { InMemoryCircleRepository } from '@test/support/in-memory-circle.reposit
 import { Cadence } from '@src/modules/circles/domain/value-objects/cadence';
 import {
   createJoinCircleUseCase,
+  cycleSettingsResolver,
   ELIGIBLE,
-  TEST_CURRENCIES,
   historyWith,
+  pricingResolver,
+  TEST_CURRENCIES,
   TEST_DUE_DAY,
   TEST_JOIN_CONFIG,
   TEST_PRICING,
-  TEST_TRUST,
   TEST_TERMS_VERSION,
+  TEST_TRUST,
 } from '@test/support/join-circle.fixture';
 
 const pen = (major: number) => Money.of(major * 100, 'PEN');
@@ -216,9 +218,9 @@ describe('Vacantes en slots y recomendados', () => {
       slots: new GetAvailableSlotsUseCase(
         joinConfigs,
         circles,
-        TEST_PRICING,
+        pricingResolver(TEST_PRICING),
         assignment,
-        cycle,
+        cycleSettingsResolver(cycle),
         { applicantFor: () => Promise.resolve(ELIGIBLE) },
         historyWith(1),
         TEST_TRUST,
@@ -227,10 +229,10 @@ describe('Vacantes en slots y recomendados', () => {
       recommended: new ListRecommendedCirclesUseCase(
         joinConfigs,
         circles,
-        TEST_PRICING,
+        pricingResolver(TEST_PRICING),
         assignment,
         { limit: 5 },
-        cycle,
+        cycleSettingsResolver(cycle),
         TEST_CURRENCIES,
         clock,
       ),

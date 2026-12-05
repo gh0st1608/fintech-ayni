@@ -3,7 +3,6 @@ import { type SignatureChallenge } from '../domain/signature-challenge';
 
 export const AGREEMENTS = Symbol('AGREEMENTS');
 export const SIGNATURE_CHALLENGES = Symbol('SIGNATURE_CHALLENGES');
-export const AGREEMENT_SETTINGS = Symbol('AGREEMENT_SETTINGS');
 
 /** Parámetros de la firma, desde la configuración validada. */
 export interface AgreementSettings {

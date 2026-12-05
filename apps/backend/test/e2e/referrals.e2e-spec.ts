@@ -93,7 +93,7 @@ describe('Referidos', () => {
         randomUUID(),
         circleId,
         user.userId,
-        seededPrice(app, { payout: 600_000, turns: 6, position: 1 }),
+        await seededPrice(app, { payout: 600_000, turns: 6, position: 1 }),
       ],
     );
     await claim(user.token, code)
@@ -137,7 +137,7 @@ describe('Referidos', () => {
         randomUUID(),
         circleId,
         first.userId,
-        seededPrice(app, { payout: 600_000, turns: 6, position: 1 }),
+        await seededPrice(app, { payout: 600_000, turns: 6, position: 1 }),
       ],
     );
     await db.query(

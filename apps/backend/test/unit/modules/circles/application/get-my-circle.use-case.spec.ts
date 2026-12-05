@@ -66,7 +66,6 @@ function setup(
         ),
     },
     { dueInstallmentsOf: dues } as PaymentsQueryPort,
-    TEST_PRICING,
   );
   return useCase;
 }

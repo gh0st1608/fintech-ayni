@@ -69,7 +69,7 @@ describe('API del back-office: personas', () => {
         circleId,
         userId,
         randomUUID(),
-        seededPrice(app, { payout: 600_000, turns: 6, position: 3 }),
+        await seededPrice(app, { payout: 600_000, turns: 6, position: 3 }),
       ],
     );
     return { userId, email, phone, circleId };

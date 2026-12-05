@@ -1,4 +1,6 @@
 import { Module } from '@nestjs/common';
+
+import { ParametersModule } from '../parameters/parameters.module';
 import { ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
@@ -60,8 +62,6 @@ import { SqlDelinquencyQuery } from './infrastructure/persistence/typeorm/sql-de
 import { AdminDelinquencyController } from './presentation/http/controllers/admin-delinquency.controller';
 import {
   DELINQUENCY_QUERY,
-  DELINQUENCY_SETTINGS,
-  type DelinquencySettings,
   ListDelinquencyUseCase,
 } from './application/use-cases/admin-delinquency.use-cases';
 import { SqlReceiptDetails } from './infrastructure/persistence/typeorm/sql-receipt-details';
@@ -108,16 +108,9 @@ import {
   CIRCLE_ASSIGNMENT,
   type CircleAssignmentSettings,
   GetAvailableSlotsUseCase,
-  SLOT_PRICING,
 } from './application/use-cases/get-available-slots.use-case';
-import {
-  AdvanceCircleCyclesUseCase,
-  CIRCLE_CYCLE,
-  type CircleCycleSettings,
-} from './application/use-cases/advance-circle-cycles.use-case';
-import { delinquencyByCadenceFrom } from './application/use-cases/cycle-settings';
+import { AdvanceCircleCyclesUseCase } from './application/use-cases/advance-circle-cycles.use-case';
 import { GetInstallmentOptionsUseCase } from './application/use-cases/get-installment-options.use-case';
-import { CIRCLE_TERMS, type CircleTermsSettings } from './application/use-cases/circle-terms';
 import { GetJoinConfigUseCase } from './application/use-cases/get-join-config.use-case';
 import { GetMyCircleUseCase } from './application/use-cases/get-my-circle.use-case';
 import { JoinCircleUseCase } from './application/use-cases/join-circle.use-case';
@@ -129,8 +122,6 @@ import {
   type RecommendationSettings,
 } from './application/use-cases/list-recommended-circles.use-case';
 import { Cadence } from './domain/value-objects/cadence';
-import { SlotPricing } from './domain/services/slot-pricing';
-import { SlotPricingRules } from './domain/value-objects/slot-pricing-rules';
 import { AgreementsModule } from '../agreements/agreements.module';
 import { DocumentsModule } from '../documents/documents.module';
 import { ProvisionalJoinEligibility } from './infrastructure/eligibility/provisional-join-eligibility';
@@ -154,6 +145,7 @@ import { MyCirclesController } from './presentation/http/controllers/my-circles.
 
 @Module({
   imports: [
+    ParametersModule,
     TypeOrmModule.forFeature([CircleEntity, CircleMembershipEntity]),
     PayoutsModule,
     PaymentsModule,
@@ -188,36 +180,6 @@ import { MyCirclesController } from './presentation/http/controllers/my-circles.
     RespondStartProposalUseCase,
     SqlStartProposalsRepository,
     { provide: CIRCLE_START_PROPOSALS, useExisting: SqlStartProposalsRepository },
-    {
-      provide: CIRCLE_TERMS,
-      inject: [ConfigService],
-      useFactory: (config: AppConfigService): CircleTermsSettings => ({
-        version: config.get('CIRCLE_TERMS_VERSION', { infer: true }),
-      }),
-    },
-    {
-      provide: CIRCLE_CYCLE,
-      inject: [ConfigService],
-      useFactory: (config: AppConfigService): CircleCycleSettings => ({
-        dueDay: config.get('CIRCLE_INSTALLMENT_DUE_DAY', { infer: true }),
-        timeZone: config.get('BUSINESS_TIME_ZONE', { infer: true }),
-        startApprovalDays: config.get('CIRCLE_START_APPROVAL_DAYS', { infer: true }),
-        // Reglas de impago del PO con valores de R18 (pending-scope §3.1), parametrizables.
-        delinquency: {
-          graceDays: config.get('DELINQUENCY_GRACE_DAYS', { infer: true }),
-          lateFeeBps: config.get('LATE_FEE_BPS', { infer: true }),
-          refundPenaltyBps: config.get('EXPULSION_REFUND_PENALTY_BPS', { infer: true }),
-        },
-        // Y las de las demás cadencias (COPAYNI-111): la validación de entorno ya garantizó que
-        // toda cadencia habilitada tiene las suyas.
-        delinquencyByCadence: delinquencyByCadenceFrom({
-          graceDays: config.get('DELINQUENCY_GRACE_DAYS_BY_CADENCE', { infer: true }),
-          lateFeeBps: config.get('LATE_FEE_BPS_BY_CADENCE', { infer: true }),
-          refundPenaltyBps: config.get('EXPULSION_REFUND_PENALTY_BPS', { infer: true }),
-        }),
-        fundFeeShareBps: config.get('GUARANTEE_FUND_FEE_SHARE_BPS', { infer: true }),
-      }),
-    },
     // Fondo de garantía (COPAYNI-58, R16): alerta de saldo y movimientos manuales del back-office.
     CheckGuaranteeFundUseCase,
     RecordFundMovementUseCase,
@@ -325,14 +287,6 @@ import { MyCirclesController } from './presentation/http/controllers/my-circles.
     { provide: ADMIN_FINANCE_QUERY, useClass: SqlAdminFinanceQuery },
     ListDelinquencyUseCase,
     { provide: DELINQUENCY_QUERY, useClass: SqlDelinquencyQuery },
-    {
-      provide: DELINQUENCY_SETTINGS,
-      inject: [ConfigService],
-      useFactory: (config: AppConfigService): DelinquencySettings => ({
-        graceDays: config.get('DELINQUENCY_GRACE_DAYS', { infer: true }),
-        timeZone: config.get('BUSINESS_TIME_ZONE', { infer: true }),
-      }),
-    },
     // Ejecuciones del ciclo mensual: las guarda la tarea diaria y las lee el back-office.
     { provide: CYCLE_RUNS, useClass: SqlCycleRuns },
     // Regla de confianza por tipo de turno (COPAYNI-60, valores propuestos de R18).
@@ -353,24 +307,6 @@ import { MyCirclesController } from './presentation/http/controllers/my-circles.
     { provide: JOIN_CONFIG_REPOSITORY, useExisting: ConfigJoinConfigRepository },
     TypeOrmCircleRepository,
     { provide: CIRCLE_REPOSITORY, useExisting: TypeOrmCircleRepository },
-    {
-      // Parámetros provisionales de precio (pending-scope R1 y R4), validados al arrancar.
-      provide: SLOT_PRICING,
-      inject: [ConfigService],
-      useFactory: (config: AppConfigService) =>
-        new SlotPricing(
-          SlotPricingRules.create({
-            fastestShareBps: config.get('SLOT_FASTEST_SHARE_BPS', { infer: true }),
-            highestShareBps: config.get('SLOT_HIGHEST_SHARE_BPS', { infer: true }),
-            maxFeeBps: config.get('SLOT_MAX_FEE_BPS', { infer: true }),
-            maxDiscountBps: config.get('SLOT_MAX_DISCOUNT_BPS', { infer: true }),
-            adminFeeBps: config.get('ADMIN_FEE_BPS', { infer: true }),
-            adminFeeMode: config.get('ADMIN_FEE_MODE', { infer: true }),
-            retentionCoverageDays: config.get('PAYOUT_RETENTION_COVERAGE_DAYS', { infer: true }),
-            retentionMaxPotBps: config.get('PAYOUT_RETENTION_MAX_POT_BPS', { infer: true }),
-          }),
-        ),
-    },
     {
       // Regla provisional de asignación de círculos (pending-scope R2).
       provide: CIRCLE_ASSIGNMENT,

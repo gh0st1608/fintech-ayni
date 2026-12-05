@@ -79,7 +79,6 @@ function setup(terms: CircleTerms, calendar: Partial<MyCircleCalendar> = {}) {
         }),
     },
     payments,
-    TEST_PRICING,
   );
 }
 

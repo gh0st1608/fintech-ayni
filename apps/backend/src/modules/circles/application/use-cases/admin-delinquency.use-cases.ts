@@ -1,20 +1,17 @@
 import { Inject, Injectable } from '@nestjs/common';
+import {
+  CYCLE_SETTINGS_RESOLVER,
+  type CycleSettingsResolverPort,
+} from '../../../parameters/application/cycle-settings-resolver';
 
 import { CLOCK, type ClockPort } from '../../../../shared/application/ports/clock.port';
 import { LocalDate } from '../../../../shared/domain/value-objects/local-date';
 import { type Money } from '../../../../shared/domain/value-objects/money';
 
 export const DELINQUENCY_QUERY = Symbol('DELINQUENCY_QUERY');
-export const DELINQUENCY_SETTINGS = Symbol('DELINQUENCY_SETTINGS');
-
 /** Vistas de la mora (COPAYNI-94): quién está en gracia, expulsados, deudas y devoluciones. */
 export const DELINQUENCY_VIEWS = ['grace', 'expelled', 'debts', 'refunds'] as const;
 export type DelinquencyView = (typeof DELINQUENCY_VIEWS)[number];
-
-export interface DelinquencySettings {
-  readonly graceDays: number;
-  readonly timeZone: string;
-}
 
 export interface DelinquencyItem {
   /** La cuota (gracia) o la expulsión (las demás vistas). */
@@ -60,19 +57,22 @@ export interface DelinquencyQueryPort {
 export class ListDelinquencyUseCase {
   constructor(
     @Inject(DELINQUENCY_QUERY) private readonly query: DelinquencyQueryPort,
-    @Inject(DELINQUENCY_SETTINGS) private readonly settings: DelinquencySettings,
+    @Inject(CYCLE_SETTINGS_RESOLVER) private readonly settings: CycleSettingsResolverPort,
     @Inject(CLOCK) private readonly clock: ClockPort,
   ) {}
 
-  execute(filter: {
+  async execute(filter: {
     view: DelinquencyView;
     limit: number;
     cursor: string | null;
   }): Promise<DelinquencyPage> {
+    // La gracia **vigente** (COPAYNI-133): esta pantalla informa de la situación de hoy, y lo que
+    // el motor aplica a cada junta es su política congelada, que la consulta lee de la fila.
+    const { timeZone, delinquency } = await this.settings.current();
     return this.query.list({
       ...filter,
-      today: LocalDate.fromDate(this.clock.now(), this.settings.timeZone).toString(),
-      graceDays: this.settings.graceDays,
+      today: LocalDate.fromDate(this.clock.now(), timeZone).toString(),
+      graceDays: delinquency.graceDays,
     });
   }
 }

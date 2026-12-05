@@ -273,7 +273,7 @@ describe('SubscribeToSavingPlanUseCase: casos de borde', () => {
     subscriptions.findByKey = () => Promise.resolve(subscription({ planId: 'lite', months: 6 }));
     const subscribe = new SubscribeToSavingPlanUseCase(
       subscriptions,
-      CATALOG,
+      { current: () => Promise.resolve(CATALOG) },
       settings,
       gateway(() => 'approved'),
       await cardsWithVisa(),

@@ -2,10 +2,12 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 
 import { Money } from '../../../../shared/domain/value-objects/money';
 import {
-  REFERRAL_SETTINGS,
+  REFERRAL_SETTINGS_RESOLVER,
+  type ReferralSettingsResolverPort,
+} from '../../../parameters/application/referral-settings-resolver';
+import {
   REFERRALS,
   type ReferralRepositoryPort,
-  type ReferralSettings,
 } from '../../../referrals/application/ports/referral-repository.port';
 import { LedgerTransaction } from '../../domain/value-objects/ledger-transaction';
 import { GUARANTEE_FUND, type GuaranteeFundPort } from '../ports/guarantee-fund.port';
@@ -22,7 +24,7 @@ export class ReferralDiscounts {
 
   constructor(
     @Inject(REFERRALS) private readonly referrals: ReferralRepositoryPort,
-    @Inject(REFERRAL_SETTINGS) private readonly settings: ReferralSettings,
+    @Inject(REFERRAL_SETTINGS_RESOLVER) private readonly rules: ReferralSettingsResolverPort,
     @Inject(GUARANTEE_FUND) private readonly ledger: GuaranteeFundPort,
   ) {}
 
@@ -31,11 +33,9 @@ export class ReferralDiscounts {
    * (la oficial): una cuota en otra moneda no lo usa (supuesto de pending-scope M2).
    */
   async quote(userId: string, amount: Money): Promise<Money> {
-    if (amount.currency !== this.settings.reward.currency) return Money.zero(amount.currency);
-    const { earned, redeemed } = await this.referrals.totalsOf(
-      userId,
-      this.settings.maxRewardedInvites,
-    );
+    const { reward, maxRewardedInvites } = await this.rules.current();
+    if (amount.currency !== reward.currency) return Money.zero(amount.currency);
+    const { earned, redeemed } = await this.referrals.totalsOf(userId, maxRewardedInvites);
     return Money.of(Math.min(amount.amount, Math.max(0, earned - redeemed)), amount.currency);
   }
 
@@ -45,11 +45,12 @@ export class ReferralDiscounts {
     discount: Money,
   ): Promise<void> {
     if (!discount.isPositive()) return;
+    const { maxRewardedInvites } = await this.rules.current();
     const redeemed = await this.referrals.redeem(
       installment.userId,
       `installment:${installment.id}`,
       discount,
-      this.settings.maxRewardedInvites,
+      maxRewardedInvites,
     );
     if (redeemed === 0) return;
     if (redeemed < discount.amount) {

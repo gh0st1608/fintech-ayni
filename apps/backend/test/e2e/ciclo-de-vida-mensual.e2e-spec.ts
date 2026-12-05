@@ -126,7 +126,7 @@ describe('Ciclo de vida de una junta mensual, de la creación al cierre (COPAYNI
         circleId,
         userId,
         randomUUID(),
-        seededPrice(app, { payout: 600_000, turns: 6, position: 1 }),
+        await seededPrice(app, { payout: 600_000, turns: 6, position: 1 }),
       ],
     );
   }

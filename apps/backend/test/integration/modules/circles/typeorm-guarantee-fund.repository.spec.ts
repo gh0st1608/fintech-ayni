@@ -18,6 +18,8 @@ import { Money } from '@src/shared/domain/value-objects/money';
 import { Period } from '@src/shared/domain/value-objects/period';
 import { TestClock } from '@test/support/create-test-app';
 import {
+  cycleSettingsResolver,
+  pricingResolver,
   TEST_DELINQUENCY,
   TEST_FUND_SHARE_BPS,
   TEST_PRICING,
@@ -168,14 +170,14 @@ describe('TypeOrmGuaranteeFund', () => {
     const refunds = jest.spyOn(payments, 'refund');
     const useCase = new AdvanceCircleCyclesUseCase(
       { listToAdvance: () => Promise.resolve([id]), withLock: cycles.withLock.bind(cycles) },
-      TEST_PRICING,
-      {
+      pricingResolver(TEST_PRICING),
+      cycleSettingsResolver({
         dueDay: 5,
         timeZone: 'America/Lima',
         delinquency: TEST_DELINQUENCY,
         fundFeeShareBps: TEST_FUND_SHARE_BPS,
         startApprovalDays: 7,
-      },
+      }),
       {
         // El turno 5 paga los dos primeros meses y deja de pagar en el tercero.
         collect: (installment) =>

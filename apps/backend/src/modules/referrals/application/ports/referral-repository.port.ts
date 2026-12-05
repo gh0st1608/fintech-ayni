@@ -1,9 +1,8 @@
 import { type Money } from '../../../../shared/domain/value-objects/money';
 
 export const REFERRALS = Symbol('REFERRALS');
-export const REFERRAL_SETTINGS = Symbol('REFERRAL_SETTINGS');
 
-/** Reglas provisionales de R7 (pending-scope), configurables. */
+/** Reglas provisionales de R7 (pending-scope). Las resuelve `REFERRAL_SETTINGS_RESOLVER`. */
 export interface ReferralSettings {
   /** Beneficio para el invitado y para el invitador, en la moneda de operación. */
   reward: Money;

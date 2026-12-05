@@ -73,7 +73,7 @@ describe('Notificaciones', () => {
         circleId,
         userId,
         randomUUID(),
-        seededPrice(app, { payout: 600_000, turns: 6, position: 1 }),
+        await seededPrice(app, { payout: 600_000, turns: 6, position: 1 }),
       ],
     );
     // El turno va con el mes: la junta empezó este mes, así que el desplazamiento lo ordena.

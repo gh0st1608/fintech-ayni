@@ -1,8 +1,7 @@
 import { Module } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 
-import { type AppConfigService } from '../../config/configuration';
 import { MEMBERSHIP_AGREEMENTS } from '../circles/application/ports/membership-agreements.port';
+import { ParametersModule } from '../parameters/parameters.module';
 import { AuthModule } from '../auth/auth.module';
 import { UsersModule } from '../users/users.module';
 import {
@@ -13,12 +12,7 @@ import {
   RequestSignatureCodeUseCase,
   SignAgreementUseCase,
 } from './application/agreements.use-cases';
-import {
-  AGREEMENT_SETTINGS,
-  AGREEMENTS,
-  type AgreementSettings,
-  SIGNATURE_CHALLENGES,
-} from './application/ports';
+import { AGREEMENTS, SIGNATURE_CHALLENGES } from './application/ports';
 import { MembershipAgreementsAdapter } from './infrastructure/membership-agreements.adapter';
 import { SqlAgreementsRepository } from './infrastructure/sql-agreements.repository';
 import { SqlSignatureChallengesRepository } from './infrastructure/sql-signature-challenges.repository';
@@ -34,7 +28,7 @@ import { AgreementsController } from './presentation/agreements.controller';
  * la firma en el checklist de elegibilidad y liberen el turno de quien no firmó.
  */
 @Module({
-  imports: [AuthModule, UsersModule],
+  imports: [AuthModule, ParametersModule, UsersModule],
   controllers: [AgreementsController],
   providers: [
     OpenAgreementsUseCase,
@@ -47,13 +41,6 @@ import { AgreementsController } from './presentation/agreements.controller';
     { provide: AGREEMENTS, useExisting: SqlAgreementsRepository },
     { provide: SIGNATURE_CHALLENGES, useClass: SqlSignatureChallengesRepository },
     { provide: MEMBERSHIP_AGREEMENTS, useClass: MembershipAgreementsAdapter },
-    {
-      provide: AGREEMENT_SETTINGS,
-      inject: [ConfigService],
-      useFactory: (config: AppConfigService): AgreementSettings => ({
-        signatureTtlHours: config.get('AGREEMENT_SIGNATURE_TTL_HOURS', { infer: true }),
-      }),
-    },
   ],
   exports: [MEMBERSHIP_AGREEMENTS],
 })
