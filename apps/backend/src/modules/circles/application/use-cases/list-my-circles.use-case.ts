@@ -1,14 +1,13 @@
 import { Inject, Injectable } from '@nestjs/common';
 
 import { type Principal } from '../../../../shared/application/ports/access-token-verifier.port';
-import { type SlotPricing, type SlotQuote } from '../../domain/services/slot-pricing';
+import { type SlotQuote, quoteOf } from '../../domain/services/slot-pricing';
 import { type CircleTerms } from '../../domain/value-objects/circle-terms';
 import {
   CIRCLE_REPOSITORY,
   type CircleRepositoryPort,
   type MembershipStatus,
 } from '../ports/circle-repository.port';
-import { SLOT_PRICING } from './get-available-slots.use-case';
 
 export const MY_CIRCLES_PAGE_SIZE = 20;
 
@@ -39,10 +38,7 @@ export interface MyCirclesPage {
  */
 @Injectable()
 export class ListMyCirclesUseCase {
-  constructor(
-    @Inject(CIRCLE_REPOSITORY) private readonly circles: CircleRepositoryPort,
-    @Inject(SLOT_PRICING) private readonly pricing: SlotPricing,
-  ) {}
+  constructor(@Inject(CIRCLE_REPOSITORY) private readonly circles: CircleRepositoryPort) {}
 
   async execute(
     principal: Principal,
@@ -59,7 +55,7 @@ export class ListMyCirclesUseCase {
         circleId,
         status: query.status,
         terms,
-        quote: this.pricing.quoteOf(terms, position, price),
+        quote: quoteOf(terms, position, price),
         joinedAt,
         expelled,
       })),

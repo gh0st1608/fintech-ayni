@@ -24,7 +24,9 @@ import { Period } from '@src/shared/domain/value-objects/period';
 import { TestClock } from '@test/support/create-test-app';
 import { InMemoryCircleCycleRepository } from '@test/support/in-memory-circle-cycle.repository';
 import {
+  cycleSettingsResolver,
   frozenPrice,
+  pricingResolver,
   SEED_CAPITAL_SCENARIOS,
   TEST_DELINQUENCY,
   TEST_FUND_SHARE_BPS,
@@ -87,14 +89,14 @@ function setup(
   const clock = new TestClock(at('2026-10-15'));
   const useCase = new AdvanceCircleCyclesUseCase(
     cycles,
-    TEST_PRICING,
-    {
+    pricingResolver(TEST_PRICING),
+    cycleSettingsResolver({
       dueDay: 5,
       timeZone: 'America/Lima',
       delinquency: TEST_DELINQUENCY,
       fundFeeShareBps: TEST_FUND_SHARE_BPS,
       startApprovalDays: 7,
-    },
+    }),
     payments,
     payments,
     clock,
@@ -300,14 +302,14 @@ describe('AdvanceCircleCyclesUseCase', () => {
     const broken = new UnconfiguredCyclePayments();
     const useCase = new AdvanceCircleCyclesUseCase(
       cycles,
-      TEST_PRICING,
-      {
+      pricingResolver(TEST_PRICING),
+      cycleSettingsResolver({
         dueDay: 5,
         timeZone: 'America/Lima',
         delinquency: TEST_DELINQUENCY,
         fundFeeShareBps: TEST_FUND_SHARE_BPS,
         startApprovalDays: 7,
-      },
+      }),
       {
         collect: (installment) => (installment.circleId === 'roto' ? broken : fake).collect(),
       },
@@ -387,14 +389,14 @@ describe('AdvanceCircleCyclesUseCase', () => {
       const clock = new TestClock(at('2026-10-15'));
       const useCase = new AdvanceCircleCyclesUseCase(
         cycles,
-        FLAT_PRICING,
-        {
+        pricingResolver(FLAT_PRICING),
+        cycleSettingsResolver({
           dueDay: 5,
           timeZone: 'America/Lima',
           delinquency: TEST_DELINQUENCY,
           fundFeeShareBps: TEST_FUND_SHARE_BPS,
           startApprovalDays: 7,
-        },
+        }),
         payments,
         payments,
         clock,

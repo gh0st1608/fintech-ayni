@@ -101,7 +101,7 @@ describe('/v1/me/payout-method', () => {
         randomUUID(),
         circleId,
         userId,
-        seededPrice(app, { payout: 600_000, turns: 6, position: 1 }),
+        await seededPrice(app, { payout: 600_000, turns: 6, position: 1 }),
       ],
     );
 

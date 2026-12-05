@@ -5,11 +5,13 @@ import { Money } from '../../../../shared/domain/value-objects/money';
 import { ConflictError, DomainError, NotFoundError } from '../../../../shared/errors/app-error';
 import { ReferralCode } from '../../domain/referral-code';
 import {
+  REFERRAL_SETTINGS_RESOLVER,
+  type ReferralSettingsResolverPort,
+} from '../../../parameters/application/referral-settings-resolver';
+import {
   type InviteePage,
-  REFERRAL_SETTINGS,
   REFERRALS,
   type ReferralRepositoryPort,
-  type ReferralSettings,
 } from '../ports/referral-repository.port';
 
 export interface MyReferral {
@@ -23,16 +25,17 @@ export interface MyReferral {
 export class GetMyReferralUseCase {
   constructor(
     @Inject(REFERRALS) private readonly referrals: ReferralRepositoryPort,
-    @Inject(REFERRAL_SETTINGS) private readonly settings: ReferralSettings,
+    @Inject(REFERRAL_SETTINGS_RESOLVER) private readonly rules: ReferralSettingsResolverPort,
   ) {}
 
   async execute(principal: Principal): Promise<MyReferral> {
-    const code = await this.referrals.codeOf(principal.userId);
-    return {
-      code,
-      link: `${this.settings.linkBaseUrl}?code=${code}`,
-      reward: this.settings.reward,
-    };
+    // El beneficio **vigente** (COPAYNI-133): es lo que recibiría quien use el enlace hoy, así
+    // que mostrar el del arranque le prometería un importe que ya no rige.
+    const [code, { linkBaseUrl, reward }] = await Promise.all([
+      this.referrals.codeOf(principal.userId),
+      this.rules.current(),
+    ]);
+    return { code, link: `${linkBaseUrl}?code=${code}`, reward };
   }
 }
 
@@ -49,16 +52,17 @@ export interface ReferralSummary {
 export class GetReferralSummaryUseCase {
   constructor(
     @Inject(REFERRALS) private readonly referrals: ReferralRepositoryPort,
-    @Inject(REFERRAL_SETTINGS) private readonly settings: ReferralSettings,
+    @Inject(REFERRAL_SETTINGS_RESOLVER) private readonly rules: ReferralSettingsResolverPort,
   ) {}
 
   async execute(
     principal: Principal,
     query: { limit?: number; cursor: string | null },
   ): Promise<ReferralSummary> {
-    const { currency } = this.settings.reward;
+    const { reward, maxRewardedInvites } = await this.rules.current();
+    const { currency } = reward;
     const [totals, invitees] = await Promise.all([
-      this.referrals.totalsOf(principal.userId, this.settings.maxRewardedInvites),
+      this.referrals.totalsOf(principal.userId, maxRewardedInvites),
       this.referrals.inviteesOf(principal.userId, query.limit ?? 20, query.cursor),
     ]);
     const earned = Money.of(totals.earned, currency);
@@ -97,7 +101,7 @@ export class ClaimReferralUseCase {
 
   constructor(
     @Inject(REFERRALS) private readonly referrals: ReferralRepositoryPort,
-    @Inject(REFERRAL_SETTINGS) private readonly settings: ReferralSettings,
+    @Inject(REFERRAL_SETTINGS_RESOLVER) private readonly rules: ReferralSettingsResolverPort,
   ) {}
 
   async execute(principal: Principal, rawCode: string): Promise<Money> {
@@ -108,9 +112,11 @@ export class ClaimReferralUseCase {
     if (await this.referrals.inviterOf(principal.userId)) throw new ReferralAlreadyClaimedError();
     if (await this.referrals.hasJoinedACircle(principal.userId))
       throw new ReferralNotEligibleError();
-    const claimed = await this.referrals.claim(principal.userId, inviterId, this.settings.reward);
+    // El beneficio vigente al reclamar, que es el que queda congelado en la fila (COPAYNI-130).
+    const { reward } = await this.rules.current();
+    const claimed = await this.referrals.claim(principal.userId, inviterId, reward);
     if (!claimed) throw new ReferralAlreadyClaimedError();
     this.logger.log({ event: 'referrals.claimed', inviteeId: principal.userId, inviterId });
-    return this.settings.reward;
+    return reward;
   }
 }

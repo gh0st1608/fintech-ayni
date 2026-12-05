@@ -5,7 +5,7 @@ import { type LocalDate } from '../../../../shared/domain/value-objects/local-da
 import { Period } from '../../../../shared/domain/value-objects/period';
 import { NotFoundError } from '../../../../shared/errors/app-error';
 import { type CycleState } from '../../domain/entities/circle-cycle';
-import { type SlotPricing, type SlotQuote } from '../../domain/services/slot-pricing';
+import { type SlotQuote, quoteOf } from '../../domain/services/slot-pricing';
 import { TurnSchedule } from '../../domain/services/turn-schedule';
 import { type CircleTerms } from '../../domain/value-objects/circle-terms';
 import { CIRCLE_REPOSITORY, type CircleRepositoryPort } from '../ports/circle-repository.port';
@@ -19,7 +19,6 @@ import {
   PAYMENTS_QUERY,
   type PaymentsQueryPort,
 } from '../ports/payments-query.port';
-import { SLOT_PRICING } from './get-available-slots.use-case';
 
 /** `paid`: ya cobró; `current`: cobra este mes; `upcoming`: más adelante; `vacant`: sin miembro. */
 export type TurnStatus = 'paid' | 'current' | 'upcoming' | 'vacant';
@@ -76,7 +75,6 @@ export class GetMyCircleUseCase {
     @Inject(CIRCLE_REPOSITORY) private readonly circles: CircleRepositoryPort,
     @Inject(MY_CIRCLE_CALENDAR) private readonly calendars: MyCircleCalendarPort,
     @Inject(PAYMENTS_QUERY) private readonly payments: PaymentsQueryPort,
-    @Inject(SLOT_PRICING) private readonly pricing: SlotPricing,
   ) {}
 
   async execute(principal: Principal, circleId: string): Promise<MyCircleDetail> {
@@ -127,7 +125,7 @@ export class GetMyCircleUseCase {
       circleId: circle.id,
       state: calendar.state,
       terms,
-      quote: this.pricing.quoteOf(terms, membership.position, membership.price),
+      quote: quoteOf(terms, membership.position, membership.price),
       currentPeriod,
       currentMonth,
       currentTurn,

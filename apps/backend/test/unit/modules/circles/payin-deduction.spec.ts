@@ -15,6 +15,8 @@ import { Period } from '@src/shared/domain/value-objects/period';
 import { TestClock } from '@test/support/create-test-app';
 import { InMemoryCircleCycleRepository } from '@test/support/in-memory-circle-cycle.repository';
 import {
+  cycleSettingsResolver,
+  pricingResolver,
   TEST_DELINQUENCY,
   TEST_FUND_SHARE_BPS,
   TEST_PRICING_RULES,
@@ -72,14 +74,14 @@ async function run(rules: SlotPricing) {
   const clock = new TestClock(at('2026-10-15'));
   const useCase = new AdvanceCircleCyclesUseCase(
     cycles,
-    rules,
-    {
+    pricingResolver(rules),
+    cycleSettingsResolver({
       dueDay: 5,
       timeZone: 'America/Lima',
       delinquency: TEST_DELINQUENCY,
       fundFeeShareBps: TEST_FUND_SHARE_BPS,
       startApprovalDays: 7,
-    },
+    }),
     payments,
     payments,
     clock,

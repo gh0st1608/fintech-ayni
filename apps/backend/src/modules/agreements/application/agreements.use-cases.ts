@@ -32,15 +32,17 @@ import {
 import { SignatureChallenge, type SignatureOutcome } from '../domain/signature-challenge';
 import { type AgreementData, hashOf, renderAgreement, templateVersion } from '../domain/templates';
 import {
-  AGREEMENT_SETTINGS,
   AGREEMENTS,
   type AgreementRepositoryPort,
   type NewAgreement,
-  type AgreementSettings,
   type ExpiredMembership,
   SIGNATURE_CHALLENGES,
   type SignatureChallengeRepositoryPort,
 } from './ports';
+import {
+  AGREEMENT_SETTINGS_RESOLVER,
+  type AgreementSettingsResolverPort,
+} from '../../parameters/application/agreement-settings-resolver';
 import { signatureError } from './signature-errors';
 
 /** Un acuerdo tal como lo ve la app: sin hashes, con el estado efectivo y lo que falta leer. */
@@ -79,7 +81,7 @@ const HOUR_MS = 60 * 60 * 1000;
 export class OpenAgreementsUseCase {
   constructor(
     @Inject(AGREEMENTS) private readonly agreements: AgreementRepositoryPort,
-    @Inject(AGREEMENT_SETTINGS) private readonly settings: AgreementSettings,
+    @Inject(AGREEMENT_SETTINGS_RESOLVER) private readonly settings: AgreementSettingsResolverPort,
     @Inject(CLOCK) private readonly clock: ClockPort,
   ) {}
 
@@ -89,7 +91,7 @@ export class OpenAgreementsUseCase {
     position: number;
     data: AgreementData;
   }): Promise<void> {
-    await this.agreements.create(this.render(props));
+    await this.agreements.create(await this.render(props));
   }
 
   /**
@@ -99,22 +101,25 @@ export class OpenAgreementsUseCase {
    * Devuelve si había algo que sustituir. Quien se unió antes de COPAYNI-89 no tiene acuerdos, y
    * no se le exige una firma retroactiva por el hecho de que su junta se reduzca.
    */
-  reissue(props: {
+  async reissue(props: {
     userId: string;
     circleId: string;
     position: number;
     data: AgreementData;
   }): Promise<boolean> {
-    return this.agreements.reissue(this.render(props));
+    return this.agreements.reissue(await this.render(props));
   }
 
-  private render(props: {
+  private async render(props: {
     userId: string;
     circleId: string;
     position: number;
     data: AgreementData;
-  }): NewAgreement {
+  }): Promise<NewAgreement> {
     const now = this.clock.now();
+    // El plazo **vigente** al abrir el documento (COPAYNI-133): queda en su fila, así que
+    // cambiarlo no mueve el vencimiento de nadie que ya esté esperando su firma.
+    const { signatureTtlHours } = await this.settings.current();
     const contractText = renderAgreement('contract', props.data);
     const noteText = renderAgreement('promissory_note', props.data);
     return {
@@ -130,7 +135,7 @@ export class OpenAgreementsUseCase {
       promissoryNoteText: noteText,
       promissoryNoteHash: hashOf(noteText),
       createdAt: now,
-      expiresAt: new Date(now.getTime() + this.settings.signatureTtlHours * HOUR_MS),
+      expiresAt: new Date(now.getTime() + signatureTtlHours * HOUR_MS),
     };
   }
 }

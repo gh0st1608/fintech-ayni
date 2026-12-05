@@ -56,7 +56,7 @@ describe('Back-office por cadencia sobre PostgreSQL (COPAYNI-118)', () => {
         circleId,
         userId,
         `key-${circleId}`,
-        seededPrice(TEST_PRICING, {
+        await seededPrice(TEST_PRICING, {
           payout: 1_200_000,
           turns: 4,
           position: 1,

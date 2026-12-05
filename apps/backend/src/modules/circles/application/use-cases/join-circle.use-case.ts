@@ -30,7 +30,7 @@ import {
 } from '../../domain/services/monthly-pay-in';
 import { TurnSchedule } from '../../domain/services/turn-schedule';
 import { assertSlotAllowed } from '../../domain/services/trust-policy';
-import { priceOf, type SlotPricing, type SlotQuote } from '../../domain/services/slot-pricing';
+import { priceOf, type SlotQuote, quoteOf } from '../../domain/services/slot-pricing';
 import { joinQuote } from '../../domain/services/vacancy';
 import { Cadence, type CadenceId } from '../../domain/value-objects/cadence';
 import { CircleTerms } from '../../domain/value-objects/circle-terms';
@@ -47,20 +47,25 @@ import {
   MEMBERSHIP_AGREEMENTS,
   type MembershipAgreementsPort,
 } from '../ports/membership-agreements.port';
-import { CIRCLE_TERMS, type CircleTermsSettings } from './circle-terms';
 import { agreementTermsFor } from './agreement-terms';
-import { CIRCLE_CYCLE, type CircleCycleSettings, delinquencyFor } from './cycle-settings';
+import {
+  CIRCLE_TERMS_RESOLVER,
+  type CircleTermsResolverPort,
+  CYCLE_SETTINGS_RESOLVER,
+  type CycleSettingsResolverPort,
+} from '../../../parameters/application/cycle-settings-resolver';
+import { type CircleCycleSettings, delinquencyFor } from './cycle-settings';
 import { TRUST_SETTINGS, type TrustSettings, trustProfileOf } from './trust';
 import {
   JOIN_CONFIG_REPOSITORY,
   type JoinConfigRepositoryPort,
 } from '../ports/join-config-repository.port';
-import {
-  CIRCLE_ASSIGNMENT,
-  type CircleAssignmentSettings,
-  SLOT_PRICING,
-} from './get-available-slots.use-case';
+import { CIRCLE_ASSIGNMENT, type CircleAssignmentSettings } from './get-available-slots.use-case';
 import { offeredPayout } from './offered-payout';
+import {
+  SLOT_PRICING_RESOLVER,
+  type SlotPricingResolverPort,
+} from '../../../parameters/application/slot-pricing-resolver';
 
 /**
  * El usuario fue expulsado por impago y no pagó lo vencido más el cargo por mora (COPAYNI-57).
@@ -135,24 +140,30 @@ export class JoinCircleUseCase {
   constructor(
     @Inject(JOIN_CONFIG_REPOSITORY) private readonly joinConfigs: JoinConfigRepositoryPort,
     @Inject(CIRCLE_REPOSITORY) private readonly circles: CircleRepositoryPort,
-    @Inject(SLOT_PRICING) private readonly pricing: SlotPricing,
+    @Inject(SLOT_PRICING_RESOLVER) private readonly pricing: SlotPricingResolverPort,
     @Inject(CIRCLE_ASSIGNMENT) private readonly assignment: CircleAssignmentSettings,
     @Inject(JOIN_ELIGIBILITY) private readonly eligibility: JoinEligibilityPort,
     @Inject(MEMBER_DEBTS) private readonly debts: MemberDebtsPort,
-    @Inject(CIRCLE_CYCLE)
-    private readonly cycle: Pick<
-      CircleCycleSettings,
-      'dueDay' | 'delinquency' | 'delinquencyByCadence'
-    >,
+    @Inject(CYCLE_SETTINGS_RESOLVER) private readonly cycleSettings: CycleSettingsResolverPort,
     @Inject(MEMBER_HISTORY) private readonly history: MemberHistoryPort,
     @Inject(TRUST_SETTINGS) private readonly trust: TrustSettings,
     @Inject(CURRENCIES) private readonly currencies: CurrencySettings,
     @Inject(CLOCK) private readonly clock: ClockPort,
-    @Inject(CIRCLE_TERMS) private readonly termsSettings: CircleTermsSettings,
+    @Inject(CIRCLE_TERMS_RESOLVER) private readonly termsSettings: CircleTermsResolverPort,
     @Inject(MEMBERSHIP_AGREEMENTS) private readonly agreements: MembershipAgreementsPort,
   ) {}
 
   async execute(command: JoinCircleCommand): Promise<JoinCircleResult> {
+    /*
+     * Una sola resolución para toda la unión (COPAYNI-133): el día de cobro, la morosidad y la
+     * versión de condiciones vigentes. Pedirlas una vez y pasarlas hacia abajo, en lugar de que
+     * cada ayudante las pida, mantiene coherente lo que se cotiza, lo que se valida y lo que se
+     * estampa en el documento, aunque alguien publique una versión a mitad de la petición.
+     */
+    const [settings, terms] = await Promise.all([
+      this.cycleSettings.current(),
+      this.termsSettings.current(),
+    ]);
     const previous = await this.previousJoin(command);
     if (previous) {
       await this.openAgreements(
@@ -161,11 +172,12 @@ export class JoinCircleUseCase {
         previous.terms,
         previous.membership.position,
         previous.quote,
+        settings,
       );
       return previous;
     }
     // Unos términos que no son los vigentes no valen: la app debe mostrar los nuevos.
-    if (command.termsVersion !== this.termsSettings.version) {
+    if (command.termsVersion !== terms.version) {
       throw new ValidationError('Acepta los términos vigentes del círculo', {
         termsVersion: 'outdated',
       });
@@ -179,12 +191,20 @@ export class JoinCircleUseCase {
     // Unirse por identificador es la otra puerta a una cadencia que la app no sabe mostrar.
     assertSupportedByClient(circle.terms.cadence, clientCadences(command.supportedCadences));
     const today = LocalDate.fromDate(this.clock.now(), this.assignment.timeZone);
-    const quote = joinQuote(this.pricing, circle, command.position, today, this.cycle.dueDay);
+    // Las reglas vigentes: unirse **crea** un precio, y es el momento en que un cambio
+    // publicado tiene que notarse (COPAYNI-133).
+    const quote = joinQuote(
+      await this.pricing.current(),
+      circle,
+      command.position,
+      today,
+      settings.dueDay,
+    );
     const applicant = await this.eligibility.applicantFor(command.userId);
     assertCanJoin(
       applicantIn(applicant, payout.currency, this.currencies.rates),
       payout,
-      await this.monthlyPayIn(command.userId, circle, quote, payout.currency),
+      await this.monthlyPayIn(command.userId, circle, quote, payout.currency, settings.dueDay),
     );
     const profile = await trustProfileOf(command.userId, this.eligibility, this.history);
     assertSlotAllowed(quote.type, profile, this.trust);
@@ -209,7 +229,7 @@ export class JoinCircleUseCase {
       throw new IdempotencyKeyReusedError();
     }
 
-    await this.openAgreements(userId, circle.id, circle.terms, position, quote);
+    await this.openAgreements(userId, circle.id, circle.terms, position, quote, settings);
 
     this.logger.log({
       event: 'circles.joined',
@@ -237,6 +257,8 @@ export class JoinCircleUseCase {
     terms: CircleTerms,
     position: number,
     quote: SlotQuote,
+    /** Resueltos por `execute`: el documento declara lo mismo que se cotizó (COPAYNI-133). */
+    settings: CircleCycleSettings,
   ): Promise<void> {
     return this.agreements.openFor({
       userId,
@@ -246,15 +268,22 @@ export class JoinCircleUseCase {
         terms,
         position,
         quote,
-        dueDay: this.cycle.dueDay,
+        dueDay: settings.dueDay,
         // La vigente, y no la que la junta tenga congelada (COPAYNI-130). Es un hueco conocido
         // para quien toma una vacante de una junta en curso: el motor le aplicará la congelada y
         // el pagaré declara la de hoy. No se arregla aquí porque `findByMembershipKey`, por donde
         // pasa el reintento con la misma clave, no lee el estado en curso: el reintento abriría
         // un pagaré distinto del original, que es peor que decir siempre lo mismo. Hace falta
-        // llevar la política congelada por todos los caminos que abren un pagaré. Hoy la
-        // diferencia es cero, porque nada cambia la política en caliente.
-        delinquency: delinquencyFor(this.cycle, terms.cadence),
+        // llevar la política congelada por todos los caminos que abren un pagaré, y la congelada
+        // no está en `Circle`: vive en `circles.delinquency_*` y solo la lee `StoredCycle`.
+        //
+        // **Esto deja de tener diferencia cero** (COPAYNI-133): antes la configuración del
+        // arranque y lo congelado coincidían siempre, así que el hueco era teórico. Ahora, en
+        // cuanto se publique una versión de `DELINQUENCY_GRACE_DAYS`, `LATE_FEE_BPS` o
+        // `EXPULSION_REFUND_PENALTY_BPS`, quien tome una vacante de una junta en curso firmará un
+        // pagaré que declara la nueva y el motor le aplicará la congelada. Es el requisito previo
+        // a publicar cualquiera de esas tres, y va al runbook de COPAYNI-139.
+        delinquency: delinquencyFor(settings, terms.cadence),
       }),
     });
   }
@@ -300,7 +329,7 @@ export class JoinCircleUseCase {
       circleId: circle.id,
       terms: circle.terms,
       membership,
-      quote: this.pricing.quoteOf(circle.terms, membership.position, membership.price),
+      quote: quoteOf(circle.terms, membership.position, membership.price),
       created: false,
     };
   }
@@ -319,17 +348,18 @@ export class JoinCircleUseCase {
     circle: Circle,
     quote: SlotQuote,
     currency: string,
+    dueDay: number,
   ): Promise<MonthlyPayIn[]> {
     const { rates } = this.currencies;
-    const joining = payInByMonth(quote.installments, this.scheduleOf(circle.terms));
+    const joining = payInByMonth(quote.installments, this.scheduleOf(circle.terms, dueDay));
     const parts = [joining];
     for (const member of await this.openMemberships(userId)) {
       // El círculo al que se une puede ser uno en el que ya está (tomar otra vacante no es el
       // caso: una persona ocupa un solo turno), así que no hay nada que descontar.
       const { terms, position, price } = member;
-      const { installments } = this.pricing.quoteOf(terms, position, price);
+      const { installments } = quoteOf(terms, position, price);
       const converted = installments.map((amount) => rates.convert(amount, currency, 'up'));
-      parts.push(payInByMonth(converted, this.scheduleOf(terms)));
+      parts.push(payInByMonth(converted, this.scheduleOf(terms, dueDay)));
     }
     return totalPayInByMonth(parts);
   }
@@ -351,13 +381,16 @@ export class JoinCircleUseCase {
     return found;
   }
 
-  /** El cronograma de cobro de una junta, que es quien sabe en qué mes vence cada turno. */
-  private scheduleOf(terms: CircleTerms): TurnSchedule {
+  /**
+   * El cronograma de cobro de una junta, que es quien sabe en qué mes vence cada turno. Recibe el
+   * día de cobro en lugar de pedirlo: lo resuelve `execute` una vez (COPAYNI-133).
+   */
+  private scheduleOf(terms: CircleTerms, dueDay: number): TurnSchedule {
     return TurnSchedule.forCollection({
       startsOn: terms.startsOn,
       cadence: terms.cadence,
       turns: terms.turns,
-      dueDay: this.cycle.dueDay,
+      dueDay,
     });
   }
 

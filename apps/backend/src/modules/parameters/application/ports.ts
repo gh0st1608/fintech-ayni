@@ -52,6 +52,13 @@ export interface BusinessParametersPort {
   valueOf(key: string): Promise<string>;
   /** El entero vigente hoy. Lanza si el parámetro no es de tipo entero. */
   integerOf(key: string): Promise<number>;
+  /**
+   * La lista o el mapa vigentes hoy, ya partidos por coma. El texto canónico de una lista es el
+   * mismo formato que la variable de entorno (`semanal:3,mensual:5`), así que quien la consume
+   * puede seguir usando los mismos parsers que usaba con la configuración. Una lista vacía es una
+   * lista vacía, no `['']`.
+   */
+  listOf(key: string): Promise<string[]>;
   /** De dónde salió el valor vigente, para el back-office y para diagnosticar. */
   sourceOf(key: string): Promise<{
     readonly definition: ParameterDefinition;

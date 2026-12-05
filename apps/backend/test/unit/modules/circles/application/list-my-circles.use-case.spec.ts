@@ -17,7 +17,7 @@ const OTHER_PRICING = new SlotPricing(
 
 function setup() {
   const circles = new InMemoryCircleRepository();
-  const useCase = new ListMyCirclesUseCase(circles, TEST_PRICING);
+  const useCase = new ListMyCirclesUseCase(circles);
   const addCircle = (id: string, startsOn: Period, position = 1, months = 6) => {
     const terms = CircleTerms.create({ payout: pen(30_000), months, startsOn });
     circles.add(

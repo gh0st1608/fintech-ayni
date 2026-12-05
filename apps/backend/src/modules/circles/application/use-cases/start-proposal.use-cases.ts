@@ -4,7 +4,7 @@ import { type Principal } from '../../../../shared/application/ports/access-toke
 import { CLOCK, type ClockPort } from '../../../../shared/application/ports/clock.port';
 import { LocalDate } from '../../../../shared/domain/value-objects/local-date';
 import { DomainError, NotFoundError } from '../../../../shared/errors/app-error';
-import { type SlotPricing, type SlotQuote } from '../../domain/services/slot-pricing';
+import { type SlotQuote } from '../../domain/services/slot-pricing';
 import { type StartDecision } from '../../domain/services/start-approval';
 import { SlotNotAllowedError, slotRestriction } from '../../domain/services/trust-policy';
 import { type CircleTerms } from '../../domain/value-objects/circle-terms';
@@ -15,10 +15,16 @@ import {
   type CircleStartProposalsPort,
   type MemberStartProposal,
 } from '../ports/start-proposals.port';
-import { CIRCLE_CYCLE, type CircleCycleSettings } from './cycle-settings';
+import {
+  CYCLE_SETTINGS_RESOLVER,
+  type CycleSettingsResolverPort,
+} from '../../../parameters/application/cycle-settings-resolver';
 import { startProposalChanged } from './start-proposal-errors';
-import { SLOT_PRICING } from './get-available-slots.use-case';
 import { TRUST_SETTINGS, trustProfileOf, type TrustSettings } from './trust';
+import {
+  SLOT_PRICING_RESOLVER,
+  type SlotPricingResolverPort,
+} from '../../../parameters/application/slot-pricing-resolver';
 
 /** Lo que ve un miembro para decidir (COPAYNI-62). */
 export interface StartProposalView {
@@ -36,17 +42,20 @@ export interface StartProposalView {
 export class ListStartProposalsUseCase {
   constructor(
     @Inject(CIRCLE_START_PROPOSALS) private readonly proposals: CircleStartProposalsPort,
-    @Inject(SLOT_PRICING) private readonly pricing: SlotPricing,
+    @Inject(SLOT_PRICING_RESOLVER) private readonly pricing: SlotPricingResolverPort,
   ) {}
 
   async execute({ userId }: Principal): Promise<StartProposalView[]> {
-    const proposals = await this.proposals.listFor(userId);
+    const [proposals, pricing] = await Promise.all([
+      this.proposals.listFor(userId),
+      this.pricing.current(),
+    ]);
     return proposals.map((proposal) => ({
       circleId: proposal.circleId,
       round: proposal.round,
       current: proposal.current,
       proposed: proposal.proposed,
-      quote: this.pricing.quote(proposal.proposed, proposal.position),
+      quote: pricing.quote(proposal.proposed, proposal.position),
       respondBy: proposal.respondBy.toString(),
       decision: proposal.decision,
     }));
@@ -65,11 +74,11 @@ export class RespondStartProposalUseCase {
 
   constructor(
     @Inject(CIRCLE_START_PROPOSALS) private readonly proposals: CircleStartProposalsPort,
-    @Inject(SLOT_PRICING) private readonly pricing: SlotPricing,
+    @Inject(SLOT_PRICING_RESOLVER) private readonly pricing: SlotPricingResolverPort,
     @Inject(JOIN_ELIGIBILITY) private readonly eligibility: JoinEligibilityPort,
     @Inject(MEMBER_HISTORY) private readonly history: MemberHistoryPort,
     @Inject(TRUST_SETTINGS) private readonly trust: TrustSettings,
-    @Inject(CIRCLE_CYCLE) private readonly settings: CircleCycleSettings,
+    @Inject(CYCLE_SETTINGS_RESOLVER) private readonly cycleSettings: CycleSettingsResolverPort,
     @Inject(CLOCK) private readonly clock: ClockPort,
   ) {}
 
@@ -88,7 +97,8 @@ export class RespondStartProposalUseCase {
         'START_PROPOSAL_NOT_FOUND',
       );
     }
-    const today = LocalDate.fromDate(this.clock.now(), this.settings.timeZone);
+    const { timeZone } = await this.cycleSettings.current();
+    const today = LocalDate.fromDate(this.clock.now(), timeZone);
     if (proposal.respondBy.isBefore(today)) {
       throw new DomainError('START_PROPOSAL_EXPIRED', 'El plazo para responder ya venció');
     }
@@ -105,7 +115,7 @@ export class RespondStartProposalUseCase {
   }
 
   private async assertTrusted(userId: string, proposal: MemberStartProposal): Promise<void> {
-    const type = this.pricing.typeOf(proposal.position, proposal.proposed.months);
+    const type = (await this.pricing.current()).typeOf(proposal.position, proposal.proposed.months);
     const profile = await trustProfileOf(userId, this.eligibility, this.history);
     const restriction = slotRestriction(type, profile, this.trust);
     if (restriction) throw new SlotNotAllowedError(restriction);

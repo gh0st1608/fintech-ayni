@@ -14,7 +14,13 @@ import { LocalDate } from '@src/shared/domain/value-objects/local-date';
 import { Money } from '@src/shared/domain/value-objects/money';
 import { TestClock } from '@test/support/create-test-app';
 import { InMemoryCircleRepository } from '@test/support/in-memory-circle.repository';
-import { ELIGIBLE, historyWith, TEST_TRUST } from '@test/support/join-circle.fixture';
+import {
+  cycleSettingsResolver,
+  ELIGIBLE,
+  historyWith,
+  pricingResolver,
+  TEST_TRUST,
+} from '@test/support/join-circle.fixture';
 
 /**
  * La cadencia en la clave de emparejamiento (COPAYNI-114).
@@ -56,7 +62,7 @@ function setup(settings: Partial<CircleAssignmentSettings> = {}) {
   const useCase = new GetAvailableSlotsUseCase(
     { getForUser: () => Promise.resolve(JOIN_CONFIG) },
     circles,
-    PRICING,
+    pricingResolver(PRICING),
     {
       strategy: 'fill_oldest',
       cadences: [Cadence.monthly],
@@ -64,7 +70,7 @@ function setup(settings: Partial<CircleAssignmentSettings> = {}) {
       timeZone: 'America/Lima',
       ...settings,
     },
-    { dueDay: 5 },
+    cycleSettingsResolver({ dueDay: 5 }),
     { applicantFor: () => Promise.resolve(ELIGIBLE) },
     historyWith(1),
     TEST_TRUST,

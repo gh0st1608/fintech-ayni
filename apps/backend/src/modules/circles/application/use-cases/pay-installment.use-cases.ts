@@ -14,14 +14,17 @@ import {
   PaymentRejectedError,
 } from '../../../payments/application/use-cases/charge-installment.use-case';
 import { CircleCycle } from '../../domain/entities/circle-cycle';
-import { type SlotPricing } from '../../domain/services/slot-pricing';
+import { quoteOf } from '../../domain/services/slot-pricing';
 import {
   CIRCLE_CYCLE_REPOSITORY,
   type CircleCycleRepositoryPort,
 } from '../ports/circle-cycle-repository.port';
 import { PAYMENTS_QUERY, type PaymentsQueryPort } from '../ports/payments-query.port';
-import { CIRCLE_CYCLE, type CircleCycleSettings, delinquencyFor } from './cycle-settings';
-import { SLOT_PRICING } from './get-available-slots.use-case';
+import {
+  CYCLE_SETTINGS_RESOLVER,
+  type CycleSettingsResolverPort,
+} from '../../../parameters/application/cycle-settings-resolver';
+import { delinquencyFor } from './cycle-settings';
 import { ReferralDiscounts } from './referral-discounts';
 
 /** La cuota no se puede pagar: ya está pagada, la cubre el fondo o la retención, o fue expulsado. */
@@ -43,25 +46,26 @@ export class InstallmentSettlement {
 
   constructor(
     @Inject(CIRCLE_CYCLE_REPOSITORY) private readonly cycles: CircleCycleRepositoryPort,
-    @Inject(SLOT_PRICING) private readonly pricing: SlotPricing,
-    @Inject(CIRCLE_CYCLE) private readonly settings: CircleCycleSettings,
+    @Inject(CYCLE_SETTINGS_RESOLVER) private readonly cycleSettings: CycleSettingsResolverPort,
   ) {}
 
   async markPaid(circleId: string, installmentId: string, paymentId: string): Promise<PaidOutcome> {
     let outcome: PaidOutcome = 'not_payable';
+    // Antes del cerrojo: dentro la devolución es sincrónica (COPAYNI-133).
+    const settings = await this.cycleSettings.current();
     await this.cycles.withLock(
       circleId,
       (stored) => {
         const cycle = CircleCycle.restore({
           ...stored,
-          dueDay: this.settings.dueDay,
+          dueDay: settings.dueDay,
           // La congelada en la junta (COPAYNI-130); si falta, la vigente.
-          delinquency: stored.delinquency ?? delinquencyFor(this.settings, stored.terms.cadence),
-          fund: { balance: stored.fundBalance, feeShareBps: this.settings.fundFeeShareBps },
+          delinquency: stored.delinquency ?? delinquencyFor(settings, stored.terms.cadence),
+          fund: { balance: stored.fundBalance, feeShareBps: settings.fundFeeShareBps },
           members: stored.members.map(({ userId, position, price, deductPayIn }) => ({
             userId,
             position,
-            quote: this.pricing.quoteOf(stored.terms, position, price),
+            quote: quoteOf(stored.terms, position, price),
             deductPayInFromPayout: deductPayIn ?? false,
           })),
         });

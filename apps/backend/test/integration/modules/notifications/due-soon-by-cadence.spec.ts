@@ -53,7 +53,7 @@ describe('Recordatorio por cadencia sobre PostgreSQL (COPAYNI-120)', () => {
         circleId,
         userId,
         `key-${circleId}`,
-        seededPrice(TEST_PRICING, {
+        await seededPrice(TEST_PRICING, {
           payout: 1_200_000,
           turns: props.turns ?? 4,
           position: 1,

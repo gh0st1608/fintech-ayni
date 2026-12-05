@@ -4,13 +4,16 @@ import { CLOCK, type ClockPort } from '../../../../shared/application/ports/cloc
 import { LocalDate } from '../../../../shared/domain/value-objects/local-date';
 import { ValidationError } from '../../../../shared/errors/app-error';
 import { CircleCycle, type CycleState } from '../../domain/entities/circle-cycle';
-import { type SlotPricing } from '../../domain/services/slot-pricing';
+import { quoteOf } from '../../domain/services/slot-pricing';
 import {
   CIRCLE_CYCLE_REPOSITORY,
   type CircleCycleRepositoryPort,
 } from '../ports/circle-cycle-repository.port';
-import { CIRCLE_CYCLE, type CircleCycleSettings, delinquencyFor } from './cycle-settings';
-import { SLOT_PRICING } from './get-available-slots.use-case';
+import {
+  CYCLE_SETTINGS_RESOLVER,
+  type CycleSettingsResolverPort,
+} from '../../../parameters/application/cycle-settings-resolver';
+import { delinquencyFor } from './cycle-settings';
 
 export interface SetCirclePauseCommand {
   circleId: string;
@@ -40,29 +43,31 @@ export class SetCirclePauseUseCase {
 
   constructor(
     @Inject(CIRCLE_CYCLE_REPOSITORY) private readonly cycles: CircleCycleRepositoryPort,
-    @Inject(SLOT_PRICING) private readonly pricing: SlotPricing,
-    @Inject(CIRCLE_CYCLE) private readonly settings: CircleCycleSettings,
+    @Inject(CYCLE_SETTINGS_RESOLVER) private readonly cycleSettings: CycleSettingsResolverPort,
     @Inject(CLOCK) private readonly clock: ClockPort,
   ) {}
 
   async execute(command: SetCirclePauseCommand): Promise<SetCirclePauseResult> {
     const reason = command.reason.trim();
     if (!reason) throw new ValidationError('El motivo es obligatorio', { reason: 'required' });
-    const today = LocalDate.fromDate(this.clock.now(), this.settings.timeZone);
+    // Se resuelven **antes** del cerrojo: dentro es una devolución sincrónica y, sobre todo, la
+    // pausa no debe depender de una lectura hecha a mitad de la transacción (COPAYNI-133).
+    const settings = await this.cycleSettings.current();
+    const today = LocalDate.fromDate(this.clock.now(), settings.timeZone);
     let result: SetCirclePauseResult | null = null;
     await this.cycles.withLock(
       command.circleId,
       (stored) => {
         const cycle = CircleCycle.restore({
           ...stored,
-          dueDay: this.settings.dueDay,
+          dueDay: settings.dueDay,
           // La congelada en la junta (COPAYNI-130); si falta, la vigente.
-          delinquency: stored.delinquency ?? delinquencyFor(this.settings, stored.terms.cadence),
-          fund: { balance: stored.fundBalance, feeShareBps: this.settings.fundFeeShareBps },
+          delinquency: stored.delinquency ?? delinquencyFor(settings, stored.terms.cadence),
+          fund: { balance: stored.fundBalance, feeShareBps: settings.fundFeeShareBps },
           members: stored.members.map(({ userId, position, price, deductPayIn }) => ({
             userId,
             position,
-            quote: this.pricing.quoteOf(stored.terms, position, price),
+            quote: quoteOf(stored.terms, position, price),
             deductPayInFromPayout: deductPayIn ?? false,
           })),
         });

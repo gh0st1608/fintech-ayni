@@ -20,7 +20,7 @@ import { hashOf, renderAgreement } from '@src/modules/agreements/domain/template
 import { Money } from '@src/shared/domain/value-objects/money';
 import { Period } from '@src/shared/domain/value-objects/period';
 import { TestClock } from '@test/support/create-test-app';
-import { TEST_PRICING } from '@test/support/join-circle.fixture';
+import { agreementSettingsResolver, TEST_PRICING } from '@test/support/join-circle.fixture';
 import { insertTestUser, openTestDatabase } from '@test/support/test-database';
 
 const pen = (major: number) => Money.of(major * 100, 'PEN');
@@ -107,7 +107,7 @@ describe('Acuerdos de firma sobre PostgreSQL (COPAYNI-89)', () => {
       termsVersion: 'v1',
     });
     await circles.create(circle);
-    await new OpenAgreementsUseCase(agreements, { signatureTtlHours: 48 }, clock).execute({
+    await new OpenAgreementsUseCase(agreements, agreementSettingsResolver(48), clock).execute({
       userId,
       circleId: circle.id,
       position: 3,
@@ -185,7 +185,7 @@ describe('Acuerdos de firma sobre PostgreSQL (COPAYNI-89)', () => {
     clock.set(AFTER_TTL);
     const release = new ReleaseUnsignedMembershipsUseCase(
       new MembershipAgreementsAdapter(
-        new OpenAgreementsUseCase(agreements, { signatureTtlHours: 48 }, clock),
+        new OpenAgreementsUseCase(agreements, agreementSettingsResolver(48), clock),
         new ExpireAgreementsUseCase(agreements, clock),
         agreements,
       ),

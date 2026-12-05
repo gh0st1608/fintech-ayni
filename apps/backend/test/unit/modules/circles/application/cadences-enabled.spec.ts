@@ -13,6 +13,8 @@ import { InMemoryCircleCycleRepository } from '@test/support/in-memory-circle-cy
 import { InMemoryCircleRepository } from '@test/support/in-memory-circle.repository';
 import {
   createJoinCircleUseCase,
+  cycleSettingsResolver,
+  pricingResolver,
   TEST_DELINQUENCY,
   TEST_FUND_SHARE_BPS,
   TEST_PRICING,
@@ -126,14 +128,14 @@ describe('Cadencias habilitadas (COPAYNI-121)', () => {
     const clock = new TestClock(new Date('2026-11-04T17:00:00Z'));
     const advance = new AdvanceCircleCyclesUseCase(
       cycles,
-      TEST_PRICING,
-      {
+      pricingResolver(TEST_PRICING),
+      cycleSettingsResolver({
         dueDay: 5,
         timeZone: 'America/Lima',
         delinquency: TEST_DELINQUENCY,
         fundFeeShareBps: TEST_FUND_SHARE_BPS,
         startApprovalDays: 7,
-      },
+      }),
       payments,
       payments,
       clock,

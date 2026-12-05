@@ -14,6 +14,25 @@ import {
 } from '../circles/application/ports/staff-approvals.port';
 import { SqlStaffApprovals } from '../circles/infrastructure/persistence/typeorm/sql-staff-approvals';
 import { PARAMETER_IMPACT } from './application/impact.port';
+import { SLOT_PRICING_RESOLVER, SlotPricingResolver } from './application/slot-pricing-resolver';
+import {
+  SAVING_CATALOG_RESOLVER,
+  SavingCatalogResolver,
+} from './application/saving-catalog-resolver';
+import {
+  REFERRAL_SETTINGS_RESOLVER,
+  ReferralSettingsResolver,
+} from './application/referral-settings-resolver';
+import {
+  CIRCLE_TERMS_RESOLVER,
+  CircleTermsResolver,
+  CYCLE_SETTINGS_RESOLVER,
+  CycleSettingsResolver,
+} from './application/cycle-settings-resolver';
+import {
+  AGREEMENT_SETTINGS_RESOLVER,
+  AgreementSettingsResolver,
+} from './application/agreement-settings-resolver';
 import { ListBusinessParametersUseCase } from './application/list-parameters.use-case';
 import {
   DecideParameterChangeUseCase,
@@ -58,6 +77,24 @@ import {
       }),
     },
     { provide: BUSINESS_PARAMETERS, useClass: BusinessParametersService },
+    /*
+     * Las reglas de precio vigentes (COPAYNI-133, paso 3). Vive aquí y no en `circles` porque
+     * depende del puerto de parámetros; `circles` la consume importando este módulo.
+     */
+    { provide: SLOT_PRICING_RESOLVER, useClass: SlotPricingResolver },
+    /*
+     * El catálogo de ahorro y las reglas de referidos, por el mismo motivo y con la misma
+     * frontera: lo que ya se congeló en una suscripción o en un referido no pasa por aquí.
+     */
+    { provide: SAVING_CATALOG_RESOLVER, useClass: SavingCatalogResolver },
+    { provide: REFERRAL_SETTINGS_RESOLVER, useClass: ReferralSettingsResolver },
+    /*
+     * El grupo B del catálogo, el que el motor relee: la configuración del ciclo, la versión de
+     * condiciones y el plazo de firma. Lo que una junta ya congeló no pasa por aquí.
+     */
+    { provide: CYCLE_SETTINGS_RESOLVER, useClass: CycleSettingsResolver },
+    { provide: CIRCLE_TERMS_RESOLVER, useClass: CircleTermsResolver },
+    { provide: AGREEMENT_SETTINGS_RESOLVER, useClass: AgreementSettingsResolver },
     BusinessParametersService,
     ListBusinessParametersUseCase,
     { provide: PARAMETER_IMPACT, useClass: SqlParameterImpact },
@@ -80,6 +117,16 @@ import {
     ListParameterProposalsUseCase,
     ListParameterVersionsUseCase,
   ],
-  exports: [BUSINESS_PARAMETERS, PARAMETER_VERSIONS, BusinessParametersService],
+  exports: [
+    BUSINESS_PARAMETERS,
+    PARAMETER_VERSIONS,
+    SLOT_PRICING_RESOLVER,
+    SAVING_CATALOG_RESOLVER,
+    REFERRAL_SETTINGS_RESOLVER,
+    CYCLE_SETTINGS_RESOLVER,
+    CIRCLE_TERMS_RESOLVER,
+    AGREEMENT_SETTINGS_RESOLVER,
+    BusinessParametersService,
+  ],
 })
 export class ParametersModule {}

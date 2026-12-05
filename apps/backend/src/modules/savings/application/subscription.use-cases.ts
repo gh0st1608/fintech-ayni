@@ -23,7 +23,10 @@ import {
   USER_REPOSITORY,
   type UserRepositoryPort,
 } from '../../users/application/ports/user-repository.port';
-import { type SavingCatalog } from '../domain/saving-catalog';
+import {
+  SAVING_CATALOG_RESOLVER,
+  type SavingCatalogResolverPort,
+} from '../../parameters/application/saving-catalog-resolver';
 import {
   contributionDates,
   payoutPeriodAfter,
@@ -32,7 +35,7 @@ import {
   type SavingSubscription,
   SubscriptionKeyReusedError,
 } from '../domain/saving-subscription';
-import { SAVING_CATALOG, SAVING_SETTINGS, type SavingSettings } from './saving.use-cases';
+import { SAVING_SETTINGS, type SavingSettings } from './saving.use-cases';
 
 export const SAVING_SUBSCRIPTIONS = Symbol('SAVING_SUBSCRIPTIONS');
 
@@ -118,7 +121,9 @@ export class SubscribeToSavingPlanUseCase {
 
   constructor(
     @Inject(SAVING_SUBSCRIPTIONS) private readonly subscriptions: SavingSubscriptionsPort,
-    @Inject(SAVING_CATALOG) private readonly catalog: SavingCatalog,
+    /* El catálogo **vigente** (COPAYNI-133): suscribirse congela el cashback de la cotización
+     * en `cashback_amount`, así que esta es la lectura que decide qué se congela. */
+    @Inject(SAVING_CATALOG_RESOLVER) private readonly catalogs: SavingCatalogResolverPort,
     @Inject(SAVING_SETTINGS) private readonly settings: SavingSettings,
     @Inject(PAYMENT_GATEWAY) private readonly gateway: PaymentGatewayPort,
     @Inject(SAVED_CARDS) private readonly cards: SavedCardRepositoryPort,
@@ -147,7 +152,7 @@ export class SubscribeToSavingPlanUseCase {
 
     const now = this.clock.now();
     const today = LocalDate.fromDate(now, this.settings.timeZone).toString();
-    const quote = this.catalog.quote(
+    const quote = (await this.catalogs.current()).quote(
       input.planId,
       input.months,
       Period.fromDate(now, this.settings.timeZone),

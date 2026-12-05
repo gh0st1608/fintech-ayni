@@ -71,6 +71,14 @@ export class BusinessParametersService implements BusinessParametersPort {
     return parsed;
   }
 
+  async listOf(key: string): Promise<string[]> {
+    const { definition, value } = await this.sourceOf(key);
+    if (definition.type !== 'list' && definition.type !== 'map') {
+      throw new ParameterTypeMismatchError(key, 'list');
+    }
+    return value === '' ? [] : value.split(',').map((entry) => entry.trim());
+  }
+
   async sourceOf(key: string): Promise<{
     definition: ParameterDefinition;
     value: string;

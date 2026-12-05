@@ -113,7 +113,7 @@ describe('El día del turno en SQL coincide con el dominio (COPAYNI-120)', () =>
           userId,
           position,
           randomUUID(),
-          seededPrice(TEST_PRICING, { payout: 1_200_000, turns: 4, position, cadence }),
+          await seededPrice(TEST_PRICING, { payout: 1_200_000, turns: 4, position, cadence }),
         ],
       );
       return userId;

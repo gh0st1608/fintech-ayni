@@ -19,6 +19,8 @@ import { Period } from '@src/shared/domain/value-objects/period';
 import { TestClock } from '@test/support/create-test-app';
 import { InMemoryCircleCycleRepository } from '@test/support/in-memory-circle-cycle.repository';
 import {
+  cycleSettingsResolver,
+  pricingResolver,
   TEST_DELINQUENCY,
   TEST_FUND_SHARE_BPS,
   TEST_PRICING_RULES,
@@ -286,14 +288,14 @@ describe('Una junta guardada antes de la épica recorre su ciclo igual (COPAYNI-
     const clock = new TestClock(at('2027-01-01'));
     const advance = new AdvanceCircleCyclesUseCase(
       cycles,
-      PRICING,
-      {
+      pricingResolver(PRICING),
+      cycleSettingsResolver({
         dueDay: DUE_DAY,
         timeZone: 'America/Lima',
         delinquency: TEST_DELINQUENCY,
         fundFeeShareBps: TEST_FUND_SHARE_BPS,
         startApprovalDays: 7,
-      },
+      }),
       contributions ?? payments,
       payments,
       clock,

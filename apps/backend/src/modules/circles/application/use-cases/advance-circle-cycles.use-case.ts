@@ -5,7 +5,7 @@ import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { CLOCK, type ClockPort } from '../../../../shared/application/ports/clock.port';
 import { LocalDate } from '../../../../shared/domain/value-objects/local-date';
 import { CircleCycle, type PeriodClose } from '../../domain/entities/circle-cycle';
-import { type SlotPricing } from '../../domain/services/slot-pricing';
+import { type SlotPricing, quoteOf } from '../../domain/services/slot-pricing';
 import { TurnSchedule } from '../../domain/services/turn-schedule';
 import {
   newPositions,
@@ -32,10 +32,17 @@ import {
   type MembershipAgreementsPort,
 } from '../ports/membership-agreements.port';
 import { agreementTermsFor } from './agreement-terms';
-import { CIRCLE_CYCLE, type CircleCycleSettings, delinquencyFor } from './cycle-settings';
-import { SLOT_PRICING } from './get-available-slots.use-case';
+import {
+  CYCLE_SETTINGS_RESOLVER,
+  type CycleSettingsResolverPort,
+} from '../../../parameters/application/cycle-settings-resolver';
+import { type CircleCycleSettings, delinquencyFor } from './cycle-settings';
+import {
+  SLOT_PRICING_RESOLVER,
+  type SlotPricingResolverPort,
+} from '../../../parameters/application/slot-pricing-resolver';
 
-export { CIRCLE_CYCLE, type CircleCycleSettings } from './cycle-settings';
+export { type CircleCycleSettings } from './cycle-settings';
 
 export interface AdvanceCyclesResult {
   advanced: number;
@@ -76,8 +83,8 @@ export class AdvanceCircleCyclesUseCase {
 
   constructor(
     @Inject(CIRCLE_CYCLE_REPOSITORY) private readonly cycles: CircleCycleRepositoryPort,
-    @Inject(SLOT_PRICING) private readonly pricing: SlotPricing,
-    @Inject(CIRCLE_CYCLE) private readonly settings: CircleCycleSettings,
+    @Inject(SLOT_PRICING_RESOLVER) private readonly pricing: SlotPricingResolverPort,
+    @Inject(CYCLE_SETTINGS_RESOLVER) private readonly cycleSettings: CycleSettingsResolverPort,
     @Inject(CONTRIBUTIONS) private readonly contributions: ContributionsPort,
     @Inject(DISBURSEMENTS) private readonly disbursements: DisbursementsPort,
     @Inject(CLOCK) private readonly clock: ClockPort,
@@ -92,7 +99,14 @@ export class AdvanceCircleCyclesUseCase {
 
   async execute(): Promise<AdvanceCyclesResult> {
     const startedAt = this.clock.now();
-    const today = LocalDate.fromDate(startedAt, this.settings.timeZone);
+    /*
+     * Una sola resolución para toda la corrida (COPAYNI-133, grupo B). Pedirla una vez y pasarla
+     * hacia abajo, y no por junta, es lo que mantiene el coste de la corrida independiente del
+     * número de juntas; y, sobre todo, una corrida entera avanza con los mismos valores aunque
+     * alguien publique una versión mientras está en marcha.
+     */
+    const settings = await this.cycleSettings.current();
+    const today = LocalDate.fromDate(startedAt, settings.timeZone);
     const result: AdvanceCyclesResult = { advanced: 0, locked: 0, failed: 0 };
     const failures: CycleRunFailure[] = [];
     for (const circleId of await this.cycles.listToAdvance(today.period)) {
@@ -104,7 +118,7 @@ export class AdvanceCircleCyclesUseCase {
         // porque sustituir es idempotente por el estado del acuerdo vigente.
         const reissues: ReissuePlan[] = [];
         const advanced = await this.cycles.withLock(circleId, (stored) =>
-          this.advance(stored, today, reissues),
+          this.advance(stored, today, settings, reissues),
         );
         if (advanced) await this.reissueAgreements(reissues);
         result[advanced ? 'advanced' : 'locked'] += 1;
@@ -147,6 +161,7 @@ export class AdvanceCircleCyclesUseCase {
     cycle: CircleCycle,
     members: number,
     today: LocalDate,
+    settings: CircleCycleSettings,
     leaving: readonly string[] = [],
   ): void {
     const terms = reducedTerms(cycle.terms, members);
@@ -155,7 +170,7 @@ export class AdvanceCircleCyclesUseCase {
       this.logger.warn({ event: 'circles.cycle.cancelled', circleId: cycle.circleId });
       return;
     }
-    const respondBy = today.addDays(this.settings.startApprovalDays);
+    const respondBy = today.addDays(settings.startApprovalDays);
     cycle.proposeStart(terms, respondBy, leaving);
     // Sin notificaciones todavía (pending-scope D6): el aviso es la propuesta en la app.
     this.logger.log({
@@ -172,6 +187,8 @@ export class AdvanceCircleCyclesUseCase {
     cycle: CircleCycle,
     approval: StartApproval,
     today: LocalDate,
+    pricing: SlotPricing,
+    settings: CircleCycleSettings,
     reissues: ReissuePlan[] = [],
   ): boolean {
     const { circleId } = cycle;
@@ -185,10 +202,10 @@ export class AdvanceCircleCyclesUseCase {
     }
     if (outcome.status === 'reopen') {
       const leaving = memberIds.filter((userId) => !outcome.staying.includes(userId));
-      this.propose(cycle, outcome.staying.length, today, leaving);
+      this.propose(cycle, outcome.staying.length, today, settings, leaving);
       return false;
     }
-    this.startReduced(cycle, approval, today, reissues);
+    this.startReduced(cycle, approval, today, pricing, settings, reissues);
     this.logger.log({ event: 'circles.cycle.started', circleId, members: memberIds.length });
     return true;
   }
@@ -205,6 +222,9 @@ export class AdvanceCircleCyclesUseCase {
     cycle: CircleCycle,
     approval: StartApproval,
     today: LocalDate,
+    /** Las reglas vigentes: arrancar reducida **recotiza** (decisión del PO del 2026-12-03). */
+    pricing: SlotPricing,
+    settings: CircleCycleSettings,
     reissues: ReissuePlan[] = [],
   ): void {
     const { cadence, turns, payout } = approval.terms;
@@ -216,7 +236,7 @@ export class AdvanceCircleCyclesUseCase {
       startsOn,
       cadence,
       turns,
-      dueDay: this.settings.dueDay,
+      dueDay: settings.dueDay,
     }).dueOn(1);
     const terms = CircleTerms.create({
       payout,
@@ -227,7 +247,7 @@ export class AdvanceCircleCyclesUseCase {
     const positions = newPositions(cycle.members);
     const members = cycle.members.map((member) => {
       const position = positions.get(member.userId)!;
-      return { ...member, position, quote: this.pricing.quote(terms, position) };
+      return { ...member, position, quote: pricing.quote(terms, position) };
     });
     cycle.startReduced(terms, members, randomUUID);
     // Reducir cambia el pozo, los turnos, el turno de cada uno y las fechas de vencimiento, y con
@@ -242,7 +262,7 @@ export class AdvanceCircleCyclesUseCase {
           terms,
           position: member.position,
           quote: member.quote,
-          dueDay: this.settings.dueDay,
+          dueDay: settings.dueDay,
           delinquency: cycle.delinquencyPolicy,
         }),
       });
@@ -279,25 +299,30 @@ export class AdvanceCircleCyclesUseCase {
   private async advance(
     stored: StoredCycle,
     today: LocalDate,
+    settings: CircleCycleSettings,
     reissues: ReissuePlan[] = [],
   ): Promise<CircleCycle> {
     const { circleId, terms } = stored;
     const cycle = CircleCycle.restore({
       ...stored,
-      dueDay: this.settings.dueDay,
+      dueDay: settings.dueDay,
       // La política de la junta si ya la tiene congelada (COPAYNI-130); si no, la vigente, que es
       // la que esa junta venía usando. El `save` la fija en la primera corrida.
-      delinquency: stored.delinquency ?? delinquencyFor(this.settings, terms.cadence),
-      fund: { balance: stored.fundBalance, feeShareBps: this.settings.fundFeeShareBps },
+      delinquency: stored.delinquency ?? delinquencyFor(settings, terms.cadence),
+      fund: { balance: stored.fundBalance, feeShareBps: settings.fundFeeShareBps },
       members: stored.members.map(({ userId, position, price, deductPayIn }) => ({
         userId,
         position,
-        quote: this.pricing.quoteOf(terms, position, price),
+        quote: quoteOf(terms, position, price),
         deductPayInFromPayout: deductPayIn ?? false,
       })),
     });
     if (cycle.state === 'approving') {
-      if (!this.resolveApproval(cycle, stored.approval!, today, reissues)) return cycle;
+      // Las reglas **vigentes**, y solo aquí: arrancar reducida recotiza (COPAYNI-130), que es lo
+      // único de esta corrida que cotiza algo nuevo. El resto lee precios congelados y no las pide.
+      const pricing = await this.pricing.current();
+      if (!this.resolveApproval(cycle, stored.approval!, today, pricing, settings, reissues))
+        return cycle;
     }
     if (cycle.isStartDue(today)) {
       const missing = cycle.missingMembers();
@@ -309,7 +334,7 @@ export class AdvanceCircleCyclesUseCase {
           members: cycle.members.length,
           missing,
         });
-        this.propose(cycle, cycle.members.length, today);
+        this.propose(cycle, cycle.members.length, today, settings);
         return cycle;
       }
       cycle.start(randomUUID);

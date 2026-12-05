@@ -13,6 +13,8 @@ const CATALOG = SavingCatalog.create({
   plans: parsePlans('gold:3000000,lite:300000,diamond:10000000', 'PEN'),
   cashbackBps: parseCashback('24:2000,6:500,12:1000'),
 });
+/** El resolutor del catálogo: en la prueba es una constante (COPAYNI-133). */
+const CATALOGS = { current: () => Promise.resolve(CATALOG) };
 
 describe('Catálogo de ahorro (COPAYNI-32 y 33)', () => {
   it('lista los planes del menor al mayor con su cashback máximo', () => {
@@ -59,13 +61,13 @@ describe('Catálogo de ahorro (COPAYNI-32 y 33)', () => {
     }
   });
 
-  it('el plan empieza el mes siguiente al actual, en la zona horaria del negocio', () => {
+  it('el plan empieza el mes siguiente al actual, en la zona horaria del negocio', async () => {
     // 1 de diciembre a las 03:00 UTC: en Lima todavía es 30 de noviembre.
     const useCase = new QuoteSavingPlanUseCase(
-      CATALOG,
+      CATALOGS,
       { timeZone: 'America/Lima', startOffsetMonths: 1 },
       new TestClock(new Date('2026-12-01T03:00:00Z')),
     );
-    expect(useCase.execute('lite', 12).startsOn).toEqual(Period.of(2026, 12));
+    expect((await useCase.execute('lite', 12)).startsOn).toEqual(Period.of(2026, 12));
   });
 });

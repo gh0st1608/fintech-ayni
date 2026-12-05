@@ -10,6 +10,10 @@ import {
   type Circle,
   CircleAlreadyStartedError,
 } from '../../domain/entities/circle';
+import {
+  SLOT_PRICING_RESOLVER,
+  type SlotPricingResolverPort,
+} from '../../../parameters/application/slot-pricing-resolver';
 import { type SlotPricing, type SlotQuote } from '../../domain/services/slot-pricing';
 import { nextStart } from '../../domain/services/circle-start';
 import { assertSupportedByClient, requestedCadence } from '../../domain/services/client-capability';
@@ -24,16 +28,15 @@ import {
   JOIN_CONFIG_REPOSITORY,
   type JoinConfigRepositoryPort,
 } from '../ports/join-config-repository.port';
-import { CIRCLE_CYCLE, type CircleCycleSettings } from './cycle-settings';
+import {
+  CYCLE_SETTINGS_RESOLVER,
+  type CycleSettingsResolverPort,
+} from '../../../parameters/application/cycle-settings-resolver';
 import { TRUST_SETTINGS, type TrustSettings, trustProfileOf } from './trust';
 import { offeredPayout } from './offered-payout';
-import {
-  CIRCLE_ASSIGNMENT,
-  type CircleAssignmentSettings,
-  SLOT_PRICING,
-} from './assignment-settings';
+import { CIRCLE_ASSIGNMENT, type CircleAssignmentSettings } from './assignment-settings';
 
-export { CIRCLE_ASSIGNMENT, SLOT_PRICING, type CircleAssignmentSettings };
+export { CIRCLE_ASSIGNMENT, type CircleAssignmentSettings };
 
 export interface AvailableSlot extends SlotQuote {
   available: boolean;
@@ -63,9 +66,14 @@ export class GetAvailableSlotsUseCase {
   constructor(
     @Inject(JOIN_CONFIG_REPOSITORY) private readonly joinConfigs: JoinConfigRepositoryPort,
     @Inject(CIRCLE_REPOSITORY) private readonly circles: CircleRepositoryPort,
-    @Inject(SLOT_PRICING) private readonly pricing: SlotPricing,
+    /*
+     * Las reglas **vigentes**, no las del arranque (COPAYNI-133). Se piden una vez por petición:
+     * lo que esta pantalla hace es cotizar puestos nuevos, así que un cambio publicado tiene que
+     * notarse aquí desde su vigencia.
+     */
+    @Inject(SLOT_PRICING_RESOLVER) private readonly pricing: SlotPricingResolverPort,
     @Inject(CIRCLE_ASSIGNMENT) private readonly assignment: CircleAssignmentSettings,
-    @Inject(CIRCLE_CYCLE) private readonly cycle: Pick<CircleCycleSettings, 'dueDay'>,
+    @Inject(CYCLE_SETTINGS_RESOLVER) private readonly cycleSettings: CycleSettingsResolverPort,
     @Inject(JOIN_ELIGIBILITY) private readonly eligibility: JoinEligibilityPort,
     @Inject(MEMBER_HISTORY) private readonly history: MemberHistoryPort,
     @Inject(TRUST_SETTINGS) private readonly trust: TrustSettings,
@@ -140,7 +148,7 @@ export class GetAvailableSlotsUseCase {
     return {
       circleId: circle?.id ?? null,
       terms,
-      slots: this.pricing.quoteAll(terms).map((quote) => ({
+      slots: (await this.pricing.current()).quoteAll(terms).map((quote) => ({
         ...quote,
         available: !circle?.isTaken(quote.position),
       })),
@@ -156,6 +164,7 @@ export class GetAvailableSlotsUseCase {
   ): Promise<SlotsWithoutRestrictions> {
     const circle = await this.circles.findById(circleId);
     if (!circle) throw new NotFoundError('No se encontró el círculo', 'CIRCLE_NOT_FOUND');
+    const pricing = await this.pricing.current();
     // Alcanzar un círculo por su identificador no salta la declaración de capacidad: es la otra
     // puerta por la que un cliente podría llegar a una cadencia que no sabe mostrar (COPAYNI-115).
     assertSupportedByClient(circle.terms.cadence, supported);
@@ -173,31 +182,30 @@ export class GetAvailableSlotsUseCase {
       // así que la respuesta dependía del día en que se preguntara. Es el mismo criterio que
       // `joinable()`, que decide si la junta se recomienda: las dos puertas tienen que coincidir.
       if (!circle.terms.startsOn.isAfter(today)) throw new CircleAlreadyStartedError();
-      return { circleId, terms: circle.terms, slots: this.regularSlots(circle) };
+      return { circleId, terms: circle.terms, slots: this.regularSlots(circle, pricing) };
     }
+    const { dueDay } = await this.cycleSettings.current();
     const open = new Map(
-      openVacancies(circle, today, this.cycle.dueDay).map(({ position, joinMonth }) => [
-        position,
-        joinMonth,
-      ]),
+      openVacancies(circle, today, dueDay).map(({ position, joinMonth }) => [position, joinMonth]),
     );
     return {
       circleId,
       terms: circle.terms,
-      slots: this.pricing.quoteAll(circle.terms).map((quote) => {
+      slots: pricing.quoteAll(circle.terms).map((quote) => {
         const joinMonth = open.get(quote.position);
         return joinMonth === undefined
           ? { ...quote, available: false }
           : {
-              ...this.pricing.replacementQuote(circle.terms, quote.position, joinMonth),
+              ...pricing.replacementQuote(circle.terms, quote.position, joinMonth),
               available: true,
             };
       }),
     };
   }
 
-  private regularSlots(circle: Circle): Omit<AvailableSlot, 'restriction'>[] {
-    return this.pricing.quoteAll(circle.terms).map((quote) => ({
+  /** Recibe las reglas en lugar de pedirlas: así sigue siendo una función del estado que le dan. */
+  private regularSlots(circle: Circle, pricing: SlotPricing): Omit<AvailableSlot, 'restriction'>[] {
+    return pricing.quoteAll(circle.terms).map((quote) => ({
       ...quote,
       available: !circle.isTaken(quote.position),
     }));

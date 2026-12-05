@@ -1,6 +1,9 @@
 import { type INestApplication } from '@nestjs/common';
 
-import { SLOT_PRICING } from '@src/modules/circles/application/use-cases/assignment-settings';
+import {
+  SLOT_PRICING_RESOLVER,
+  type SlotPricingResolverPort,
+} from '@src/modules/parameters/application/slot-pricing-resolver';
 import { priceOf, SlotPricing } from '@src/modules/circles/domain/services/slot-pricing';
 import { Cadence } from '@src/modules/circles/domain/value-objects/cadence';
 import { CircleTerms } from '@src/modules/circles/domain/value-objects/circle-terms';
@@ -18,9 +21,9 @@ const ANY_START = LocalDate.parse('2026-01-01');
  * con las reglas vigentes. Esa vía ya no existe: la columna es `NOT NULL` y leer una membresía sin
  * precio es un error. Así que la siembra tiene que escribir lo que escribiría una unión real.
  *
- * Lo cotiza **la instancia que usa la propia aplicación**, pedida al contenedor, y no una copia de
- * las reglas: así el valor sembrado es idéntico al que devolvía la recotización, y las esperanzas
- * de las pruebas que ya existían siguen valiendo sin tocarlas. Si se copiaran los bps aquí,
+ * Lo cotiza **las reglas que usa la propia aplicación**, resueltas por su mismo puerto, y no una
+ * copia: así el valor sembrado es idéntico al que escribiría una unión real, y las esperanzas de
+ * las pruebas que ya existían siguen valiendo sin tocarlas. Si se copiaran los bps aquí,
  * cualquier cambio de los parámetros de precio rompería estas pruebas por el motivo equivocado.
  *
  * El pozo, los turnos y la moneda tienen que ser los que se insertan en `circles`: `Circle.restore`
@@ -29,11 +32,12 @@ const ANY_START = LocalDate.parse('2026-01-01');
  * cuántas cuotas se retienen.
  *
  * `source` es la aplicación cuando hay una —las pruebas e2e— y una `SlotPricing` suelta cuando no,
- * como en las de integración que trabajan a puro SQL. Con la aplicación el precio sale de la
- * instancia configurada, que es la que responde las peticiones; con `TEST_PRICING` sale de los
- * valores por defecto, que basta cuando la prueba no mira importes.
+ * como en las de integración que trabajan a puro SQL. Con la aplicación el precio sale del
+ * resolutor, que es el que responde las peticiones; con `TEST_PRICING` sale de los valores por
+ * defecto, que basta cuando la prueba no mira importes. Es asíncrona porque resolver las reglas
+ * vigentes es una lectura (COPAYNI-133): ya no hay una instancia fija en el contenedor.
  */
-export function seededPrice(
+export async function seededPrice(
   source: INestApplication | SlotPricing,
   circle: {
     /** Pozo en unidades menores, como en la columna `payout_amount`. */
@@ -44,13 +48,16 @@ export function seededPrice(
     currency?: string;
     cadence?: string;
   },
-): string {
+): Promise<string> {
   const terms = CircleTerms.create({
     payout: Money.of(circle.payout, circle.currency ?? 'PEN'),
     turns: circle.turns,
     cadence: circle.cadence ? Cadence.parse(circle.cadence) : Cadence.default,
     startsOn: ANY_START,
   });
-  const pricing = source instanceof SlotPricing ? source : source.get<SlotPricing>(SLOT_PRICING);
+  const pricing =
+    source instanceof SlotPricing
+      ? source
+      : await source.get<SlotPricingResolverPort>(SLOT_PRICING_RESOLVER).current();
   return JSON.stringify(toStoredPrice(priceOf(pricing.quote(terms, circle.position))));
 }

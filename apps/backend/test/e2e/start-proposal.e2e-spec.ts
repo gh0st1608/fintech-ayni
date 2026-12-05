@@ -58,7 +58,7 @@ describe('/v1/me/circles/.../start-proposal', () => {
         id,
         userId,
         randomUUID(),
-        seededPrice(app, { payout: 600_000, turns: 6, position: 4 }),
+        await seededPrice(app, { payout: 600_000, turns: 6, position: 4 }),
       ],
     );
     await database.query(

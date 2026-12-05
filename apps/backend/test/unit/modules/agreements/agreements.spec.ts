@@ -25,6 +25,7 @@ import { type AgreementData, hashOf } from '@src/modules/agreements/domain/templ
 import { type AuthPolicy } from '@src/modules/auth/application/ports/auth.ports';
 import { Money } from '@src/shared/domain/value-objects/money';
 import { TestClock } from '@test/support/create-test-app';
+import { agreementSettingsResolver } from '@test/support/join-circle.fixture';
 
 const pen = (major: number) => Money.of(major * 100, 'PEN');
 const at = (iso: string) => new Date(iso);
@@ -223,7 +224,11 @@ function setup(now = at('2026-11-16T12:00:00Z')) {
         preferredLanguage: 'es',
       }),
   };
-  const open = new OpenAgreementsUseCase(agreements, SETTINGS, clock);
+  const open = new OpenAgreementsUseCase(
+    agreements,
+    agreementSettingsResolver(SETTINGS.signatureTtlHours),
+    clock,
+  );
   return {
     clock,
     agreements,

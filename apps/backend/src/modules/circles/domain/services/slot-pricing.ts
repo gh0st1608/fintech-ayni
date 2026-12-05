@@ -87,6 +87,34 @@ export type SlotPrice = Pick<
   /** Falta en las membresías anteriores a COPAYNI-60: sin retención. */
   Partial<Pick<SlotQuote, 'retention'>>;
 
+/**
+ * La cotización de una membresía: la que aceptó, no la que saldría hoy.
+ *
+ * Es una **función y no un método** porque no depende de las reglas de precio: desde COPAYNI-131
+ * una membresía sin precio congelado es un error, así que ya no hay nada que recotizar. Eso es lo
+ * que permite que quien solo lee precios congelados —Mis juntas, el detalle, el pago de una cuota,
+ * la pausa— deje de necesitar una instancia de `SlotPricing`, y con ella deje de depender de unas
+ * reglas que podrían no ser las suyas (COPAYNI-133).
+ *
+ * `price` sigue admitiendo ausencia en el tipo porque `Membership.price` es opcional en el
+ * dominio, y endurecerlo ahí tocaría 90 literales de prueba para proteger un caso que la columna
+ * `NOT NULL` ya hace imposible.
+ */
+export function quoteOf(
+  terms: CircleTerms,
+  position: number,
+  price: SlotPrice | undefined,
+): SlotQuote {
+  if (!price) throw new MissingFrozenPriceError(position);
+  return {
+    ...price,
+    position,
+    payoutPeriod: terms.payoutPeriodOf(position),
+    totalPaid: price.installments.reduce((sum, installment) => sum.add(installment)),
+    retention: price.retention ?? Money.zero(terms.currency),
+  };
+}
+
 export const priceOf = ({
   type,
   fee,
@@ -258,27 +286,9 @@ export class SlotPricing {
     };
   }
 
-  /**
-   * El precio de una membresía: el congelado al unirse o, si no lo tiene (membresías anteriores
-   * a COPAYNI-55), el que resulta de las reglas vigentes.
-   */
-  /**
-   * La cotización de una membresía: la que aceptó, no la que saldría hoy.
-   *
-   * `price` sigue admitiendo ausencia en el tipo porque `Membership.price` es opcional en el
-   * dominio, y endurecerlo ahí tocaría 90 literales de prueba para proteger un caso que la
-   * columna `NOT NULL` ya hace imposible: sería mucho ruido tapando el cambio que importa, que es
-   * esta línea. Lo que no sigue admitiéndose es resolverlo recotizando (COPAYNI-131).
-   */
+  /** @deprecated Usa la función `quoteOf`: leer un precio congelado no depende de las reglas. */
   quoteOf(terms: CircleTerms, position: number, price: SlotPrice | undefined): SlotQuote {
-    if (!price) throw new MissingFrozenPriceError(position);
-    return {
-      ...price,
-      position,
-      payoutPeriod: terms.payoutPeriodOf(position),
-      totalPaid: price.installments.reduce((sum, installment) => sum.add(installment)),
-      retention: price.retention ?? Money.zero(terms.currency),
-    };
+    return quoteOf(terms, position, price);
   }
 
   quoteAll(terms: CircleTerms): SlotQuote[] {

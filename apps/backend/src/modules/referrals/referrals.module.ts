@@ -1,13 +1,6 @@
 import { Module } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 
-import { type AppConfigService } from '../../config/configuration';
-import { Money } from '../../shared/domain/value-objects/money';
-import {
-  REFERRAL_SETTINGS,
-  REFERRALS,
-  type ReferralSettings,
-} from './application/ports/referral-repository.port';
+import { REFERRALS } from './application/ports/referral-repository.port';
 import {
   ClaimReferralUseCase,
   GetMyReferralUseCase,
@@ -15,9 +8,15 @@ import {
 } from './application/use-cases/referral.use-cases';
 import { SqlReferralRepository } from './infrastructure/sql-referral.repository';
 import { ReferralsController } from './presentation/referrals.controller';
+import { ParametersModule } from '../parameters/parameters.module';
 
-/** Referidos e invitaciones (COPAYNI-51 a 53), con las reglas provisionales de R7. */
+/**
+ * Referidos e invitaciones (COPAYNI-51 a 53), con las reglas provisionales de R7. El beneficio, el
+ * tope de invitados premiados y la base del enlace los resuelve `REFERRAL_SETTINGS_RESOLVER` con
+ * los parámetros vigentes (COPAYNI-133), no con la configuración del arranque.
+ */
 @Module({
+  imports: [ParametersModule],
   controllers: [ReferralsController],
   providers: [
     GetMyReferralUseCase,
@@ -25,19 +24,7 @@ import { ReferralsController } from './presentation/referrals.controller';
     GetReferralSummaryUseCase,
     SqlReferralRepository,
     { provide: REFERRALS, useExisting: SqlReferralRepository },
-    {
-      provide: REFERRAL_SETTINGS,
-      inject: [ConfigService],
-      useFactory: (config: AppConfigService): ReferralSettings => ({
-        reward: Money.of(
-          config.get('REFERRAL_REWARD_AMOUNT', { infer: true }),
-          config.get('DEFAULT_CURRENCY', { infer: true }),
-        ),
-        maxRewardedInvites: config.get('REFERRAL_MAX_REWARDED_INVITES', { infer: true }),
-        linkBaseUrl: config.get('REFERRAL_LINK_BASE_URL', { infer: true }),
-      }),
-    },
   ],
-  exports: [REFERRALS, REFERRAL_SETTINGS],
+  exports: [REFERRALS],
 })
 export class ReferralsModule {}

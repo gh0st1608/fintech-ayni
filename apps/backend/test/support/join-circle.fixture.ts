@@ -8,6 +8,13 @@ import { type MemberDebtsPort } from '@src/modules/circles/application/ports/mem
 import { type MembershipAgreementsPort } from '@src/modules/circles/application/ports/membership-agreements.port';
 import { type MemberHistoryPort } from '@src/modules/circles/application/ports/member-history.port';
 import { type CircleAssignmentSettings } from '@src/modules/circles/application/use-cases/get-available-slots.use-case';
+import { type SlotPricingResolverPort } from '@src/modules/parameters/application/slot-pricing-resolver';
+import { type AgreementSettingsResolverPort } from '@src/modules/parameters/application/agreement-settings-resolver';
+import {
+  type CircleTermsResolverPort,
+  type CycleSettingsResolverPort,
+} from '@src/modules/parameters/application/cycle-settings-resolver';
+import { type CircleCycleSettings } from '@src/modules/circles/application/use-cases/cycle-settings';
 import { JoinCircleUseCase } from '@src/modules/circles/application/use-cases/join-circle.use-case';
 import { type TrustSettings } from '@src/modules/circles/application/use-cases/trust';
 import { type DelinquencyPolicy } from '@src/modules/circles/domain/entities/circle-cycle';
@@ -42,6 +49,18 @@ export const TEST_PRICING_RULES = SlotPricingRules.create({
 export const TEST_PRICING = new SlotPricing(TEST_PRICING_RULES);
 
 /**
+ * El puerto que resuelve las reglas de precio **vigentes** (COPAYNI-133, paso 3).
+ *
+ * Los casos de uso que cotizan algo nuevo ya no reciben una `SlotPricing` fija: reciben el puerto
+ * que la resuelve, para que una versión publicada se note sin desplegar. En una prueba eso es una
+ * constante: lo que se quiere fijar aquí es el comportamiento del caso de uso con unas reglas
+ * dadas, no la resolución, que tiene las suyas en `modules/parameters`.
+ */
+export const pricingResolver = (pricing: SlotPricing = TEST_PRICING): SlotPricingResolverPort => ({
+  current: () => Promise.resolve(pricing),
+});
+
+/**
  * El precio que una membresía congeló al unirse (COPAYNI-55), para las pruebas que siembran
  * membresías a mano en vez de pasar por el caso de uso.
  *
@@ -70,6 +89,40 @@ export const TEST_TERMS_VERSION = '2026-11';
 
 /** 25 % de las Admin Fees al fondo de garantía, el valor por defecto (R18). */
 export const TEST_FUND_SHARE_BPS = 2_500;
+
+/** La configuración del motor de ciclo por defecto de las pruebas. */
+export const TEST_CYCLE_SETTINGS: CircleCycleSettings = {
+  dueDay: TEST_DUE_DAY,
+  timeZone: 'America/Lima',
+  delinquency: TEST_DELINQUENCY,
+  delinquencyByCadence: {},
+  fundFeeShareBps: TEST_FUND_SHARE_BPS,
+  startApprovalDays: 7,
+};
+
+/**
+ * Los puertos que resuelven el grupo B del catálogo (COPAYNI-133, paso 3).
+ *
+ * Igual que `pricingResolver`: en una prueba el valor vigente es una constante, porque lo que se
+ * fija es el comportamiento del caso de uso con unos valores dados y no la resolución. Acepta un
+ * parcial para que cada prueba nombre solo lo que le importa.
+ */
+export const cycleSettingsResolver = (
+  settings: Partial<CircleCycleSettings> = {},
+): CycleSettingsResolverPort => {
+  const current = { ...TEST_CYCLE_SETTINGS, ...settings };
+  return { current: () => Promise.resolve(current) };
+};
+
+export const circleTermsResolver = (
+  version: string = TEST_TERMS_VERSION,
+): CircleTermsResolverPort => ({ current: () => Promise.resolve({ version }) });
+
+export const agreementSettingsResolver = (
+  signatureTtlHours = 72,
+): AgreementSettingsResolverPort => ({
+  current: () => Promise.resolve({ signatureTtlHours }),
+});
 
 /**
  * Escenarios de capital semilla para las pruebas (el monto real lo decide el PO, R18). Siguen la
@@ -156,7 +209,7 @@ export function createJoinCircleUseCase(
   return new JoinCircleUseCase(
     joinConfigsFor(options.currencies ?? TEST_CURRENCIES),
     circles,
-    options.pricing ?? TEST_PRICING,
+    pricingResolver(options.pricing ?? TEST_PRICING),
     {
       strategy: 'fill_oldest',
       cadences: [Cadence.monthly],
@@ -167,12 +220,12 @@ export function createJoinCircleUseCase(
     { applicantFor: () => Promise.resolve(applicant) },
     options.debts ?? NO_DEBTS,
     // La unión necesita la morosidad para el documento que se firma (COPAYNI-119).
-    { dueDay: TEST_DUE_DAY, delinquency: TEST_DELINQUENCY, delinquencyByCadence: {} },
+    cycleSettingsResolver(),
     historyWith(options.completedCircles ?? 1),
     TEST_TRUST,
     options.currencies ?? TEST_CURRENCIES,
     new TestClock(options.now ?? JOIN_NOW),
-    { version: TEST_TERMS_VERSION },
+    circleTermsResolver(),
     options.agreements ?? NO_AGREEMENTS,
   );
 }

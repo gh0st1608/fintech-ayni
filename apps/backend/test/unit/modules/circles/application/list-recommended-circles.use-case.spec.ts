@@ -7,7 +7,9 @@ import { TestClock } from '@test/support/create-test-app';
 import { InMemoryCircleRepository } from '@test/support/in-memory-circle.repository';
 import { Cadence } from '@src/modules/circles/domain/value-objects/cadence';
 import {
+  cycleSettingsResolver,
   joinConfigsFor,
+  pricingResolver,
   TEST_CURRENCIES,
   TEST_CURRENCIES_WITH_USD,
   TEST_PRICING,
@@ -23,7 +25,7 @@ function setup(limit = 5, currencies = TEST_CURRENCIES) {
   const useCase = new ListRecommendedCirclesUseCase(
     joinConfigsFor(currencies),
     circles,
-    TEST_PRICING,
+    pricingResolver(TEST_PRICING),
     {
       strategy: 'fill_oldest',
       cadences: [Cadence.monthly],
@@ -31,7 +33,7 @@ function setup(limit = 5, currencies = TEST_CURRENCIES) {
       timeZone: 'America/Lima',
     },
     { limit },
-    { dueDay: 5 },
+    cycleSettingsResolver({ dueDay: 5 }),
     currencies,
     new TestClock(NOW),
   );

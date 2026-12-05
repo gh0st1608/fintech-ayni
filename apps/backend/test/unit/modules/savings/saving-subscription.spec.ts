@@ -95,6 +95,8 @@ const CATALOG = SavingCatalog.create({
   plans: [{ id: 'lite', target: Money.of(300_000, 'PEN') }],
   cashbackBps: new Map([[6, 500]]),
 });
+/** El resolutor del catálogo: en la prueba es una constante (COPAYNI-133). */
+const CATALOGS = { current: () => Promise.resolve(CATALOG) };
 const users = {
   findById: () =>
     Promise.resolve(
@@ -157,7 +159,7 @@ async function setup(status: GatewayPayment['status']) {
     cardId: card.id,
     subscribe: new SubscribeToSavingPlanUseCase(
       subscriptions,
-      CATALOG,
+      CATALOGS,
       settings,
       gateway,
       cards,

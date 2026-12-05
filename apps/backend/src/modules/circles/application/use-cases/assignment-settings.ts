@@ -1,7 +1,6 @@
 import { type Cadence } from '../../domain/value-objects/cadence';
 
 export const CIRCLE_ASSIGNMENT = Symbol('CIRCLE_ASSIGNMENT');
-export const SLOT_PRICING = Symbol('SLOT_PRICING');
 
 /**
  * Regla provisional para elegir el círculo (pending-scope R2), desde la configuración.

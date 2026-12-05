@@ -24,13 +24,15 @@ import { InMemoryCircleRepository } from '@test/support/in-memory-circle.reposit
 import { Cadence } from '@src/modules/circles/domain/value-objects/cadence';
 import {
   createJoinCircleUseCase,
+  cycleSettingsResolver,
   ELIGIBLE,
   historyWith,
+  pricingResolver,
   TEST_DELINQUENCY,
   TEST_FUND_SHARE_BPS,
   TEST_JOIN_CONFIG,
-  TEST_TRUST,
   TEST_TERMS_VERSION,
+  TEST_TRUST,
 } from '@test/support/join-circle.fixture';
 
 const pen = (major: number) => Money.of(major * 100, 'PEN');
@@ -111,14 +113,14 @@ describe('Regla de confianza por tipo de turno (COPAYNI-60)', () => {
     const slots = new GetAvailableSlotsUseCase(
       { getForUser: () => Promise.resolve(TEST_JOIN_CONFIG) },
       new InMemoryCircleRepository(),
-      RETAINING,
+      pricingResolver(RETAINING),
       {
         strategy: 'fill_oldest',
         cadences: [Cadence.monthly],
         startOffsetMonths: 1,
         timeZone: 'America/Lima',
       },
-      { dueDay: 5 },
+      cycleSettingsResolver({ dueDay: 5 }),
       { applicantFor: () => Promise.resolve({ ...ELIGIBLE, incomeDeclared: false }) },
       historyWith(0),
       TEST_TRUST,
@@ -191,14 +193,14 @@ describe('Retención del payout (COPAYNI-60)', () => {
     const clock = new TestClock(at('2026-10-15'));
     const useCase = new AdvanceCircleCyclesUseCase(
       cycles,
-      RETAINING,
-      {
+      pricingResolver(RETAINING),
+      cycleSettingsResolver({
         dueDay: 5,
         timeZone: 'America/Lima',
         delinquency: TEST_DELINQUENCY,
         fundFeeShareBps: TEST_FUND_SHARE_BPS,
         startApprovalDays: 7,
-      },
+      }),
       payments,
       payments,
       clock,

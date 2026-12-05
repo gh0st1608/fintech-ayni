@@ -7,8 +7,9 @@ import {
 } from '@src/modules/circles/application/ports/cycle-payments.port';
 import { type CycleRunsPort } from '@src/modules/circles/application/ports/cycle-runs.port';
 import { AdvanceCircleCyclesUseCase } from '@src/modules/circles/application/use-cases/advance-circle-cycles.use-case';
-import { type SlotPricing } from '@src/modules/circles/domain/services/slot-pricing';
+import { type SlotPricingResolverPort } from '@src/modules/parameters/application/slot-pricing-resolver';
 import { TestClock } from '@test/support/create-test-app';
+import { cycleSettingsResolver } from '@test/support/join-circle.fixture';
 
 const SETTINGS = {
   dueDay: 5,
@@ -33,8 +34,8 @@ function useCase(runs?: CycleRunsPort) {
   const clock = new TestClock(new Date('2026-12-01T17:00:00Z'));
   return new AdvanceCircleCyclesUseCase(
     cycles(),
-    {} as SlotPricing,
-    SETTINGS,
+    {} as SlotPricingResolverPort,
+    cycleSettingsResolver(SETTINGS),
     {} as ContributionsPort,
     {} as DisbursementsPort,
     clock,

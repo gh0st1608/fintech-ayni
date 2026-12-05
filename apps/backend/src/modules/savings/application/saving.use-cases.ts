@@ -2,7 +2,11 @@ import { Inject, Injectable } from '@nestjs/common';
 
 import { CLOCK, type ClockPort } from '../../../shared/application/ports/clock.port';
 import { Period } from '../../../shared/domain/value-objects/period';
-import { type SavingCatalog, type SavingPlan, type SavingQuote } from '../domain/saving-catalog';
+import {
+  SAVING_CATALOG_RESOLVER,
+  type SavingCatalogResolverPort,
+} from '../../parameters/application/saving-catalog-resolver';
+import { type SavingPlan, type SavingQuote } from '../domain/saving-catalog';
 
 export const SAVING_CATALOG = Symbol('SAVING_CATALOG');
 export const SAVING_SETTINGS = Symbol('SAVING_SETTINGS');
@@ -16,14 +20,19 @@ export interface SavingSettings {
 /** `GET /v1/savings/plans` (COPAYNI-32). */
 @Injectable()
 export class ListSavingPlansUseCase {
-  constructor(@Inject(SAVING_CATALOG) private readonly catalog: SavingCatalog) {}
+  constructor(
+    /*
+     * El catálogo **vigente**, no el del arranque (COPAYNI-133): publicar un plan o cambiar el
+     * cashback tiene que notarse aquí desde su vigencia, porque esto es lo que se le ofrece a
+     * quien todavía no se suscribió.
+     */
+    @Inject(SAVING_CATALOG_RESOLVER) private readonly catalogs: SavingCatalogResolverPort,
+  ) {}
 
-  execute(): SavingPlan[] {
-    return this.catalog.plans();
-  }
-
-  durations(): number[] {
-    return this.catalog.durations;
+  /** Los planes y las duraciones de una sola resolución: la pantalla muestra las dos cosas. */
+  async execute(): Promise<{ plans: SavingPlan[]; durations: number[] }> {
+    const catalog = await this.catalogs.current();
+    return { plans: catalog.plans(), durations: catalog.durations };
   }
 }
 
@@ -31,15 +40,15 @@ export class ListSavingPlansUseCase {
 @Injectable()
 export class QuoteSavingPlanUseCase {
   constructor(
-    @Inject(SAVING_CATALOG) private readonly catalog: SavingCatalog,
+    @Inject(SAVING_CATALOG_RESOLVER) private readonly catalogs: SavingCatalogResolverPort,
     @Inject(SAVING_SETTINGS) private readonly settings: SavingSettings,
     @Inject(CLOCK) private readonly clock: ClockPort,
   ) {}
 
-  execute(planId: string, months: number): SavingQuote {
+  async execute(planId: string, months: number): Promise<SavingQuote> {
     const startsOn = Period.fromDate(this.clock.now(), this.settings.timeZone).addMonths(
       this.settings.startOffsetMonths,
     );
-    return this.catalog.quote(planId, months, startsOn);
+    return (await this.catalogs.current()).quote(planId, months, startsOn);
   }
 }

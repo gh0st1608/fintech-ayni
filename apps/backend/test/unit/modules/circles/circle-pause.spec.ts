@@ -17,6 +17,8 @@ import { RequireStaff, StaffGuard } from '@src/shared/presentation/guards/staff.
 import { TestClock } from '@test/support/create-test-app';
 import { InMemoryCircleCycleRepository } from '@test/support/in-memory-circle-cycle.repository';
 import {
+  cycleSettingsResolver,
+  pricingResolver,
   TEST_DELINQUENCY,
   TEST_FUND_SHARE_BPS,
   TEST_PRICING,
@@ -191,13 +193,13 @@ describe('SetCirclePauseUseCase', () => {
     const payments = new FakeCyclePayments();
     const advance = new AdvanceCircleCyclesUseCase(
       cycles,
-      TEST_PRICING,
-      settings,
+      pricingResolver(TEST_PRICING),
+      cycleSettingsResolver(settings),
       payments,
       payments,
       clock,
     );
-    const pause = new SetCirclePauseUseCase(cycles, TEST_PRICING, settings, clock);
+    const pause = new SetCirclePauseUseCase(cycles, cycleSettingsResolver(settings), clock);
     return { cycles, clock, advance, pause };
   }
 

@@ -28,9 +28,9 @@ import { CurrentPrincipal } from '../../../../../shared/presentation/decorators/
 import { GetAvailableSlotsUseCase } from '../../../application/use-cases/get-available-slots.use-case';
 import { GetInstallmentOptionsUseCase } from '../../../application/use-cases/get-installment-options.use-case';
 import {
-  CIRCLE_TERMS,
-  type CircleTermsSettings,
-} from '../../../application/use-cases/circle-terms';
+  CIRCLE_TERMS_RESOLVER,
+  type CircleTermsResolverPort,
+} from '../../../../parameters/application/cycle-settings-resolver';
 import { GetJoinConfigUseCase } from '../../../application/use-cases/get-join-config.use-case';
 import { JoinCircleUseCase } from '../../../application/use-cases/join-circle.use-case';
 import { ListRecommendedCirclesUseCase } from '../../../application/use-cases/list-recommended-circles.use-case';
@@ -60,7 +60,7 @@ interface StatusResponse {
 export class CirclesController {
   constructor(
     @Inject(GetJoinConfigUseCase) private readonly getJoinConfig: GetJoinConfigUseCase,
-    @Inject(CIRCLE_TERMS) private readonly termsSettings: CircleTermsSettings,
+    @Inject(CIRCLE_TERMS_RESOLVER) private readonly termsSettings: CircleTermsResolverPort,
     @Inject(GetInstallmentOptionsUseCase)
     private readonly getInstallmentOptions: GetInstallmentOptionsUseCase,
     @Inject(GetAvailableSlotsUseCase) private readonly getAvailableSlots: GetAvailableSlotsUseCase,
@@ -81,10 +81,13 @@ export class CirclesController {
     @Query() query: CurrencyQuery,
     @ClientCadences() cadences: Cadence[],
   ): Promise<JoinConfigResponse> {
-    return JoinConfigResponse.from(
-      await this.getJoinConfig.execute(principal, query.currency, cadences),
-      this.termsSettings.version,
-    );
+    // La versión **vigente** (COPAYNI-133): es la que la app tiene que mostrar y la que `unirse`
+    // va a exigir, así que las dos lecturas pasan por el mismo puerto.
+    const [config, { version }] = await Promise.all([
+      this.getJoinConfig.execute(principal, query.currency, cadences),
+      this.termsSettings.current(),
+    ]);
+    return JoinConfigResponse.from(config, version);
   }
 
   @ApiHeader({

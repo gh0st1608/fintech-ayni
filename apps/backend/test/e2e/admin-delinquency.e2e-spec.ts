@@ -72,8 +72,8 @@ describe('API del back-office: mora', () => {
         randomUUID(),
         luis,
         randomUUID(),
-        seededPrice(app, { payout: 600_000, turns: 6, position: 1 }),
-        seededPrice(app, { payout: 600_000, turns: 6, position: 2 }),
+        await seededPrice(app, { payout: 600_000, turns: 6, position: 1 }),
+        await seededPrice(app, { payout: 600_000, turns: 6, position: 2 }),
       ],
     );
     const installmentId = randomUUID();

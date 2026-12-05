@@ -15,6 +15,8 @@ import { Money } from '@src/shared/domain/value-objects/money';
 import { TestClock } from '@test/support/create-test-app';
 import { InMemoryCircleCycleRepository } from '@test/support/in-memory-circle-cycle.repository';
 import {
+  cycleSettingsResolver,
+  pricingResolver,
   TEST_DELINQUENCY,
   TEST_FUND_SHARE_BPS,
   TEST_PRICING,
@@ -68,8 +70,8 @@ function setup(settings: CircleCycleSettings) {
   const payments = new FakeCyclePayments();
   const advance = new AdvanceCircleCyclesUseCase(
     cycles,
-    TEST_PRICING,
-    settings,
+    pricingResolver(TEST_PRICING),
+    cycleSettingsResolver(settings),
     failing,
     payments,
     clock,

@@ -73,7 +73,7 @@ describe('Comprobante de un movimiento', () => {
         circleId,
         userId,
         randomUUID(),
-        seededPrice(app, { payout: 600_000, turns: 6, position: 1 }),
+        await seededPrice(app, { payout: 600_000, turns: 6, position: 1 }),
       ],
     );
     await database.query(

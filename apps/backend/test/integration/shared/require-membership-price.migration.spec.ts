@@ -106,7 +106,9 @@ describe('El precio congelado deja de poder faltar (COPAYNI-131)', () => {
   });
 
   it('deja la columna obligatoria cuando ninguna membresía le falta el precio', async () => {
-    await seedMembership(seededPrice(TEST_PRICING, { payout: PAYOUT, turns: TURNS, position: 1 }));
+    await seedMembership(
+      await seededPrice(TEST_PRICING, { payout: PAYOUT, turns: TURNS, position: 1 }),
+    );
     expect(await nullableOf('price')).toBe('YES');
 
     await migration.up(runner);
@@ -117,7 +119,9 @@ describe('El precio congelado deja de poder faltar (COPAYNI-131)', () => {
   it('se niega y cuenta las membresías sin precio en lugar de rellenarlas', async () => {
     await seedMembership(null);
     await seedMembership(null);
-    await seedMembership(seededPrice(TEST_PRICING, { payout: PAYOUT, turns: TURNS, position: 1 }));
+    await seedMembership(
+      await seededPrice(TEST_PRICING, { payout: PAYOUT, turns: TURNS, position: 1 }),
+    );
 
     await expect(migration.up(runner)).rejects.toThrow(/COPAYNI-131: 2 membresías sin precio/);
     // Y no tocó nada: la columna sigue admitiendo nulo y las dos filas siguen como estaban.
@@ -135,7 +139,7 @@ describe('El precio congelado deja de poder faltar (COPAYNI-131)', () => {
     await expect(migration.up(runner)).rejects.toThrow(/COPAYNI-131: 1 membresías sin precio/);
 
     await runner.query(`UPDATE circle_memberships SET price = $1 WHERE price = 'null'::jsonb`, [
-      seededPrice(TEST_PRICING, { payout: PAYOUT, turns: TURNS, position: 1 }),
+      await seededPrice(TEST_PRICING, { payout: PAYOUT, turns: TURNS, position: 1 }),
     ]);
     await migration.up(runner);
 
