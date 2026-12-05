@@ -218,7 +218,7 @@ Del grupo **C** (`entry_gate`) quedan 26 de 32 claves leyéndose del arranque, e
 Dos consecuencias que conviene tener a la vista antes de publicar:
 
 - **`editable: false` del día de cobro y los dos plazos** se justificaba porque «siguen releyéndose en ejecución». Técnicamente eso ya no es un impedimento: el día de cobro no reescribe ninguna cuota emitida y el plazo de firma queda en la fila del documento al abrirlo. Abrirlos es una decisión de producto, no un cambio técnico.
-- **Las tres claves de mora** (`DELINQUENCY_GRACE_DAYS`, `LATE_FEE_BPS`, `EXPULSION_REFUND_PENALTY_BPS`) tienen un requisito previo. Quien toma una vacante de una junta **en curso** firma un pagaré que declara la morosidad vigente, mientras el motor le aplica la que esa junta congeló. Hasta ahora las dos coincidían siempre y el hueco era teórico; en cuanto se publique una de las tres, deja de serlo. Hay que llevar la política congelada por todos los caminos que abren un pagaré antes de publicarlas (va en el runbook, COPAYNI-139).
+- **Las tres claves de mora** (`DELINQUENCY_GRACE_DAYS`, `LATE_FEE_BPS`, `EXPULSION_REFUND_PENALTY_BPS`) tienen un requisito previo. Quien toma una vacante de una junta **en curso** firma un pagaré que declara la morosidad vigente, mientras el motor le aplica la que esa junta congeló. Hasta ahora las dos coincidían siempre y el hueco era teórico; en cuanto se publique una de las tres, deja de serlo. Hay que llevar la política congelada por todos los caminos que abren un pagaré antes de publicarlas; el [runbook de parámetros](../runbooks/parametros.md) lo dice como requisito previo a publicar cualquiera de las tres.
 
 ### Proponer y decidir un cambio (COPAYNI-135, 136, 137 y 141)
 
