@@ -31,6 +31,7 @@ const CURRENT = new Map<string, string>([
   ['JOIN_PAYOUT_MIN', '300000'],
   ['JOIN_PAYOUT_MAX', '600000'],
   ['JOIN_PAYOUT_STEP', '50000'],
+  ['DEFAULT_CURRENCY', 'PEN'],
 ]);
 
 const check = (key: string, value: string) =>
@@ -58,6 +59,28 @@ describe('Validar un cambio de parámetro (COPAYNI-135)', () => {
     const shares = violations.find(({ keys }) => keys.includes('SLOT_FASTEST_SHARE_BPS'));
     expect(shares?.keys).toContain('SLOT_HIGHEST_SHARE_BPS');
     expect(shares?.invariant).toEqual(expect.any(String));
+  });
+
+  it('un rango de payout que no se alcanza con saltos completos se rechaza (COPAYNI-133)', () => {
+    /*
+     * Este invariante lo ponía de hecho el adaptador al arrancar, así que una propuesta lo
+     * atravesaba sin más y el daño salía en el despliegue siguiente. Al mover el rango al puerto
+     * se declaró en la validación de entorno, y por eso ahora llega también hasta aquí.
+     */
+    const violations = check('JOIN_PAYOUT_MAX', '600001');
+
+    expect(violations).not.toHaveLength(0);
+    const range = violations.find(({ keys }) => keys.includes('JOIN_PAYOUT_MAX'));
+    expect(range?.keys).toEqual(['JOIN_PAYOUT_MIN', 'JOIN_PAYOUT_MAX', 'JOIN_PAYOUT_STEP']);
+    expect(range?.invariant).toMatch(/saltos completos/);
+  });
+
+  it('un máximo por debajo del mínimo se rechaza nombrando las tres claves', () => {
+    expect(check('JOIN_PAYOUT_MAX', '200000')).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ invariant: expect.stringMatching(/menor que el mínimo/) }),
+      ]),
+    );
   });
 
   it('una penalidad de devolución por debajo del piso del PO se rechaza', () => {

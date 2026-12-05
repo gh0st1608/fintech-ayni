@@ -3,6 +3,10 @@ import { randomUUID } from 'node:crypto';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 
 import { type Principal } from '../../../shared/application/ports/access-token-verifier.port';
+import {
+  IDENTITY_SETTINGS_RESOLVER,
+  type IdentitySettingsResolverPort,
+} from '../../parameters/application/identity-settings-resolver';
 import { CLOCK, type ClockPort } from '../../../shared/application/ports/clock.port';
 import { ValidationError } from '../../../shared/errors/app-error';
 import {
@@ -18,10 +22,9 @@ import {
 } from '../domain/identity-verification';
 import {
   IDENTITY_PROVIDER,
-  IDENTITY_SETTINGS,
+  IDENTITY_CALLBACK_URL,
   IDENTITY_VERIFICATIONS,
   type IdentityProviderPort,
-  type IdentitySettings,
   type IdentityVerification,
   type IdentityVerificationRepositoryPort,
 } from './identity-verification.ports';
@@ -40,7 +43,8 @@ export class RefreshIdentityVerificationUseCase {
     @Inject(IDENTITY_VERIFICATIONS)
     private readonly verifications: IdentityVerificationRepositoryPort,
     @Inject(IDENTITY_PROVIDER) private readonly provider: IdentityProviderPort,
-    @Inject(IDENTITY_SETTINGS) private readonly settings: IdentitySettings,
+    @Inject(IDENTITY_SETTINGS_RESOLVER)
+    private readonly settings: IdentitySettingsResolverPort,
     @Inject(CLOCK) private readonly clock: ClockPort,
   ) {}
 
@@ -48,17 +52,22 @@ export class RefreshIdentityVerificationUseCase {
     if (!isOpen(verification.status) || verification.providerSessionId === null) {
       return verification;
     }
-    const status = await this.provider.biometricStatus({
-      sessionId: verification.providerSessionId,
-      documentNumber: verification.documentNumber,
-    });
+    // El plazo **vigente** (COPAYNI-133): se compara contra la creación de la sesión, así que un
+    // plazo más corto puede vencer una sesión abierta antes. Es lo correcto para un plazo de un
+    // proveedor externo, y es reversible porque la decisión se recalcula en cada refresco.
+    const [status, { sessionTtlHours }] = await Promise.all([
+      this.provider.biometricStatus({
+        sessionId: verification.providerSessionId,
+        documentNumber: verification.documentNumber,
+      }),
+      this.settings.current(),
+    ]);
     let decision = status === null ? null : decisionOf(status);
     // Sin resultado pasado el plazo: la sesión venció (o la persona usó otro DNI en el flujo, y
     // entonces el proveedor nunca la asocia al DNI declarado).
     if (
       (decision === null || decision.status === 'in_progress') &&
-      this.clock.now().getTime() - verification.createdAt.getTime() >
-        this.settings.sessionTtlHours * HOUR_MS
+      this.clock.now().getTime() - verification.createdAt.getTime() > sessionTtlHours * HOUR_MS
     ) {
       decision = { status: 'rejected', reason: 'session_expired' };
     }
@@ -89,7 +98,9 @@ export class StartIdentityVerificationUseCase {
     @Inject(IDENTITY_VERIFICATIONS)
     private readonly verifications: IdentityVerificationRepositoryPort,
     @Inject(IDENTITY_PROVIDER) private readonly provider: IdentityProviderPort,
-    @Inject(IDENTITY_SETTINGS) private readonly settings: IdentitySettings,
+    @Inject(IDENTITY_SETTINGS_RESOLVER)
+    private readonly settings: IdentitySettingsResolverPort,
+    @Inject(IDENTITY_CALLBACK_URL) private readonly callbackUrl: string,
     @Inject(RefreshIdentityVerificationUseCase)
     private readonly refresh: RefreshIdentityVerificationUseCase,
   ) {}
@@ -98,7 +109,9 @@ export class StartIdentityVerificationUseCase {
     principal: Principal,
     command: { documentNumber: string; consentVersion: string },
   ): Promise<IdentityVerification> {
-    if (command.consentVersion !== this.settings.consentVersion) {
+    // El consentimiento **vigente** y los intentos permitidos, una sola resolución por intento.
+    const { consentVersion, maxRejectedAttempts } = await this.settings.current();
+    if (command.consentVersion !== consentVersion) {
       throw new IdentityConsentOutdatedError();
     }
     if (!isValidDni(command.documentNumber)) {
@@ -114,8 +127,8 @@ export class StartIdentityVerificationUseCase {
       await this.verifications.decide(latest.id, { status: 'rejected', reason: 'abandoned' });
     }
     const rejections = await this.verifications.countedRejections(principal.userId);
-    if (rejections >= this.settings.maxRejectedAttempts) {
-      throw new IdentityAttemptsExceededError(this.settings.maxRejectedAttempts);
+    if (rejections >= maxRejectedAttempts) {
+      throw new IdentityAttemptsExceededError(maxRejectedAttempts);
     }
     const subject = await this.verifications.subject(principal.userId);
     const missing = (['firstName', 'lastName', 'email'] as const).filter(
@@ -154,7 +167,7 @@ export class StartIdentityVerificationUseCase {
     const session = await this.provider.startBiometricSession({
       reference: id,
       email: subject!.email!,
-      callbackUrl: this.settings.callbackUrl,
+      callbackUrl: this.callbackUrl,
     });
     return this.record({
       ...base,

@@ -38,6 +38,14 @@ export class ParameterTypeMismatchError extends DomainError {
   }
 }
 
+/** El texto canónico como entero, comprobando contra el tipo que declara el catálogo. */
+const asInteger = (key: string, definition: ParameterDefinition, value: string): number => {
+  if (definition.type !== 'integer') throw new ParameterTypeMismatchError(key, 'integer');
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed)) throw new ParameterTypeMismatchError(key, 'integer');
+  return parsed;
+};
+
 /**
  * Resuelve el valor vigente de un parámetro de negocio (COPAYNI-133).
  *
@@ -46,10 +54,16 @@ export class ParameterTypeMismatchError extends DomainError {
  * tráfico por el número de juntas. Se cachea el mapa completo del catálogo, una consulta por
  * corrida, y se descarta cuando cambia la fecha de negocio o cuando se publica una versión. Es la
  * diferencia entre «no crece con el número de juntas» y crecer linealmente.
+ *
+ * Lo cacheado es la **promesa** y no el mapa, y esa distinción es la que de verdad cumple el
+ * criterio. Quien consume esto resuelve paquetes enteros con `Promise.all` —la configuración del
+ * ciclo son nueve claves—, y guardando el valor resuelto las nueve entran antes de que vuelva la
+ * primera: ninguna encuentra nada cacheado y se pagan nueve consultas por una. Guardando la
+ * promesa, la primera lectura abre la consulta y las otras ocho esperan esa misma.
  */
 @Injectable()
 export class BusinessParametersService implements BusinessParametersPort {
-  private cached: { date: string; versions: Map<string, ParameterVersion> } | null = null;
+  private cached: { date: string; versions: Promise<Map<string, ParameterVersion>> } | null = null;
 
   constructor(
     @Inject(PARAMETER_VERSIONS) private readonly versions: ParameterVersionsPort,
@@ -63,12 +77,16 @@ export class BusinessParametersService implements BusinessParametersPort {
 
   async integerOf(key: string): Promise<number> {
     const { definition, value } = await this.sourceOf(key);
-    if (definition.type !== 'integer') {
-      throw new ParameterTypeMismatchError(key, 'integer');
-    }
-    const parsed = Number(value);
-    if (!Number.isInteger(parsed)) throw new ParameterTypeMismatchError(key, 'integer');
-    return parsed;
+    return asInteger(key, definition, value);
+  }
+
+  async optionalIntegerOf(key: string): Promise<number | undefined> {
+    const definition = parameterDefinition(key);
+    if (!definition) throw new UnknownParameterError(key);
+    const version = (await this.effective()).get(key);
+    const value = version?.value ?? this.environment.canonical(key);
+    // Ausente es una respuesta, no un fallo: quien llama aquí es quien sabe que puede faltar.
+    return value === undefined ? undefined : asInteger(key, definition, value);
   }
 
   async listOf(key: string): Promise<string[]> {
@@ -102,12 +120,17 @@ export class BusinessParametersService implements BusinessParametersPort {
     this.cached = null;
   }
 
-  private async effective(): Promise<Map<string, ParameterVersion>> {
+  private effective(): Promise<Map<string, ParameterVersion>> {
     const today = LocalDate.fromDate(this.clock.now(), this.environment.timeZone);
     const key = today.toString();
     if (this.cached?.date === key) return this.cached.versions;
-    const versions = await this.versions.effectiveOn(today);
-    this.cached = { date: key, versions };
-    return versions;
+    const entry = { date: key, versions: this.versions.effectiveOn(today) };
+    this.cached = entry;
+    // Una consulta que falla no se queda cacheada: si no, el primer fallo del día condenaría a
+    // repetir ese error a toda lectura posterior, sin volver a preguntar nunca.
+    entry.versions.catch(() => {
+      if (this.cached === entry) this.cached = null;
+    });
+    return entry.versions;
   }
 }

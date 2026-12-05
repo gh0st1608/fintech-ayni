@@ -5,6 +5,7 @@ import { type KycStatusPort } from '@src/modules/documents/application/ports';
 import { type GetSelectedPayoutMethodUseCase } from '@src/modules/payouts/application/use-cases/payout-method.use-cases';
 import { type PayoutMethod } from '@src/modules/payouts/domain/payout-method';
 import { Money } from '@src/shared/domain/value-objects/money';
+import { TEST_CURRENCIES, testParameters } from '@test/support/business-parameters.fixture';
 
 const LIMITED_WALLET: PayoutMethod = {
   type: 'wallet',
@@ -32,7 +33,15 @@ function eligibility(
   const payoutMethods = {
     execute: () => Promise.resolve(method),
   } as unknown as GetSelectedPayoutMethodUseCase;
-  return new ProvisionalJoinEligibility(config, payoutMethods, kyc, new KycPayInLimit(config, kyc));
+  const limits = new KycPayInLimit(
+    testParameters({
+      JOIN_MONTHLY_PAYIN_LIMIT: values['JOIN_MONTHLY_PAYIN_LIMIT'] as number,
+      PAYIN_LIMIT_INCOME_SHARE_BPS: values['PAYIN_LIMIT_INCOME_SHARE_BPS'] as number,
+    }),
+    TEST_CURRENCIES,
+    kyc,
+  );
+  return new ProvisionalJoinEligibility(config, payoutMethods, kyc, limits);
 }
 
 describe('ProvisionalJoinEligibility', () => {

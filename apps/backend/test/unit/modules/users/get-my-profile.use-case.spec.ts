@@ -1,4 +1,3 @@
-import { type AppConfigService } from '@src/config/configuration';
 import { KycPayInLimit } from '@src/modules/documents/application/kyc-pay-in-limit';
 import { type KycStatusPort } from '@src/modules/documents/application/ports';
 import { type UserRepositoryPort } from '@src/modules/users/application/ports/user-repository.port';
@@ -6,6 +5,7 @@ import { GetMyProfileUseCase } from '@src/modules/users/application/use-cases/ge
 import { User } from '@src/modules/users/domain/entities/user';
 import { MeResponse } from '@src/modules/users/presentation/http/dto/me.dto';
 import { Money } from '@src/shared/domain/value-objects/money';
+import { TEST_CURRENCIES, testParameters } from '@test/support/business-parameters.fixture';
 
 const ANA = User.restore({
   id: 'u-1',
@@ -21,10 +21,8 @@ const NO_KYC: KycStatusPort = {
 };
 const limitFrom = (amount: number) =>
   new KycPayInLimit(
-    {
-      get: (key: string) =>
-        ({ JOIN_MONTHLY_PAYIN_LIMIT: amount, PAYIN_LIMIT_INCOME_SHARE_BPS: 3000 })[key] ?? 'PEN',
-    } as unknown as AppConfigService,
+    testParameters({ JOIN_MONTHLY_PAYIN_LIMIT: amount, PAYIN_LIMIT_INCOME_SHARE_BPS: 3000 }),
+    TEST_CURRENCIES,
     NO_KYC,
   );
 

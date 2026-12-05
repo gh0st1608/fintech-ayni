@@ -1,14 +1,9 @@
-import { dueSoonByCadenceFrom } from './domain/due-soon-lead';
-
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 import { type AppConfigService } from '../../config/configuration';
-import {
-  NOTIFICATION_SETTINGS,
-  NOTIFICATIONS,
-  type NotificationSettings,
-} from './application/notifications.ports';
+import { ParametersModule } from '../parameters/parameters.module';
+import { NOTIFICATIONS } from './application/notifications.ports';
 import {
   CountUnreadNotificationsUseCase,
   ListNotificationsUseCase,
@@ -48,6 +43,8 @@ import { NotificationsController } from './presentation/notifications.controller
  * los manda aunque nadie abra la app.
  */
 @Module({
+  // La antelación de los recordatorios se resuelve por vigencia, no al arrancar (COPAYNI-133).
+  imports: [ParametersModule],
   controllers: [NotificationsController, PushDevicesController, NotificationPreferencesController],
   providers: [
     SyncNotificationsUseCase,
@@ -62,17 +59,6 @@ import { NotificationsController } from './presentation/notifications.controller
     { provide: NOTIFICATIONS, useClass: SqlNotificationsRepository },
     { provide: PUSH_DEVICES, useClass: SqlPushDevicesRepository },
     { provide: NOTIFICATION_PREFERENCES, useClass: SqlNotificationPreferencesRepository },
-    {
-      provide: NOTIFICATION_SETTINGS,
-      inject: [ConfigService],
-      useFactory: (config: AppConfigService): NotificationSettings => ({
-        dueSoonDays: config.get('NOTIFICATION_DUE_SOON_DAYS', { infer: true }),
-        dueSoonDaysByCadence: dueSoonByCadenceFrom(
-          config.get('NOTIFICATION_DUE_SOON_DAYS_BY_CADENCE', { infer: true }),
-        ),
-        timeZone: config.get('BUSINESS_TIME_ZONE', { infer: true }),
-      }),
-    },
     {
       provide: PUSH_SETTINGS,
       inject: [ConfigService],

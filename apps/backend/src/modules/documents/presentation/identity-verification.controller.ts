@@ -11,11 +11,12 @@ import {
 } from '@nestjs/swagger';
 
 import { type Principal } from '../../../shared/application/ports/access-token-verifier.port';
-import { CurrentPrincipal } from '../../../shared/presentation/decorators/current-principal.decorator';
 import {
-  IDENTITY_SETTINGS,
-  type IdentitySettings,
-} from '../application/identity-verification.ports';
+  IDENTITY_SETTINGS_RESOLVER,
+  type IdentitySettingsResolverPort,
+} from '../../parameters/application/identity-settings-resolver';
+import { CurrentPrincipal } from '../../../shared/presentation/decorators/current-principal.decorator';
+import {} from '../application/identity-verification.ports';
 import {
   GetIdentityVerificationUseCase,
   StartIdentityVerificationUseCase,
@@ -35,7 +36,8 @@ export class IdentityVerificationController {
     private readonly start: StartIdentityVerificationUseCase,
     @Inject(GetIdentityVerificationUseCase)
     private readonly current: GetIdentityVerificationUseCase,
-    @Inject(IDENTITY_SETTINGS) private readonly settings: IdentitySettings,
+    @Inject(IDENTITY_SETTINGS_RESOLVER)
+    private readonly settings: IdentitySettingsResolverPort,
   ) {}
 
   @Get()
@@ -46,10 +48,13 @@ export class IdentityVerificationController {
   @ApiUnauthorizedResponse({ description: 'Sin token o token inválido (UNAUTHORIZED)' })
   @ApiServiceUnavailableResponse({ description: 'El proveedor no respondió (SERVICE_UNAVAILABLE)' })
   async get(@CurrentPrincipal() principal: Principal): Promise<IdentityVerificationResponse> {
-    return IdentityVerificationResponse.from(
-      await this.current.execute(principal),
-      this.settings.consentVersion,
-    );
+    // La versión **vigente** del consentimiento (COPAYNI-133): es la que la app tiene que hacer
+    // aceptar, y la misma que `POST` va a exigir, así que las dos salen del mismo puerto.
+    const [verification, { consentVersion }] = await Promise.all([
+      this.current.execute(principal),
+      this.settings.current(),
+    ]);
+    return IdentityVerificationResponse.from(verification, consentVersion);
   }
 
   @Post()
@@ -73,9 +78,10 @@ export class IdentityVerificationController {
     @CurrentPrincipal() principal: Principal,
     @Body() body: StartIdentityVerificationRequest,
   ): Promise<IdentityVerificationResponse> {
-    return IdentityVerificationResponse.from(
-      await this.start.execute(principal, body),
-      this.settings.consentVersion,
-    );
+    const [verification, { consentVersion }] = await Promise.all([
+      this.start.execute(principal, body),
+      this.settings.current(),
+    ]);
+    return IdentityVerificationResponse.from(verification, consentVersion);
   }
 }

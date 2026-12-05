@@ -134,7 +134,7 @@ import { PaymentsModule } from '../payments/payments.module';
 import { ReferralsModule } from '../referrals/referrals.module';
 import { ReferralDiscounts } from './application/use-cases/referral-discounts';
 import { CollectInstallmentUseCase } from '../payments/application/use-cases/collect-installment.use-case';
-import { ConfigJoinConfigRepository } from './infrastructure/persistence/config-join-config.repository';
+import { ParameterJoinConfigRepository } from './infrastructure/persistence/parameter-join-config.repository';
 import { CircleMembershipEntity } from './infrastructure/persistence/typeorm/circle-membership.entity';
 import { CircleEntity } from './infrastructure/persistence/typeorm/circle.entity';
 import { TypeOrmCircleCycleRepository } from './infrastructure/persistence/typeorm/typeorm-circle-cycle.repository';
@@ -303,8 +303,8 @@ import { MyCirclesController } from './presentation/http/controllers/my-circles.
     },
     // Reglas provisionales de elegibilidad (KYC COPAYNI-47 y pending-scope R5).
     { provide: JOIN_ELIGIBILITY, useClass: ProvisionalJoinEligibility },
-    ConfigJoinConfigRepository,
-    { provide: JOIN_CONFIG_REPOSITORY, useExisting: ConfigJoinConfigRepository },
+    ParameterJoinConfigRepository,
+    { provide: JOIN_CONFIG_REPOSITORY, useExisting: ParameterJoinConfigRepository },
     TypeOrmCircleRepository,
     { provide: CIRCLE_REPOSITORY, useExisting: TypeOrmCircleRepository },
     {

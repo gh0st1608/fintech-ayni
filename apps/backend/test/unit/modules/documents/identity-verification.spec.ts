@@ -36,15 +36,19 @@ import { VerificaIdIdentityProvider } from '@src/modules/documents/infrastructur
 import { IdentityVerificationResponse } from '@src/modules/documents/presentation/identity-verification.dto';
 import { InfrastructureError, ValidationError } from '@src/shared/errors/app-error';
 
+import { type IdentitySettingsResolverPort } from '@src/modules/parameters/application/identity-settings-resolver';
 const NOW = new Date('2026-11-11T15:00:00Z');
 const ANA = { userId: 'u-1' };
 const DNI = '45678912';
 const SETTINGS: IdentitySettings = {
   consentVersion: '2026-11',
-  callbackUrl: 'ayni://identity-verification',
   maxRejectedAttempts: 3,
   sessionTtlHours: 24,
 };
+/** El puerto que resuelve las reglas **vigentes** (COPAYNI-133, paso 3). */
+const settings: IdentitySettingsResolverPort = { current: () => Promise.resolve(SETTINGS) };
+/** La URL de retorno ya no es una regla de negocio: se inyecta aparte. */
+const CALLBACK_URL = 'ayni://identity-verification';
 const RECORD = {
   names: 'JUANA MARIA',
   fathersLastName: 'TORRES',
@@ -197,11 +201,17 @@ function fakeProvider(
 function setup(provider = fakeProvider(), now = NOW) {
   const verifications = new InMemoryVerifications();
   const clock = { now: () => now };
-  const refresh = new RefreshIdentityVerificationUseCase(verifications, provider, SETTINGS, clock);
+  const refresh = new RefreshIdentityVerificationUseCase(verifications, provider, settings, clock);
   return {
     verifications,
     provider,
-    start: new StartIdentityVerificationUseCase(verifications, provider, SETTINGS, refresh),
+    start: new StartIdentityVerificationUseCase(
+      verifications,
+      provider,
+      settings,
+      CALLBACK_URL,
+      refresh,
+    ),
     get: new GetIdentityVerificationUseCase(verifications, refresh),
     webhook: new HandleIdentityWebhookUseCase(verifications, refresh),
   };
@@ -220,7 +230,7 @@ describe('Iniciar la verificación de identidad (COPAYNI-42)', () => {
     expect(provider.startBiometricSession).toHaveBeenCalledWith({
       reference: verification.id,
       email: 'ana@mail.com',
-      callbackUrl: SETTINGS.callbackUrl,
+      callbackUrl: CALLBACK_URL,
     });
     expect(verification).toMatchObject({
       status: 'in_progress',
@@ -334,7 +344,7 @@ describe('Resultado de la sesión biométrica', () => {
     const provider = fakeProvider({ status: null });
     const { start, verifications } = setup(provider);
     await start.execute(ANA, command());
-    const later = new RefreshIdentityVerificationUseCase(verifications, provider, SETTINGS, {
+    const later = new RefreshIdentityVerificationUseCase(verifications, provider, settings, {
       now: () => new Date(NOW.getTime() + 25 * 3600 * 1000),
     });
     expect(await later.execute(verifications.items[0]!)).toMatchObject({

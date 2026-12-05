@@ -8,7 +8,6 @@ import {
 
 export const IDENTITY_PROVIDER = Symbol('IDENTITY_PROVIDER');
 export const IDENTITY_VERIFICATIONS = Symbol('IDENTITY_VERIFICATIONS');
-export const IDENTITY_SETTINGS = Symbol('IDENTITY_SETTINGS');
 
 export interface BiometricSession {
   sessionId: string;
@@ -47,15 +46,27 @@ export interface IdentityProviderPort {
   }): Promise<BiometricStatus | null>;
 }
 
+/**
+ * Las tres reglas de verificación que el back-office puede cambiar (COPAYNI-133, paso 3).
+ *
+ * `callbackUrl` **ya no está aquí**: es la URL a la que el proveedor devuelve a la persona, o sea
+ * configuración de despliegue y no una regla de negocio, y por eso el catálogo la deja fuera junto
+ * al resto de `VERIFICAID_*`. Tenerlas en el mismo paquete obligaba a elegir entre resolver por
+ * vigencia una URL de infraestructura o dejar sin publicar tres reglas de cumplimiento; separarlas
+ * es lo que permite que cada una venga de donde le toca. La URL se inyecta con
+ * `IDENTITY_CALLBACK_URL`.
+ */
 export interface IdentitySettings {
   /** Versión vigente del consentimiento del tratamiento de datos biométricos (L3). */
   consentVersion: string;
-  callbackUrl: string;
   /** Rechazos atribuibles a la persona antes de pasar a revisión manual. */
   maxRejectedAttempts: number;
   /** Horas tras las que una sesión sin resultado se da por vencida. */
   sessionTtlHours: number;
 }
+
+/** La URL de retorno del proveedor (`VERIFICAID_CALLBACK_URL`): despliegue, no negocio. */
+export const IDENTITY_CALLBACK_URL = Symbol('IDENTITY_CALLBACK_URL');
 
 export interface IdentityVerification {
   id: string;

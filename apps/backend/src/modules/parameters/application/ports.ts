@@ -53,6 +53,15 @@ export interface BusinessParametersPort {
   /** El entero vigente hoy. Lanza si el parámetro no es de tipo entero. */
   integerOf(key: string): Promise<number>;
   /**
+   * El entero vigente, o `undefined` si ese parámetro no está ni publicado ni configurado.
+   *
+   * Es para las claves que el catálogo admite **ausentes**, y hoy son dos: `CIRCLE_TURNS_MIN` y
+   * `CIRCLE_TURNS_MAX`, opcionales porque, si se ponen, sustituyen a `CIRCLE_DURATION_OPTIONS`
+   * (COPAYNI-125). `integerOf` sigue lanzando con una clave ausente, que es lo correcto para la
+   * que debería estar: devolver un valor inventado escondería un defecto de configuración.
+   */
+  optionalIntegerOf(key: string): Promise<number | undefined>;
+  /**
    * La lista o el mapa vigentes hoy, ya partidos por coma. El texto canónico de una lista es el
    * mismo formato que la variable de entorno (`semanal:3,mensual:5`), así que quien la consume
    * puede seguir usando los mismos parsers que usaba con la configuración. Una lista vacía es una

@@ -43,7 +43,7 @@ function setup() {
   const clock = new TestClock(NOW);
   const sync = new SyncNotificationsUseCase(
     port,
-    { dueSoonDays: 3, timeZone: 'America/Lima' },
+    { current: () => Promise.resolve({ dueSoonDays: 3, timeZone: 'America/Lima' }) },
     clock,
   );
   return {

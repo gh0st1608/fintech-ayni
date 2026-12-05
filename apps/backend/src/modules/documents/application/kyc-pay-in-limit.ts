@@ -1,32 +1,45 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 
-import { type AppConfigService } from '../../../config/configuration';
+import {
+  CURRENCIES,
+  type CurrencySettings,
+} from '../../../shared/application/ports/currencies.port';
 import { Money } from '../../../shared/domain/value-objects/money';
+import {
+  BUSINESS_PARAMETERS,
+  type BusinessParametersPort,
+} from '../../parameters/application/ports';
 import { KYC_STATUS, type KycStatusPort } from './ports';
 
 /**
- * Límite mensual de pay-in (pending-scope R5, provisional): con un comprobante de ingresos
- * aprobado, `PAYIN_LIMIT_INCOME_SHARE_BPS` del ingreso; sin él, `JOIN_MONTHLY_PAYIN_LIMIT`
- * (0 = sin límite). Lo usan el perfil y la unión a un círculo.
+ * Límite mensual de pay-in **vigente** (pending-scope R5, provisional; COPAYNI-133, paso 3): con
+ * un comprobante de ingresos aprobado, `PAYIN_LIMIT_INCOME_SHARE_BPS` del ingreso; sin él,
+ * `JOIN_MONTHLY_PAYIN_LIMIT` (0 = sin límite). Lo usan el perfil y la unión a un círculo.
+ *
+ * Es puerta de entrada y por eso es seguro releerlo: el límite se comprueba **al unirse** y nadie
+ * lleva uno congelado, así que bajarlo alcanza a la siguiente unión de cualquiera y no toca nada
+ * de una junta en curso. Antes se leía en el constructor, así que ajustar el límite desde el
+ * back-office no habría tenido efecto hasta el despliegue siguiente.
+ *
+ * La moneda sale de `CURRENCIES` y no de `DEFAULT_CURRENCY` directamente: es el mismo valor, pero
+ * ahí ya estaba abstraída, y es una de las dos claves que no se publican —cambiarla reinterpreta
+ * todo importe guardado—, así que leerla del arranque es lo correcto.
  */
 @Injectable()
 export class KycPayInLimit {
-  private readonly fallback: Money | null;
-  private readonly shareBps: number;
-
   constructor(
-    @Inject(ConfigService) config: AppConfigService,
+    @Inject(BUSINESS_PARAMETERS) private readonly parameters: BusinessParametersPort,
+    @Inject(CURRENCIES) private readonly currencies: CurrencySettings,
     @Inject(KYC_STATUS) private readonly kyc: KycStatusPort,
-  ) {
-    const amount = config.get('JOIN_MONTHLY_PAYIN_LIMIT', { infer: true });
-    this.fallback =
-      amount > 0 ? Money.of(amount, config.get('DEFAULT_CURRENCY', { infer: true })) : null;
-    this.shareBps = config.get('PAYIN_LIMIT_INCOME_SHARE_BPS', { infer: true });
-  }
+  ) {}
 
   async monthlyLimitFor(userId: string): Promise<Money | null> {
-    const income = await this.kyc.approvedMonthlyIncome(userId);
-    return income ? income.percentage(this.shareBps) : this.fallback;
+    const [income, fallback, shareBps] = await Promise.all([
+      this.kyc.approvedMonthlyIncome(userId),
+      this.parameters.integerOf('JOIN_MONTHLY_PAYIN_LIMIT'),
+      this.parameters.integerOf('PAYIN_LIMIT_INCOME_SHARE_BPS'),
+    ]);
+    if (income) return income.percentage(shareBps);
+    return fallback > 0 ? Money.of(fallback, this.currencies.official) : null;
   }
 }

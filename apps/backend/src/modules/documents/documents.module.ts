@@ -7,10 +7,9 @@ import { type AppConfigService } from '../../config/configuration';
 import { CLOCK, type ClockPort } from '../../shared/application/ports/clock.port';
 import {
   IDENTITY_PROVIDER,
-  IDENTITY_SETTINGS,
+  IDENTITY_CALLBACK_URL,
   IDENTITY_VERIFICATIONS,
   type IdentityProviderPort,
-  type IdentitySettings,
 } from './application/identity-verification.ports';
 import {
   GetIdentityVerificationUseCase,
@@ -18,6 +17,7 @@ import {
   RefreshIdentityVerificationUseCase,
   StartIdentityVerificationUseCase,
 } from './application/identity-verification.use-cases';
+import { ParametersModule } from '../parameters/parameters.module';
 import { KycPayInLimit } from './application/kyc-pay-in-limit';
 import { KYC_REVIEWS } from './application/kyc-review.ports';
 import {
@@ -72,6 +72,8 @@ import {
  * Exporta el estado del KYC para la elegibilidad y el límite mensual.
  */
 @Module({
+  // El límite de pay-in y las reglas de verificación se resuelven por vigencia (COPAYNI-133).
+  imports: [ParametersModule],
   controllers: [
     DocumentsController,
     AdminKycController,
@@ -150,14 +152,12 @@ import {
       },
     },
     {
-      provide: IDENTITY_SETTINGS,
+      // Solo la URL de retorno del proveedor: las tres reglas las resuelve el puerto de
+      // parámetros por vigencia (COPAYNI-133, paso 3).
+      provide: IDENTITY_CALLBACK_URL,
       inject: [ConfigService],
-      useFactory: (config: AppConfigService): IdentitySettings => ({
-        consentVersion: config.get('IDENTITY_CONSENT_VERSION', { infer: true }),
-        callbackUrl: config.get('VERIFICAID_CALLBACK_URL', { infer: true }),
-        maxRejectedAttempts: config.get('IDENTITY_MAX_REJECTED_ATTEMPTS', { infer: true }),
-        sessionTtlHours: config.get('IDENTITY_SESSION_TTL_HOURS', { infer: true }),
-      }),
+      useFactory: (config: AppConfigService): string =>
+        config.get('VERIFICAID_CALLBACK_URL', { infer: true }),
     },
     {
       provide: VERIFICAID_WEBHOOK_SETTINGS,

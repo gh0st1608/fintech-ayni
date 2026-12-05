@@ -33,6 +33,14 @@ import {
   AGREEMENT_SETTINGS_RESOLVER,
   AgreementSettingsResolver,
 } from './application/agreement-settings-resolver';
+import {
+  IDENTITY_SETTINGS_RESOLVER,
+  IdentitySettingsResolver,
+} from './application/identity-settings-resolver';
+import {
+  NOTIFICATION_SETTINGS_RESOLVER,
+  NotificationSettingsResolver,
+} from './application/notification-settings-resolver';
 import { ListBusinessParametersUseCase } from './application/list-parameters.use-case';
 import {
   DecideParameterChangeUseCase,
@@ -95,6 +103,13 @@ import {
     { provide: CYCLE_SETTINGS_RESOLVER, useClass: CycleSettingsResolver },
     { provide: CIRCLE_TERMS_RESOLVER, useClass: CircleTermsResolver },
     { provide: AGREEMENT_SETTINGS_RESOLVER, useClass: AgreementSettingsResolver },
+    /*
+     * El grupo C, la puerta de entrada: solo gobierna lo que se une o se crea desde la vigencia.
+     * Las reglas de verificación de identidad y la antelación de los recordatorios son seguras de
+     * releer porque lo que ya se aceptó o ya se proyectó vive en su propia fila.
+     */
+    { provide: IDENTITY_SETTINGS_RESOLVER, useClass: IdentitySettingsResolver },
+    { provide: NOTIFICATION_SETTINGS_RESOLVER, useClass: NotificationSettingsResolver },
     BusinessParametersService,
     ListBusinessParametersUseCase,
     { provide: PARAMETER_IMPACT, useClass: SqlParameterImpact },
@@ -126,6 +141,8 @@ import {
     CYCLE_SETTINGS_RESOLVER,
     CIRCLE_TERMS_RESOLVER,
     AGREEMENT_SETTINGS_RESOLVER,
+    IDENTITY_SETTINGS_RESOLVER,
+    NOTIFICATION_SETTINGS_RESOLVER,
     BusinessParametersService,
   ],
 })
