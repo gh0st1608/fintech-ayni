@@ -1,7 +1,5 @@
 import { type Cadence } from '../../domain/value-objects/cadence';
 
-export const CIRCLE_ASSIGNMENT = Symbol('CIRCLE_ASSIGNMENT');
-
 /**
  * Regla provisional para elegir el círculo (pending-scope R2), desde la configuración.
  * - `fill_oldest`: el círculo abierto más antiguo con esas condiciones, que todavía no empezó y

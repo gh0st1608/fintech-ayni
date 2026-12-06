@@ -2,6 +2,11 @@ import { randomUUID } from 'node:crypto';
 
 import { Inject, Injectable, Logger } from '@nestjs/common';
 
+import {
+  STAFF_APPROVAL_SETTINGS_RESOLVER,
+  type StaffApprovalSettingsResolverPort,
+} from '../../../parameters/application/approval-settings-resolvers';
+
 import { CLOCK, type ClockPort } from '../../../../shared/application/ports/clock.port';
 import {
   CURRENCIES,
@@ -21,12 +26,7 @@ import {
   type StaffActor,
   type StaffApproval,
 } from '../../domain/staff-approval';
-import {
-  STAFF_APPROVAL_SETTINGS,
-  STAFF_APPROVALS,
-  type StaffApprovalSettings,
-  type StaffApprovalsPort,
-} from '../ports/staff-approvals.port';
+import { STAFF_APPROVALS, type StaffApprovalsPort } from '../ports/staff-approvals.port';
 import { RecordFundMovementUseCase } from './record-fund-movement.use-case';
 
 /** Tope de un movimiento manual (10 millones en unidades mayores): ataja un error de dedo. */
@@ -60,7 +60,8 @@ export class ProposeFundMovementUseCase {
 
   constructor(
     @Inject(STAFF_APPROVALS) private readonly approvals: StaffApprovalsPort,
-    @Inject(STAFF_APPROVAL_SETTINGS) private readonly settings: StaffApprovalSettings,
+    @Inject(STAFF_APPROVAL_SETTINGS_RESOLVER)
+    private readonly settings: StaffApprovalSettingsResolverPort,
     @Inject(CURRENCIES) private readonly currencies: CurrencySettings,
     @Inject(CLOCK) private readonly clock: ClockPort,
   ) {}
@@ -84,6 +85,9 @@ export class ProposeFundMovementUseCase {
     }
 
     const now = this.clock.now();
+    // El plazo **vigente** (COPAYNI-133): queda en la fila de la propuesta, así que cambiarlo
+    // alcanza a las que se abran después y no mueve el de ninguna que espere decisión.
+    const { ttlHours } = await this.settings.current();
     const approval = await this.approvals.create({
       id: randomUUID(),
       action: 'guarantee_fund.movement',
@@ -91,7 +95,7 @@ export class ProposeFundMovementUseCase {
       status: 'pending',
       proposedBy: command.staff,
       proposedAt: now,
-      expiresAt: new Date(now.getTime() + this.settings.ttlHours * 3_600_000),
+      expiresAt: new Date(now.getTime() + ttlHours * 3_600_000),
       decidedBy: null,
       decidedAt: null,
       decisionReason: null,

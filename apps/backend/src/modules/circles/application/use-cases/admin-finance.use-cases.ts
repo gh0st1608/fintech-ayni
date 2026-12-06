@@ -1,5 +1,10 @@
 import { Inject, Injectable } from '@nestjs/common';
 
+import {
+  GUARANTEE_FUND_SETTINGS_RESOLVER,
+  type GuaranteeFundSettingsResolverPort,
+} from '../../../parameters/application/approval-settings-resolvers';
+
 import { maskName } from '../../../../shared/domain/services/mask-pii';
 import { type Money } from '../../../../shared/domain/value-objects/money';
 import { ValidationError } from '../../../../shared/errors/app-error';
@@ -15,10 +20,6 @@ import {
   type Page,
 } from '../ports/admin-finance-query.port';
 import { GUARANTEE_FUND, type GuaranteeFundPort } from '../ports/guarantee-fund.port';
-import {
-  GUARANTEE_FUND_SETTINGS,
-  type GuaranteeFundSettings,
-} from './check-guarantee-fund.use-case';
 
 const PERIOD = /^\d{4}-(0[1-9]|1[0-2])$/;
 
@@ -103,7 +104,8 @@ export interface FundBalanceView {
 export class GetGuaranteeFundUseCase {
   constructor(
     @Inject(GUARANTEE_FUND) private readonly fund: GuaranteeFundPort,
-    @Inject(GUARANTEE_FUND_SETTINGS) private readonly settings: GuaranteeFundSettings,
+    @Inject(GUARANTEE_FUND_SETTINGS_RESOLVER)
+    private readonly settings: GuaranteeFundSettingsResolverPort,
     @Inject(ADMIN_FINANCE_QUERY) private readonly finance: AdminFinanceQueryPort,
   ) {}
 
@@ -113,14 +115,17 @@ export class GetGuaranteeFundUseCase {
     totals: FundTotal[];
     movements: Page<FundMovement>;
   }> {
-    const [statuses, totals, movements] = await Promise.all([
+    const [statuses, totals, movements, { minInstallmentsPerCircle }] = await Promise.all([
       this.fund.status(),
       this.finance.fundTotals(),
       this.finance.fundMovements(filter),
+      // El mínimo **vigente**: el back-office tiene que mostrar el umbral que rige hoy, no el del
+      // último despliegue, porque es el mismo número con el que se alerta (COPAYNI-133).
+      this.settings.current(),
     ]);
     return {
       balances: statuses.map((status) => {
-        const minimum = status.activeBaseInstallments.times(this.settings.minInstallmentsPerCircle);
+        const minimum = status.activeBaseInstallments.times(minInstallmentsPerCircle);
         return {
           balance: status.balance,
           activeCircles: status.activeCircles,

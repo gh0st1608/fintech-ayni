@@ -1,5 +1,10 @@
 import { Inject, Injectable } from '@nestjs/common';
 
+import {
+  CIRCLE_ASSIGNMENT_RESOLVER,
+  type CircleAssignmentResolverPort,
+} from '../../../parameters/application/circle-offer-resolvers';
+
 import { type Principal } from '../../../../shared/application/ports/access-token-verifier.port';
 import { Money } from '../../../../shared/domain/value-objects/money';
 import { DomainError } from '../../../../shared/errors/app-error';
@@ -15,7 +20,6 @@ import {
   JOIN_CONFIG_REPOSITORY,
   type JoinConfigRepositoryPort,
 } from '../ports/join-config-repository.port';
-import { CIRCLE_ASSIGNMENT, type CircleAssignmentSettings } from './assignment-settings';
 
 export class PayoutNotAllowedError extends DomainError {
   constructor() {
@@ -44,8 +48,8 @@ export class GetInstallmentOptionsUseCase {
   constructor(
     @Inject(JOIN_CONFIG_REPOSITORY)
     private readonly joinConfigs: JoinConfigRepositoryPort,
-    @Inject(CIRCLE_ASSIGNMENT)
-    private readonly assignment: Pick<CircleAssignmentSettings, 'cadences'>,
+    @Inject(CIRCLE_ASSIGNMENT_RESOLVER)
+    private readonly assignment: CircleAssignmentResolverPort,
   ) {}
 
   async execute(
@@ -57,7 +61,10 @@ export class GetInstallmentOptionsUseCase {
     /** Cadencias que el cliente declara soportar (COPAYNI-115). */
     supported: readonly Cadence[] = [Cadence.default],
   ): Promise<InstallmentOptionsResult> {
-    const cadence = requestedCadence(cadenceId, this.assignment.cadences, supported);
+    // Las cadencias que el servidor puede crear **ahora** (COPAYNI-133): deshabilitar una impide
+    // cotizar en ella desde la vigencia, y no toca ninguna junta que ya exista en esa cadencia.
+    const { cadences } = await this.assignment.current();
+    const cadence = requestedCadence(cadenceId, cadences, supported);
     const joinConfig = await this.joinConfigs.getForUser(principal.userId, currency);
     const payout = Money.of(payoutAmount, joinConfig.payoutRange.currency);
     if (!joinConfig.allowsPayout(payout)) throw new PayoutNotAllowedError();

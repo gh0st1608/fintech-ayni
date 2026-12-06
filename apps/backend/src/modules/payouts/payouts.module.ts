@@ -2,6 +2,7 @@ import { Logger, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 import { type AppConfigService } from '../../config/configuration';
+import { ParametersModule } from '../parameters/parameters.module';
 import {
   FIELD_CIPHER,
   type FieldCipherPort,
@@ -26,7 +27,7 @@ import {
   ListPayoutMethodsUseCase,
   SelectPayoutMethodUseCase,
 } from './application/use-cases/payout-method.use-cases';
-import { ConfigPayoutMethodCatalog } from './infrastructure/config-payout-method-catalog';
+import { ParameterPayoutMethodCatalog } from './infrastructure/parameter-payout-method-catalog';
 import {
   SqlPayoutMethodRepository,
   SqlPayoutSchedule,
@@ -44,6 +45,8 @@ import { PayoutMethodController } from './presentation/http/controllers/payout-m
  * (COPAYNI-81). Exporta el método elegido para la unión (COPAYNI-31).
  */
 @Module({
+  // El catálogo de métodos de cobro se resuelve por vigencia, no al arrancar (COPAYNI-133).
+  imports: [ParametersModule],
   controllers: [PayoutMethodController, PayoutAccountController, AdminPayoutAccountController],
   providers: [
     GetPayoutAccountUseCase,
@@ -64,7 +67,7 @@ import { PayoutMethodController } from './presentation/http/controllers/payout-m
     ListPayoutMethodsUseCase,
     SelectPayoutMethodUseCase,
     GetSelectedPayoutMethodUseCase,
-    { provide: PAYOUT_METHOD_CATALOG, useClass: ConfigPayoutMethodCatalog },
+    { provide: PAYOUT_METHOD_CATALOG, useClass: ParameterPayoutMethodCatalog },
     { provide: PAYOUT_METHOD_REPOSITORY, useClass: SqlPayoutMethodRepository },
     { provide: PAYOUT_SCHEDULE, useClass: SqlPayoutSchedule },
     {

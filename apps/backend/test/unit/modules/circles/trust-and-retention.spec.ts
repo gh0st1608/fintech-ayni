@@ -21,8 +21,8 @@ import { Period } from '@src/shared/domain/value-objects/period';
 import { TestClock } from '@test/support/create-test-app';
 import { InMemoryCircleCycleRepository } from '@test/support/in-memory-circle-cycle.repository';
 import { InMemoryCircleRepository } from '@test/support/in-memory-circle.repository';
-import { Cadence } from '@src/modules/circles/domain/value-objects/cadence';
 import {
+  assignmentResolver,
   createJoinCircleUseCase,
   cycleSettingsResolver,
   ELIGIBLE,
@@ -33,6 +33,7 @@ import {
   TEST_JOIN_CONFIG,
   TEST_TERMS_VERSION,
   TEST_TRUST,
+  trustResolver,
 } from '@test/support/join-circle.fixture';
 
 const pen = (major: number) => Money.of(major * 100, 'PEN');
@@ -114,16 +115,11 @@ describe('Regla de confianza por tipo de turno (COPAYNI-60)', () => {
       { getForUser: () => Promise.resolve(TEST_JOIN_CONFIG) },
       new InMemoryCircleRepository(),
       pricingResolver(RETAINING),
-      {
-        strategy: 'fill_oldest',
-        cadences: [Cadence.monthly],
-        startOffsetMonths: 1,
-        timeZone: 'America/Lima',
-      },
+      assignmentResolver(),
       cycleSettingsResolver({ dueDay: 5 }),
       { applicantFor: () => Promise.resolve({ ...ELIGIBLE, incomeDeclared: false }) },
       historyWith(0),
-      TEST_TRUST,
+      trustResolver(),
       new TestClock(at('2026-10-15')),
     );
     const result = await slots.execute({ userId: 'ana' }, 3_000_000, 10);

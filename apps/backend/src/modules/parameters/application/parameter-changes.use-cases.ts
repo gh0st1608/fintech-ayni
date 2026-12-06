@@ -2,6 +2,11 @@ import { randomUUID } from 'node:crypto';
 
 import { Inject, Injectable, Logger } from '@nestjs/common';
 
+import {
+  STAFF_APPROVAL_SETTINGS_RESOLVER,
+  type StaffApprovalSettingsResolverPort,
+} from './approval-settings-resolvers';
+
 import { CLOCK, type ClockPort } from '../../../shared/application/ports/clock.port';
 import { LocalDate } from '../../../shared/domain/value-objects/local-date';
 import {
@@ -11,9 +16,7 @@ import {
   ValidationError,
 } from '../../../shared/errors/app-error';
 import {
-  STAFF_APPROVAL_SETTINGS,
   STAFF_APPROVALS,
-  type StaffApprovalSettings,
   type StaffApprovalsPort,
 } from '../../circles/application/ports/staff-approvals.port';
 import {
@@ -128,7 +131,8 @@ export class ProposeParameterChangeUseCase {
 
   constructor(
     @Inject(STAFF_APPROVALS) private readonly approvals: StaffApprovalsPort,
-    @Inject(STAFF_APPROVAL_SETTINGS) private readonly settings: StaffApprovalSettings,
+    @Inject(STAFF_APPROVAL_SETTINGS_RESOLVER)
+    private readonly settings: StaffApprovalSettingsResolverPort,
     @Inject(PARAMETER_VERSIONS) private readonly versions: ParameterVersionsPort,
     @Inject(PARAMETER_ENVIRONMENT) private readonly environment: ParameterEnvironment,
     @Inject(PARAMETER_IMPACT) private readonly impact: ParameterImpactPort,
@@ -158,7 +162,17 @@ export class ProposeParameterChangeUseCase {
     const today = LocalDate.fromDate(now, this.environment.timeZone);
     const effectiveFrom = this.assertFutureDate(command.effectiveFrom, today);
 
-    const current = await this.currentValues(today);
+    /*
+     * El plazo **vigente** de la propuesta, por el mismo puerto que todo lo demás (COPAYNI-133).
+     * Que el riel de parámetros resuelva su propio plazo por el puerto de parámetros suena
+     * circular y no lo es: el resolutor lee la tabla de versiones, y esto lee el resolutor. Tener
+     * una sola fuente es lo que evita que el plazo de esta clase de propuesta se separe del de
+     * las del fondo de garantía, que comparten tabla y pantalla.
+     */
+    const [current, { ttlHours }] = await Promise.all([
+      this.currentValues(today),
+      this.settings.current(),
+    ]);
     const violations = validateParameterChange({
       current,
       key: command.parameterKey,
@@ -180,7 +194,7 @@ export class ProposeParameterChangeUseCase {
       status: 'pending',
       proposedBy: command.staff,
       proposedAt: now,
-      expiresAt: new Date(now.getTime() + this.settings.ttlHours * HOUR_MS),
+      expiresAt: new Date(now.getTime() + ttlHours * HOUR_MS),
       decidedBy: null,
       decidedAt: null,
       decisionReason: null,

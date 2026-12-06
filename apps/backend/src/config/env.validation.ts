@@ -23,9 +23,11 @@ import {
   CADENCE_IDS,
   type CadenceId,
 } from '../modules/circles/domain/value-objects/cadence';
+import { PayoutRange } from '../modules/circles/domain/value-objects/payout-range';
 import { MAX_CIRCLE_TURNS } from '../modules/circles/domain/value-objects/turn-options';
 import { cadenceCanBeOffered } from '../modules/agreements/domain/template-approvals';
 import { dueSoonByCadenceFrom } from '../modules/notifications/domain/due-soon-lead';
+import { Money } from '../shared/domain/value-objects/money';
 import { currencySettingsFrom } from '../shared/infrastructure/currency/currency-settings';
 
 /** Identidad del personal del back-office (docs/backoffice-plan.md, BO2). */
@@ -1202,6 +1204,44 @@ function assertTurnsRange(env: EnvironmentVariables): void {
 }
 
 /**
+ * El rango de montos de unión, con la misma regla que aplica el dominio.
+ *
+ * Se evalúa `PayoutRange.create` en lugar de copiar aquí sus condiciones —misma moneda, mínimo y
+ * salto positivos, máximo alcanzable con saltos completos—: es quien decide qué rango es válido, y
+ * una copia se desincronizaría en cuanto una de las dos cambie.
+ *
+ * Hasta COPAYNI-133 esta reja la ponía de hecho el adaptador, que construía el rango al arrancar y
+ * así impedía iniciar la API con uno imposible. Al resolverse por vigencia esa reja desaparecía de
+ * los dos lados a la vez: ni el arranque fallaría, ni la validación de una propuesta lo habría
+ * rechazado, así que se podía aprobar un `JOIN_PAYOUT_MAX` por debajo del mínimo y el daño
+ * aparecería en el despliegue siguiente. Declarándola aquí la comparten las dos vías, porque
+ * `validateParameterChange` evalúa estos mismos invariantes (COPAYNI-135).
+ */
+function assertPayoutRange(env: EnvironmentVariables): void {
+  const { JOIN_PAYOUT_MIN: min, JOIN_PAYOUT_MAX: max, JOIN_PAYOUT_STEP: step } = env;
+  const currency = env.DEFAULT_CURRENCY;
+  // Un candidato parcial no se juzga aquí: la presencia la exigen los decoradores de cada clave,
+  // y sin moneda no hay importe que comparar.
+  if (min === undefined || max === undefined || step === undefined || currency === undefined) {
+    return;
+  }
+  const amount = (value: number) => Money.of(value, currency);
+  try {
+    PayoutRange.create({ min: amount(min), max: amount(max), step: amount(step) });
+  } catch (error) {
+    throw new Error(
+      [
+        'Configuración inválida:',
+        `- JOIN_PAYOUT_MIN, JOIN_PAYOUT_MAX y JOIN_PAYOUT_STEP: ${
+          error instanceof Error ? error.message : 'el rango no es válido'
+        }`,
+      ].join(LINE_BREAK),
+      { cause: error },
+    );
+  }
+}
+
+/**
  * Antelación del recordatorio de cuota por cadencia (COPAYNI-120).
  *
  * Tiene que ser menor que la duración del ciclo: con 3 días de antelación sobre un ciclo de 7, el
@@ -1274,6 +1314,7 @@ function assertCurrencies(env: EnvironmentVariables): void {
 export function assertBusinessInvariants(env: EnvironmentVariables): void {
   assertDelinquencyByCadence(env);
   assertTurnsRange(env);
+  assertPayoutRange(env);
   assertDueSoonByCadence(env);
   assertAgreementTemplates(env);
 }
@@ -1309,6 +1350,7 @@ export function validateEnvironment(config: Record<string, unknown>): Environmen
   // Ya se sabe que las cadencias son válidas: cada una habilitada necesita su gracia y su mora.
   if (errors.length === 0) assertDelinquencyByCadence(env);
   if (errors.length === 0) assertTurnsRange(env);
+  if (errors.length === 0) assertPayoutRange(env);
   if (errors.length === 0) assertDueSoonByCadence(env);
   if (errors.length === 0) assertAgreementTemplates(env);
   if (env.NODE_ENV === 'production' && env.STAFF_AUTH_PROVIDER === 'dev') {

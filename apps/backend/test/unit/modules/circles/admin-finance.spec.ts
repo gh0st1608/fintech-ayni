@@ -1,3 +1,4 @@
+import { fundSettingsResolver } from '@test/support/join-circle.fixture';
 import { type AdminFinanceQueryPort } from '@src/modules/circles/application/ports/admin-finance-query.port';
 import { type GuaranteeFundPort } from '@src/modules/circles/application/ports/guarantee-fund.port';
 import {
@@ -45,7 +46,7 @@ describe('finanzas del back-office', () => {
     };
     const { balances } = await new GetGuaranteeFundUseCase(
       fund,
-      { minInstallmentsPerCircle: 2 },
+      fundSettingsResolver(2),
       finance(),
     ).execute({ limit: 10, cursor: null });
     expect(balances).toEqual([

@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { type NestExpressApplication } from '@nestjs/platform-express';
 import request from 'supertest';
 
-import { CIRCLE_ASSIGNMENT } from '@src/modules/circles/application/use-cases/assignment-settings';
+import { CIRCLE_ASSIGNMENT_RESOLVER } from '@src/modules/parameters/application/circle-offer-resolvers';
 import {
   JOIN_CONFIG_REPOSITORY,
   type JoinConfigRepositoryPort,
@@ -16,6 +16,7 @@ import { PayoutRange } from '@src/modules/circles/domain/value-objects/payout-ra
 import { CLIENT_CADENCES_HEADER } from '@src/modules/circles/presentation/http/client-cadences';
 import { Money } from '@src/shared/domain/value-objects/money';
 import { createTestApp } from '@test/support/create-test-app';
+import { assignmentResolver } from '@test/support/join-circle.fixture';
 
 const pen = (amount: number) => Money.of(amount, 'PEN');
 
@@ -60,13 +61,10 @@ describe('Unión por cadencia (COPAYNI-116)', () => {
       // nunca se puede quitar (COPAYNI-121).
       overrides: [
         {
-          token: CIRCLE_ASSIGNMENT,
-          value: {
-            strategy: 'fill_oldest',
+          token: CIRCLE_ASSIGNMENT_RESOLVER,
+          value: assignmentResolver({
             cadences: [Cadence.monthly, Cadence.biweekly, Cadence.weekly],
-            startOffsetMonths: 1,
-            timeZone: 'America/Lima',
-          },
+          }),
         },
         { token: JOIN_CONFIG_REPOSITORY, value: RANGED_JOIN_CONFIG },
       ],

@@ -4,7 +4,6 @@ import { type Notification, type NotificationCategory } from '../domain/notifica
 import { type PendingPush } from './push.ports';
 
 export const NOTIFICATIONS = Symbol('NOTIFICATIONS');
-export const NOTIFICATION_SETTINGS = Symbol('NOTIFICATION_SETTINGS');
 
 export interface NotificationSettings {
   /** Días antes del vencimiento en que se avisa (además del mismo día). */

@@ -7,11 +7,7 @@ import {
   PARAMETER_ENVIRONMENT,
   type ParameterEnvironment,
 } from './application/business-parameters.service';
-import {
-  STAFF_APPROVAL_SETTINGS,
-  STAFF_APPROVALS,
-  type StaffApprovalSettings,
-} from '../circles/application/ports/staff-approvals.port';
+import { STAFF_APPROVALS } from '../circles/application/ports/staff-approvals.port';
 import { SqlStaffApprovals } from '../circles/infrastructure/persistence/typeorm/sql-staff-approvals';
 import { PARAMETER_IMPACT } from './application/impact.port';
 import { SLOT_PRICING_RESOLVER, SlotPricingResolver } from './application/slot-pricing-resolver';
@@ -33,6 +29,28 @@ import {
   AGREEMENT_SETTINGS_RESOLVER,
   AgreementSettingsResolver,
 } from './application/agreement-settings-resolver';
+import {
+  IDENTITY_SETTINGS_RESOLVER,
+  IdentitySettingsResolver,
+} from './application/identity-settings-resolver';
+import {
+  NOTIFICATION_SETTINGS_RESOLVER,
+  NotificationSettingsResolver,
+} from './application/notification-settings-resolver';
+import {
+  CIRCLE_ASSIGNMENT_RESOLVER,
+  CircleAssignmentResolver,
+  RECOMMENDATIONS_RESOLVER,
+  RecommendationsResolver,
+  TRUST_SETTINGS_RESOLVER,
+  TrustSettingsResolver,
+} from './application/circle-offer-resolvers';
+import {
+  GUARANTEE_FUND_SETTINGS_RESOLVER,
+  GuaranteeFundSettingsResolver,
+  STAFF_APPROVAL_SETTINGS_RESOLVER,
+  StaffApprovalSettingsResolver,
+} from './application/approval-settings-resolvers';
 import { ListBusinessParametersUseCase } from './application/list-parameters.use-case';
 import {
   DecideParameterChangeUseCase,
@@ -95,6 +113,23 @@ import {
     { provide: CYCLE_SETTINGS_RESOLVER, useClass: CycleSettingsResolver },
     { provide: CIRCLE_TERMS_RESOLVER, useClass: CircleTermsResolver },
     { provide: AGREEMENT_SETTINGS_RESOLVER, useClass: AgreementSettingsResolver },
+    /*
+     * El grupo C, la puerta de entrada: solo gobierna lo que se une o se crea desde la vigencia.
+     * Las reglas de verificación de identidad y la antelación de los recordatorios son seguras de
+     * releer porque lo que ya se aceptó o ya se proyectó vive en su propia fila.
+     */
+    { provide: IDENTITY_SETTINGS_RESOLVER, useClass: IdentitySettingsResolver },
+    { provide: NOTIFICATION_SETTINGS_RESOLVER, useClass: NotificationSettingsResolver },
+    /*
+     * Lo que se le ofrece a quien se une, y los dos umbrales de los rieles de aprobación. El
+     * plazo de una propuesta lo resuelve el mismo puerto para las dos clases que comparten la
+     * tabla: el fondo de garantía y los propios parámetros (COPAYNI-73 y 137).
+     */
+    { provide: CIRCLE_ASSIGNMENT_RESOLVER, useClass: CircleAssignmentResolver },
+    { provide: TRUST_SETTINGS_RESOLVER, useClass: TrustSettingsResolver },
+    { provide: RECOMMENDATIONS_RESOLVER, useClass: RecommendationsResolver },
+    { provide: STAFF_APPROVAL_SETTINGS_RESOLVER, useClass: StaffApprovalSettingsResolver },
+    { provide: GUARANTEE_FUND_SETTINGS_RESOLVER, useClass: GuaranteeFundSettingsResolver },
     BusinessParametersService,
     ListBusinessParametersUseCase,
     { provide: PARAMETER_IMPACT, useClass: SqlParameterImpact },
@@ -105,13 +140,6 @@ import {
      * líneas de fábrica sería peor. El filtro por acción impide que una vea las de la otra.
      */
     { provide: STAFF_APPROVALS, useClass: SqlStaffApprovals },
-    {
-      provide: STAFF_APPROVAL_SETTINGS,
-      inject: [ConfigService],
-      useFactory: (config: AppConfigService): StaffApprovalSettings => ({
-        ttlHours: config.get('STAFF_APPROVAL_TTL_HOURS', { infer: true }),
-      }),
-    },
     ProposeParameterChangeUseCase,
     DecideParameterChangeUseCase,
     ListParameterProposalsUseCase,
@@ -126,6 +154,13 @@ import {
     CYCLE_SETTINGS_RESOLVER,
     CIRCLE_TERMS_RESOLVER,
     AGREEMENT_SETTINGS_RESOLVER,
+    IDENTITY_SETTINGS_RESOLVER,
+    NOTIFICATION_SETTINGS_RESOLVER,
+    CIRCLE_ASSIGNMENT_RESOLVER,
+    TRUST_SETTINGS_RESOLVER,
+    RECOMMENDATIONS_RESOLVER,
+    STAFF_APPROVAL_SETTINGS_RESOLVER,
+    GUARANTEE_FUND_SETTINGS_RESOLVER,
     BusinessParametersService,
   ],
 })

@@ -13,13 +13,13 @@ import { Period } from '@src/shared/domain/value-objects/period';
 import { TestClock } from '@test/support/create-test-app';
 import { InMemoryCircleRepository } from '@test/support/in-memory-circle.repository';
 import {
+  assignmentResolver,
   cycleSettingsResolver,
   ELIGIBLE,
   historyWith,
   pricingResolver,
-  TEST_TRUST,
+  trustResolver,
 } from '@test/support/join-circle.fixture';
-import { Cadence } from '@src/modules/circles/domain/value-objects/cadence';
 
 const pen = (major: number) => Money.of(major * 100, 'PEN');
 const ANA = { userId: 'ana' };
@@ -52,17 +52,11 @@ function setup(settings: Partial<CircleAssignmentSettings> = {}) {
     { getForUser: () => Promise.resolve(JOIN_CONFIG) },
     circles,
     pricingResolver(PRICING),
-    {
-      strategy: 'fill_oldest',
-      cadences: [Cadence.monthly],
-      startOffsetMonths: 1,
-      timeZone: 'America/Lima',
-      ...settings,
-    },
+    assignmentResolver(settings),
     cycleSettingsResolver({ dueDay: 5 }),
     { applicantFor: () => Promise.resolve(ELIGIBLE) },
     historyWith(1),
-    TEST_TRUST,
+    trustResolver(),
     new TestClock(NOW),
   );
   const addCircle = (

@@ -12,6 +12,21 @@ export type PayoutMethodType = (typeof PAYOUT_METHOD_TYPES)[number];
 export const PAYOUT_METHOD_BADGES = ['no_charge'] as const;
 export type PayoutMethodBadge = (typeof PAYOUT_METHOD_BADGES)[number];
 
+/**
+ * El tipo de método a partir del texto vigente del parámetro (COPAYNI-133, paso 3).
+ *
+ * Hace falta porque el valor ya no viene del esquema tipado del entorno sino de una versión
+ * publicada, que es texto. Un tipo desconocido **lanza** en lugar de descartarse: la validación de
+ * la propuesta ya lo rechaza, así que llegar aquí significa que algo se publicó por otra vía, y
+ * ofrecer silenciosamente un catálogo más corto que el configurado sería peor que fallar.
+ */
+export const payoutMethodTypeOf = (type: string): PayoutMethodType => {
+  if (!(PAYOUT_METHOD_TYPES as readonly string[]).includes(type)) {
+    throw new DomainError('INVALID_PAYOUT_METHODS', `${type} no es un método de cobro`);
+  }
+  return type as PayoutMethodType;
+};
+
 export class PayoutMethodNotAvailableError extends DomainError {
   constructor() {
     super('PAYOUT_METHOD_NOT_AVAILABLE', 'Ese método de cobro no está disponible');

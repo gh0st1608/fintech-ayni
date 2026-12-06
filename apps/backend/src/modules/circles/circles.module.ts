@@ -47,11 +47,7 @@ import { SetCirclePauseUseCase } from './application/use-cases/set-circle-pause.
 import { AdminCirclesController } from './presentation/http/controllers/admin-circles.controller';
 import { AdminFinanceController } from './presentation/http/controllers/admin-finance.controller';
 import { AdminFundApprovalsController } from './presentation/http/controllers/admin-fund-approvals.controller';
-import {
-  STAFF_APPROVAL_SETTINGS,
-  STAFF_APPROVALS,
-  type StaffApprovalSettings,
-} from './application/ports/staff-approvals.port';
+import { STAFF_APPROVALS } from './application/ports/staff-approvals.port';
 import {
   DecideApprovalUseCase,
   ListApprovalsUseCase,
@@ -92,23 +88,14 @@ import {
 } from './application/use-cases/admin-circles.use-cases';
 import { SqlAdminCirclesQuery } from './infrastructure/persistence/typeorm/sql-admin-circles.query';
 import { SqlMyCircleCalendarQuery } from './infrastructure/persistence/typeorm/sql-my-circle-calendar.query';
-import { TRUST_SETTINGS, type TrustSettings } from './application/use-cases/trust';
 import { TypeOrmMemberHistory } from './infrastructure/persistence/typeorm/typeorm-member-history.repository';
 import { MEMBER_DEBTS } from './application/ports/member-debts.port';
 import { FUND_METRICS, GUARANTEE_FUND } from './application/ports/guarantee-fund.port';
-import {
-  CheckGuaranteeFundUseCase,
-  GUARANTEE_FUND_SETTINGS,
-  type GuaranteeFundSettings,
-} from './application/use-cases/check-guarantee-fund.use-case';
+import { CheckGuaranteeFundUseCase } from './application/use-cases/check-guarantee-fund.use-case';
 import { RecordFundMovementUseCase } from './application/use-cases/record-fund-movement.use-case';
 import { OtelFundMetrics } from './infrastructure/observability/otel-fund-metrics';
 import { TypeOrmGuaranteeFund } from './infrastructure/persistence/typeorm/typeorm-guarantee-fund.repository';
-import {
-  CIRCLE_ASSIGNMENT,
-  type CircleAssignmentSettings,
-  GetAvailableSlotsUseCase,
-} from './application/use-cases/get-available-slots.use-case';
+import { GetAvailableSlotsUseCase } from './application/use-cases/get-available-slots.use-case';
 import { AdvanceCircleCyclesUseCase } from './application/use-cases/advance-circle-cycles.use-case';
 import { GetInstallmentOptionsUseCase } from './application/use-cases/get-installment-options.use-case';
 import { GetJoinConfigUseCase } from './application/use-cases/get-join-config.use-case';
@@ -116,12 +103,7 @@ import { GetMyCircleUseCase } from './application/use-cases/get-my-circle.use-ca
 import { JoinCircleUseCase } from './application/use-cases/join-circle.use-case';
 import { ListMyCirclesUseCase } from './application/use-cases/list-my-circles.use-case';
 import { SettleMemberDebtUseCase } from './application/use-cases/settle-member-debt.use-case';
-import {
-  ListRecommendedCirclesUseCase,
-  RECOMMENDATIONS,
-  type RecommendationSettings,
-} from './application/use-cases/list-recommended-circles.use-case';
-import { Cadence } from './domain/value-objects/cadence';
+import { ListRecommendedCirclesUseCase } from './application/use-cases/list-recommended-circles.use-case';
 import { AgreementsModule } from '../agreements/agreements.module';
 import { DocumentsModule } from '../documents/documents.module';
 import { ProvisionalJoinEligibility } from './infrastructure/eligibility/provisional-join-eligibility';
@@ -134,7 +116,7 @@ import { PaymentsModule } from '../payments/payments.module';
 import { ReferralsModule } from '../referrals/referrals.module';
 import { ReferralDiscounts } from './application/use-cases/referral-discounts';
 import { CollectInstallmentUseCase } from '../payments/application/use-cases/collect-installment.use-case';
-import { ConfigJoinConfigRepository } from './infrastructure/persistence/config-join-config.repository';
+import { ParameterJoinConfigRepository } from './infrastructure/persistence/parameter-join-config.repository';
 import { CircleMembershipEntity } from './infrastructure/persistence/typeorm/circle-membership.entity';
 import { CircleEntity } from './infrastructure/persistence/typeorm/circle.entity';
 import { TypeOrmCircleCycleRepository } from './infrastructure/persistence/typeorm/typeorm-circle-cycle.repository';
@@ -187,25 +169,9 @@ import { MyCirclesController } from './presentation/http/controllers/my-circles.
     ListApprovalsUseCase,
     DecideApprovalUseCase,
     { provide: STAFF_APPROVALS, useClass: SqlStaffApprovals },
-    {
-      provide: STAFF_APPROVAL_SETTINGS,
-      inject: [ConfigService],
-      useFactory: (config: AppConfigService): StaffApprovalSettings => ({
-        ttlHours: config.get('STAFF_APPROVAL_TTL_HOURS', { infer: true }),
-      }),
-    },
     TypeOrmGuaranteeFund,
     { provide: GUARANTEE_FUND, useExisting: TypeOrmGuaranteeFund },
     { provide: FUND_METRICS, useClass: OtelFundMetrics },
-    {
-      provide: GUARANTEE_FUND_SETTINGS,
-      inject: [ConfigService],
-      useFactory: (config: AppConfigService): GuaranteeFundSettings => ({
-        minInstallmentsPerCircle: config.get('GUARANTEE_FUND_MIN_INSTALLMENTS_PER_CIRCLE', {
-          infer: true,
-        }),
-      }),
-    },
     // Deudas por impago (COPAYNI-57): bloquean la unión hasta saldarse.
     SettleMemberDebtUseCase,
     TypeOrmMemberDebts,
@@ -226,14 +192,6 @@ import { MyCirclesController } from './presentation/http/controllers/my-circles.
       },
     },
     { provide: DISBURSEMENTS, useExisting: CONTRIBUTIONS },
-    {
-      // Criterio provisional de recomendación (COPAYNI-25).
-      provide: RECOMMENDATIONS,
-      inject: [ConfigService],
-      useFactory: (config: AppConfigService): RecommendationSettings => ({
-        limit: config.get('RECOMMENDED_CIRCLES_LIMIT', { infer: true }),
-      }),
-    },
     // Pago de la cuota desde la app y webhooks de Mercado Pago (COPAYNI-63).
     InstallmentSettlement,
     ReferralDiscounts,
@@ -292,34 +250,12 @@ import { MyCirclesController } from './presentation/http/controllers/my-circles.
     // Regla de confianza por tipo de turno (COPAYNI-60, valores propuestos de R18).
     TypeOrmMemberHistory,
     { provide: MEMBER_HISTORY, useExisting: TypeOrmMemberHistory },
-    {
-      provide: TRUST_SETTINGS,
-      inject: [ConfigService],
-      useFactory: (config: AppConfigService): TrustSettings => ({
-        fastestMinCompletedCircles: config.get('TRUST_FASTEST_MIN_COMPLETED_CIRCLES', {
-          infer: true,
-        }),
-      }),
-    },
     // Reglas provisionales de elegibilidad (KYC COPAYNI-47 y pending-scope R5).
     { provide: JOIN_ELIGIBILITY, useClass: ProvisionalJoinEligibility },
-    ConfigJoinConfigRepository,
-    { provide: JOIN_CONFIG_REPOSITORY, useExisting: ConfigJoinConfigRepository },
+    ParameterJoinConfigRepository,
+    { provide: JOIN_CONFIG_REPOSITORY, useExisting: ParameterJoinConfigRepository },
     TypeOrmCircleRepository,
     { provide: CIRCLE_REPOSITORY, useExisting: TypeOrmCircleRepository },
-    {
-      // Regla provisional de asignación de círculos (pending-scope R2).
-      provide: CIRCLE_ASSIGNMENT,
-      inject: [ConfigService],
-      useFactory: (config: AppConfigService): CircleAssignmentSettings => ({
-        strategy: config.get('CIRCLE_ASSIGNMENT_STRATEGY', { infer: true }),
-        cadences: config
-          .get('CIRCLE_CADENCES_ENABLED', { infer: true })
-          .map((id) => Cadence.parse(id)),
-        startOffsetMonths: config.get('CIRCLE_START_OFFSET_MONTHS', { infer: true }),
-        timeZone: config.get('BUSINESS_TIME_ZONE', { infer: true }),
-      }),
-    },
   ],
 })
 export class CirclesModule {}

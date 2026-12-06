@@ -1,3 +1,4 @@
+import { assignmentResolver } from '@test/support/join-circle.fixture';
 import { type JoinConfigRepositoryPort } from '@src/modules/circles/application/ports/join-config-repository.port';
 import { GetInstallmentOptionsUseCase } from '@src/modules/circles/application/use-cases/get-installment-options.use-case';
 import { JoinConfig } from '@src/modules/circles/domain/entities/join-config';
@@ -34,7 +35,7 @@ const useCaseFor = (
   cadences: readonly Cadence[] = [Cadence.monthly],
 ): GetInstallmentOptionsUseCase => {
   const joinConfigs: JoinConfigRepositoryPort = { getForUser: () => Promise.resolve(config) };
-  return new GetInstallmentOptionsUseCase(joinConfigs, { cadences });
+  return new GetInstallmentOptionsUseCase(joinConfigs, assignmentResolver({ cadences }));
 };
 
 describe('GetInstallmentOptionsUseCase', () => {

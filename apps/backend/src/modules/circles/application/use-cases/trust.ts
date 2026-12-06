@@ -2,7 +2,6 @@ import { type TrustProfile, type TrustSettings } from '../../domain/services/tru
 import { type JoinEligibilityPort } from '../ports/join-eligibility.port';
 import { type MemberHistoryPort } from '../ports/member-history.port';
 
-export const TRUST_SETTINGS = Symbol('TRUST_SETTINGS');
 export type { TrustSettings };
 
 /** Perfil de confianza del usuario: su historial y sus datos de elegibilidad (COPAYNI-60). */

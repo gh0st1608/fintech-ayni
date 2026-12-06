@@ -3,11 +3,13 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { CLOCK, type ClockPort } from '../../../shared/application/ports/clock.port';
 import { LocalDate } from '../../../shared/domain/value-objects/local-date';
 import { ValidationError } from '../../../shared/errors/app-error';
+import {
+  NOTIFICATION_SETTINGS_RESOLVER,
+  type NotificationSettingsResolverPort,
+} from '../../parameters/application/notification-settings-resolver';
 import { type Notification } from '../domain/notification';
 import {
-  NOTIFICATION_SETTINGS,
   NOTIFICATIONS,
-  type NotificationSettings,
   type NotificationsFilter,
   type NotificationsPort,
 } from './notifications.ports';
@@ -27,17 +29,21 @@ export class SyncNotificationsUseCase {
 
   constructor(
     @Inject(NOTIFICATIONS) private readonly notifications: NotificationsPort,
-    @Inject(NOTIFICATION_SETTINGS) private readonly settings: NotificationSettings,
+    @Inject(NOTIFICATION_SETTINGS_RESOLVER)
+    private readonly settings: NotificationSettingsResolverPort,
     @Inject(CLOCK) private readonly clock: ClockPort,
   ) {}
 
   async execute(userId?: string): Promise<number> {
-    const today = LocalDate.fromDate(this.clock.now(), this.settings.timeZone).toString();
+    // La antelación **vigente** (COPAYNI-133): una sola resolución por corrida, y la tarea diaria
+    // proyecta a todo el mundo con los mismos días, que es lo que hace comparable el resultado.
+    const { dueSoonDays, dueSoonDaysByCadence, timeZone } = await this.settings.current();
+    const today = LocalDate.fromDate(this.clock.now(), timeZone).toString();
     const created = await this.notifications.project({
       userId,
       today,
-      dueSoonDays: this.settings.dueSoonDays,
-      dueSoonDaysByCadence: this.settings.dueSoonDaysByCadence,
+      dueSoonDays,
+      dueSoonDaysByCadence,
     });
     if (!userId) this.logger.log({ event: 'notifications.synced', created, today });
     return created;

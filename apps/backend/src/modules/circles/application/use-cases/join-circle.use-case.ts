@@ -2,6 +2,13 @@ import { randomUUID } from 'node:crypto';
 
 import { Inject, Injectable, Logger } from '@nestjs/common';
 
+import {
+  CIRCLE_ASSIGNMENT_RESOLVER,
+  type CircleAssignmentResolverPort,
+  TRUST_SETTINGS_RESOLVER,
+  type TrustSettingsResolverPort,
+} from '../../../parameters/application/circle-offer-resolvers';
+
 import { CLOCK, type ClockPort } from '../../../../shared/application/ports/clock.port';
 import {
   CURRENCIES,
@@ -55,12 +62,12 @@ import {
   type CycleSettingsResolverPort,
 } from '../../../parameters/application/cycle-settings-resolver';
 import { type CircleCycleSettings, delinquencyFor } from './cycle-settings';
-import { TRUST_SETTINGS, type TrustSettings, trustProfileOf } from './trust';
+import { trustProfileOf } from './trust';
 import {
   JOIN_CONFIG_REPOSITORY,
   type JoinConfigRepositoryPort,
 } from '../ports/join-config-repository.port';
-import { CIRCLE_ASSIGNMENT, type CircleAssignmentSettings } from './get-available-slots.use-case';
+import { type CircleAssignmentSettings } from './get-available-slots.use-case';
 import { offeredPayout } from './offered-payout';
 import {
   SLOT_PRICING_RESOLVER,
@@ -141,12 +148,13 @@ export class JoinCircleUseCase {
     @Inject(JOIN_CONFIG_REPOSITORY) private readonly joinConfigs: JoinConfigRepositoryPort,
     @Inject(CIRCLE_REPOSITORY) private readonly circles: CircleRepositoryPort,
     @Inject(SLOT_PRICING_RESOLVER) private readonly pricing: SlotPricingResolverPort,
-    @Inject(CIRCLE_ASSIGNMENT) private readonly assignment: CircleAssignmentSettings,
+    @Inject(CIRCLE_ASSIGNMENT_RESOLVER)
+    private readonly assignment: CircleAssignmentResolverPort,
     @Inject(JOIN_ELIGIBILITY) private readonly eligibility: JoinEligibilityPort,
     @Inject(MEMBER_DEBTS) private readonly debts: MemberDebtsPort,
     @Inject(CYCLE_SETTINGS_RESOLVER) private readonly cycleSettings: CycleSettingsResolverPort,
     @Inject(MEMBER_HISTORY) private readonly history: MemberHistoryPort,
-    @Inject(TRUST_SETTINGS) private readonly trust: TrustSettings,
+    @Inject(TRUST_SETTINGS_RESOLVER) private readonly trust: TrustSettingsResolverPort,
     @Inject(CURRENCIES) private readonly currencies: CurrencySettings,
     @Inject(CLOCK) private readonly clock: ClockPort,
     @Inject(CIRCLE_TERMS_RESOLVER) private readonly termsSettings: CircleTermsResolverPort,
@@ -160,9 +168,18 @@ export class JoinCircleUseCase {
      * cada ayudante las pida, mantiene coherente lo que se cotiza, lo que se valida y lo que se
      * estampa en el documento, aunque alguien publique una versión a mitad de la petición.
      */
-    const [settings, terms] = await Promise.all([
+    /*
+     * Todo lo **vigente** de una vez, y pasado hacia abajo (COPAYNI-133). Una unión escribe: crea
+     * un precio congelado y firma un pagaré, así que tiene que decidirlo todo con una sola foto de
+     * los parámetros. `assignment` se usa en tres sitios —la zona que define «hoy», las cadencias
+     * que se pueden crear y el desfase del arranque—, y releerlo en cada uno abriría la
+     * posibilidad de abrir una junta con un arranque que no corresponde a la cadencia comprobada.
+     */
+    const [settings, terms, assignment, trust] = await Promise.all([
       this.cycleSettings.current(),
       this.termsSettings.current(),
+      this.assignment.current(),
+      this.trust.current(),
     ]);
     const previous = await this.previousJoin(command);
     if (previous) {
@@ -186,11 +203,11 @@ export class JoinCircleUseCase {
 
     const joinConfig = await this.joinConfigs.getForUser(command.userId, command.currency);
     const payout = offeredPayout(joinConfig, command.payoutAmount, command.months);
-    this.assertCadenceEnabled(command);
-    const { circle, isNew } = await this.target(command, payout);
+    this.assertCadenceEnabled(command, assignment);
+    const { circle, isNew } = await this.target(command, payout, assignment);
     // Unirse por identificador es la otra puerta a una cadencia que la app no sabe mostrar.
     assertSupportedByClient(circle.terms.cadence, clientCadences(command.supportedCadences));
-    const today = LocalDate.fromDate(this.clock.now(), this.assignment.timeZone);
+    const today = LocalDate.fromDate(this.clock.now(), assignment.timeZone);
     // Las reglas vigentes: unirse **crea** un precio, y es el momento en que un cambio
     // publicado tiene que notarse (COPAYNI-133).
     const quote = joinQuote(
@@ -207,7 +224,7 @@ export class JoinCircleUseCase {
       await this.monthlyPayIn(command.userId, circle, quote, payout.currency, settings.dueDay),
     );
     const profile = await trustProfileOf(command.userId, this.eligibility, this.history);
-    assertSlotAllowed(quote.type, profile, this.trust);
+    assertSlotAllowed(quote.type, profile, trust);
 
     const { userId, position, idempotencyKey, termsVersion } = command;
     const { membership } = circle.join({
@@ -402,9 +419,12 @@ export class JoinCircleUseCase {
    * Una junta que ya existe no pasa por aquí: deshabilitar una cadencia impide crear juntas
    * nuevas, no detiene las que están en curso.
    */
-  private assertCadenceEnabled(command: JoinCircleCommand): Cadence {
+  private assertCadenceEnabled(
+    command: JoinCircleCommand,
+    assignment: CircleAssignmentSettings,
+  ): Cadence {
     const cadence = command.cadence ? Cadence.parse(command.cadence) : Cadence.default;
-    assertCadenceEnabled(cadence, this.assignment.cadences);
+    assertCadenceEnabled(cadence, assignment.cadences);
     return cadence;
   }
 
@@ -412,16 +432,17 @@ export class JoinCircleUseCase {
   private async target(
     command: JoinCircleCommand,
     payout: Money,
+    assignment: CircleAssignmentSettings,
   ): Promise<{ circle: Circle; isNew: boolean }> {
-    const today = LocalDate.fromDate(this.clock.now(), this.assignment.timeZone);
+    const today = LocalDate.fromDate(this.clock.now(), assignment.timeZone);
     const currentPeriod = today.period;
     if (command.circleId === null) {
-      const cadence = this.assertCadenceEnabled(command);
+      const cadence = this.assertCadenceEnabled(command, assignment);
       const terms = CircleTerms.create({
         payout,
         turns: command.months,
         cadence,
-        startsOn: nextStart(today, cadence, this.assignment.startOffsetMonths),
+        startsOn: nextStart(today, cadence, assignment.startOffsetMonths),
       });
       return { circle: Circle.open({ id: randomUUID(), terms }), isNew: true };
     }
@@ -431,7 +452,7 @@ export class JoinCircleUseCase {
     if (
       !circle.terms.payout.equals(payout) ||
       circle.terms.months !== command.months ||
-      !circle.terms.cadence.equals(this.assertCadenceEnabled(command))
+      !circle.terms.cadence.equals(this.assertCadenceEnabled(command, assignment))
     ) {
       throw new ValidationError('El círculo no tiene ese payout, esa duración y esa frecuencia', {
         circleId: 'terms_mismatch',

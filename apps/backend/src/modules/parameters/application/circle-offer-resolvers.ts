@@ -1,0 +1,90 @@
+import { Inject, Injectable } from '@nestjs/common';
+
+import { type CircleAssignmentSettings } from '../../circles/application/use-cases/assignment-settings';
+import { type RecommendationSettings } from '../../circles/application/use-cases/list-recommended-circles.use-case';
+import { Cadence } from '../../circles/domain/value-objects/cadence';
+import { type TrustSettings } from '../../circles/domain/services/trust-policy';
+import { BUSINESS_PARAMETERS, type BusinessParametersPort } from './ports';
+
+export const CIRCLE_ASSIGNMENT_RESOLVER = Symbol('CIRCLE_ASSIGNMENT_RESOLVER');
+export const TRUST_SETTINGS_RESOLVER = Symbol('TRUST_SETTINGS_RESOLVER');
+export const RECOMMENDATIONS_RESOLVER = Symbol('RECOMMENDATIONS_RESOLVER');
+
+export interface CircleAssignmentResolverPort {
+  /** La regla de asignación vigente hoy. */
+  current(): Promise<CircleAssignmentSettings>;
+}
+
+export interface TrustSettingsResolverPort {
+  /** La regla de confianza por tipo de turno vigente hoy. */
+  current(): Promise<TrustSettings>;
+}
+
+export interface RecommendationsResolverPort {
+  /** El tope de juntas recomendadas vigente hoy. */
+  current(): Promise<RecommendationSettings>;
+}
+
+/**
+ * Lo que se le ofrece a quien se va a unir, **vigente** (COPAYNI-133, paso 3).
+ *
+ * Los tres paquetes de este archivo son puerta de entrada en el sentido estricto del catálogo:
+ * deciden qué junta se ofrece, qué turno puede tomar la persona y cuántas recomendaciones ve. Nada
+ * en curso los consulta —una junta abierta lleva sus condiciones en `circles` y una membresía su
+ * precio congelado—, así que publicarlos cambia la oferta a partir de la vigencia y no toca a
+ * nadie que ya aceptó. Antes se construían al arrancar, de modo que abrir una cadencia o mover el
+ * umbral de confianza no se notaba hasta el despliegue siguiente.
+ *
+ * `timeZone` viene del mismo paquete aunque no se pueda publicar: su definición es
+ * `editable: false` —cambiarla movería toda fecha ya calculada—, así que el puerto siempre
+ * devuelve el valor del entorno y resolverla aquí no cambia nada. Está por uniformidad, como en
+ * `CycleSettingsResolver`: el consumidor recibe el paquete entero de una sola fuente.
+ */
+@Injectable()
+export class CircleAssignmentResolver implements CircleAssignmentResolverPort {
+  constructor(@Inject(BUSINESS_PARAMETERS) private readonly parameters: BusinessParametersPort) {}
+
+  async current(): Promise<CircleAssignmentSettings> {
+    const [strategy, cadences, startOffsetMonths, timeZone] = await Promise.all([
+      this.parameters.valueOf('CIRCLE_ASSIGNMENT_STRATEGY'),
+      this.parameters.listOf('CIRCLE_CADENCES_ENABLED'),
+      this.parameters.integerOf('CIRCLE_START_OFFSET_MONTHS'),
+      this.parameters.valueOf('BUSINESS_TIME_ZONE'),
+    ]);
+    return {
+      // El catálogo declara las dos únicas estrategias y la validación de entorno las impone, la
+      // misma que vuelve a correr antes de publicar una propuesta (COPAYNI-135).
+      strategy: strategy === 'always_new' ? 'always_new' : 'fill_oldest',
+      cadences: cadences.map((id) => Cadence.parse(id)),
+      startOffsetMonths,
+      timeZone,
+    };
+  }
+}
+
+/**
+ * El umbral de confianza **vigente**. Gobierna qué turno puede tomar alguien al unirse, y lo que
+ * ya tomó queda en su membresía: subirlo no revoca ningún turno concedido.
+ */
+@Injectable()
+export class TrustSettingsResolver implements TrustSettingsResolverPort {
+  constructor(@Inject(BUSINESS_PARAMETERS) private readonly parameters: BusinessParametersPort) {}
+
+  async current(): Promise<TrustSettings> {
+    return {
+      fastestMinCompletedCircles: await this.parameters.integerOf(
+        'TRUST_FASTEST_MIN_COMPLETED_CIRCLES',
+      ),
+    };
+  }
+}
+
+/** El tope de juntas recomendadas **vigente**: solo recorta una lista que se arma en la petición. */
+@Injectable()
+export class RecommendationsResolver implements RecommendationsResolverPort {
+  constructor(@Inject(BUSINESS_PARAMETERS) private readonly parameters: BusinessParametersPort) {}
+
+  async current(): Promise<RecommendationSettings> {
+    return { limit: await this.parameters.integerOf('RECOMMENDED_CIRCLES_LIMIT') };
+  }
+}
