@@ -42,6 +42,11 @@ import { currencySettingsFrom } from '@src/shared/infrastructure/currency/curren
 
 import { TestClock } from './create-test-app';
 import { Cadence } from '@src/modules/circles/domain/value-objects/cadence';
+import { type OriginatorSettings } from '@src/modules/circles/domain/services/originator-policy';
+import { type InstallmentRecord } from '@src/modules/circles/domain/services/payment-streak';
+import { type OriginatorSettingsResolverPort } from '@src/modules/parameters/application/circle-offer-resolvers';
+import { LocalDate } from '@src/shared/domain/value-objects/local-date';
+import { Period } from '@src/shared/domain/value-objects/period';
 
 const pen = (major: number) => Money.of(major * 100, 'PEN');
 
@@ -190,9 +195,37 @@ export const staffApprovalResolver = (ttlHours: number): StaffApprovalSettingsRe
   current: () => Promise.resolve({ ttlHours }),
 });
 
-/** Historial de un usuario con `completed` círculos completados sin expulsión. */
-export const historyWith = (completed: number): MemberHistoryPort => ({
+/**
+ * Historial de un usuario: `completed` círculos terminados sin expulsión y las cuotas que se le
+ * pasen, que son las que deciden si puede originar (COPAYNI-153).
+ */
+export const historyWith = (
+  completed: number,
+  installments: readonly InstallmentRecord[] = [],
+): MemberHistoryPort => ({
   completedCirclesOf: () => Promise.resolve(completed),
+  installmentsOf: () => Promise.resolve([...installments]),
+});
+
+/**
+ * `count` cuotas mensuales seguidas pagadas el día de su vencimiento, la última el mes anterior a
+ * `before`. Es el historial que habilita a originar, construido hacia atrás para no depender de
+ * cuántas cuotas pida el umbral.
+ */
+export const paidInstallmentsBefore = (
+  count: number,
+  before = Period.of(2026, 10),
+): InstallmentRecord[] =>
+  Array.from({ length: count }, (_, index) => {
+    const period = before.addMonths(-(index + 1));
+    const dueOn = LocalDate.parse(`${period.toString()}-05`);
+    return { period, dueOn, status: 'paid', paidOn: dueOn, cadence: 'monthly' as const };
+  });
+
+export const originatorResolver = (
+  settings: Partial<OriginatorSettings> = {},
+): OriginatorSettingsResolverPort => ({
+  current: () => Promise.resolve({ minPaidInstallments: 6, minCompletedCircles: 1, ...settings }),
 });
 
 /** Sin deudas por impago: nadie está bloqueado. */
@@ -251,6 +284,14 @@ export function createJoinCircleUseCase(
     debts?: MemberDebtsPort;
     /** Círculos completados sin expulsión; por defecto 1, así puede tomar cualquier turno. */
     completedCircles?: number;
+    /**
+     * Cuotas del historial, que deciden si puede originar (COPAYNI-153). Por defecto, las seis
+     * que habilitan: igual que `completedCircles`, el doble parte de alguien que **puede**, para
+     * que cada prueba hable solo de lo que quiere comprobar.
+     */
+    installments?: readonly InstallmentRecord[];
+    /** Umbrales para originar; por defecto los decididos: 6 cuotas y 1 junta terminada. */
+    originator?: Partial<OriginatorSettings>;
     currencies?: CurrencySettings;
     agreements?: MembershipAgreementsPort;
   } = {},
@@ -265,8 +306,9 @@ export function createJoinCircleUseCase(
     options.debts ?? NO_DEBTS,
     // La unión necesita la morosidad para el documento que se firma (COPAYNI-119).
     cycleSettingsResolver(),
-    historyWith(options.completedCircles ?? 1),
+    historyWith(options.completedCircles ?? 1, options.installments ?? paidInstallmentsBefore(6)),
     trustResolver(),
+    originatorResolver(options.originator),
     options.currencies ?? TEST_CURRENCIES,
     new TestClock(options.now ?? JOIN_NOW),
     circleTermsResolver(),

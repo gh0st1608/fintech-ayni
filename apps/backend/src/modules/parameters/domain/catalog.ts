@@ -10,7 +10,7 @@
  * 2026-12-03: una junta que ya aporta no cambia de parámetros por nada; una que todavía no empezó
  * sí, aunque se reduzca.
  *
- * Son **52**: 10 que se congelan al aceptar, 10 que relee el motor y 32 de puerta de entrada.
+ * Son **54**: 10 que se congelan al aceptar, 10 que relee el motor y 34 de puerta de entrada.
  *
  * Lo que **no** está aquí, a propósito: OTP, passcode, base de datos, JWT, CORS, rate limits,
  * observabilidad, pasarelas, proveedores y secretos. Se quedan en el pipeline, como decidió
@@ -247,6 +247,20 @@ const ENTRY_GATE: readonly ParameterDefinition[] = [
     'assume_verified | assume_unverified | real',
   ),
   gate('JOIN_MONTHLY_PAYIN_LIMIT', 'risk', 'integer', 'unidades menores', '0 = sin límite'),
+  gate(
+    'ORIGINATE_MIN_PAID_INSTALLMENTS',
+    'risk',
+    'integer',
+    'cuotas',
+    'Permiso para abrir junta (COPAYNI-153); 0 = cualquiera puede',
+  ),
+  gate(
+    'ORIGINATE_MIN_COMPLETED_CIRCLES',
+    'risk',
+    'integer',
+    'juntas',
+    'Requisito adicional de la junta pública; la privada no lo pide (COPAYNI-151)',
+  ),
   gate('PAYIN_LIMIT_INCOME_SHARE_BPS', 'risk', 'integer', 'bps'),
   gate('PAYOUT_METHODS', 'commercial', 'list'),
   gate('PAYOUT_METHODS_UNAVAILABLE', 'commercial', 'list'),

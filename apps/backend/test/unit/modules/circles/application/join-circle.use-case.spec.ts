@@ -15,6 +15,7 @@ import { InMemoryCircleRepository } from '@test/support/in-memory-circle.reposit
 import {
   createJoinCircleUseCase,
   ELIGIBLE,
+  paidInstallmentsBefore,
   NO_AGREEMENTS,
   TEST_CURRENCIES,
   TEST_CURRENCIES_WITH_USD,
@@ -521,6 +522,114 @@ describe('JoinCircleUseCase', () => {
       await useCase.execute({ ...NEW_CIRCLE, intent: 'originate' });
 
       expect(eventsNamed('circle.originated_without_intent')).toEqual([]);
+    });
+  });
+
+  describe('solo un perfil habilitado abre juntas (COPAYNI-153)', () => {
+    /** Un caso de uso con el historial y los umbrales que la prueba quiera. */
+    const originating = (options: {
+      installments?: ReturnType<typeof paidInstallmentsBefore>;
+      completedCircles?: number;
+      originator?: { minPaidInstallments?: number; minCompletedCircles?: number };
+    }) => {
+      const circles = new InMemoryCircleRepository();
+      return { circles, useCase: createJoinCircleUseCase(circles, options) };
+    };
+    const ORIGINATE: JoinCircleCommand = { ...NEW_CIRCLE, intent: 'originate' };
+
+    it('con las cuotas pedidas y una junta terminada, abre la junta', async () => {
+      const { circles, useCase } = originating({ installments: paidInstallmentsBefore(6) });
+
+      const result = await useCase.execute(ORIGINATE);
+
+      expect(result.created).toBe(true);
+      expect(circles.originatorOf(result.circleId)).toBe('ana');
+    });
+
+    it('sin la racha de pago no abre nada, y dice cuánto falta', async () => {
+      const { circles, useCase } = originating({ installments: paidInstallmentsBefore(4) });
+
+      await expect(useCase.execute(ORIGINATE)).rejects.toMatchObject({
+        code: 'ORIGINATE_NOT_ALLOWED',
+        details: { reason: 'payment_history_required', required: '6', current: '4' },
+      });
+      // Lo que de verdad importa: la puerta corta **antes** de escribir.
+      expect(circles.size).toBe(0);
+    });
+
+    it('sin junta terminada tampoco, aunque la racha de pago sobre', async () => {
+      const { useCase } = originating({
+        installments: paidInstallmentsBefore(12),
+        completedCircles: 0,
+      });
+
+      await expect(useCase.execute(ORIGINATE)).rejects.toMatchObject({
+        details: { reason: 'completed_circle_required', required: '1', current: '0' },
+      });
+    });
+
+    it('no congela ningún precio ni abre pagaré al rechazar', async () => {
+      // El orden de la comprobación es parte de la regla: cotizar y abrir un pagaré a quien no
+      // puede originar dejaría documentos de una junta que no existe.
+      const openFor = jest.fn(() => Promise.resolve());
+      const agreements: MembershipAgreementsPort = { ...NO_AGREEMENTS, openFor };
+      const circles = new InMemoryCircleRepository();
+      const useCase = createJoinCircleUseCase(circles, {
+        installments: paidInstallmentsBefore(0),
+        agreements,
+      });
+
+      await expect(useCase.execute(ORIGINATE)).rejects.toMatchObject({
+        code: 'ORIGINATE_NOT_ALLOWED',
+      });
+      expect(openFor).not.toHaveBeenCalled();
+    });
+
+    it('unirse a una junta que existe no pasa por la puerta', async () => {
+      // La puerta es para abrir, no para entrar: quien no puede originar sí puede unirse.
+      const { circles, useCase } = originating({ installments: paidInstallmentsBefore(0) });
+      circles.add(
+        Circle.open({
+          id: 'abierta',
+          terms: CircleTerms.create({
+            payout: pen(30_000),
+            months: 10,
+            startsOn: Period.of(2026, 12),
+          }),
+        }),
+      );
+
+      const result = await useCase.execute({ ...NEW_CIRCLE, circleId: 'abierta', intent: 'join' });
+
+      expect(result.created).toBe(true);
+    });
+
+    it('el camino de compatibilidad sigue abriendo juntas sin puerta', async () => {
+      /*
+       * Deliberado, y es la decisión de más peso de este ticket: los clientes publicados no saben
+       * pedir `originate` ni mostrar este error, así que aplicarles la puerta los dejaría sin
+       * poder unirse cuando no hay ninguna junta abierta. Se cierra al retirar el camino, no antes.
+       */
+      const { circles, useCase } = originating({
+        installments: paidInstallmentsBefore(0),
+        completedCircles: 0,
+      });
+
+      const result = await useCase.execute(NEW_CIRCLE);
+
+      expect(result.created).toBe(true);
+      expect(circles.originatorOf(result.circleId)).toBeNull();
+    });
+
+    it('con los umbrales en cero cualquiera abre una junta', async () => {
+      // Apagar la puerta para lanzar tiene que ser un cambio de parámetro, no de código.
+      const { useCase } = originating({
+        installments: paidInstallmentsBefore(0),
+        completedCircles: 0,
+        originator: { minPaidInstallments: 0, minCompletedCircles: 0 },
+      });
+
+      await expect(useCase.execute(ORIGINATE)).resolves.toMatchObject({ created: true });
     });
   });
 });

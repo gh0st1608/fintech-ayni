@@ -29,6 +29,14 @@ export const TEST_ENV = {
   // Las pruebas ejercitan la regla de confianza, no su valor de lanzamiento: en producción arranca
   // en 0 porque nadie tiene círculos completados todavía (pending-scope §3.2, P10).
   TRUST_FASTEST_MIN_COMPLETED_CIRCLES: '1',
+  /*
+   * La puerta para abrir una junta, apagada (COPAYNI-153). Una cuenta recién registrada no tiene
+   * historial de pago, así que con los umbrales de producción ninguna e2e podría crear un círculo
+   * y toda la suite hablaría de ese permiso en lugar de lo que cada archivo prueba. La puerta se
+   * enciende donde se prueba: `test/e2e/support/originate-gate.ts`.
+   */
+  ORIGINATE_MIN_PAID_INSTALLMENTS: '0',
+  ORIGINATE_MIN_COMPLETED_CIRCLES: '0',
   SAVING_PROGRAM_MAX: '100000000',
   CIRCLE_DURATION_OPTIONS: '6,10,12',
   // PostgreSQL de compose.yaml (npm run db:up) o el service de CI. Credenciales solo de prueba.
