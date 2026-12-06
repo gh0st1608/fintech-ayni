@@ -127,15 +127,22 @@ export class InMemoryCircleRepository implements CircleRepositoryPort {
 
   async listJoinable(criteria: OpenCirclesCriteria): Promise<Circle[]> {
     await roundTrip();
+    const offset = criteria.offset ?? 0;
+    const cadences = criteria.cadences;
     return [...this.circles]
       .map(([id, stored]) => Circle.restore({ id, ...stored }))
       .filter(
         (circle) =>
           (circle.isRunning() || circle.terms.startsOn.isAfter(criteria.startsAfter)) &&
           circle.status === 'open' &&
-          !circle.isMember(criteria.userId),
+          !circle.isMember(criteria.userId) &&
+          // Honra las dos ayudas del criterio (COPAYNI-147). `offset` no es opcional de hecho:
+          // quien pagina con un doble que lo ignora recibe la misma página una y otra vez.
+          (cadences === undefined ||
+            cadences.length === 0 ||
+            cadences.includes(circle.terms.cadence.id)),
       )
-      .slice(0, criteria.limit);
+      .slice(offset, offset + criteria.limit);
   }
 
   async addMembership(circleId: string, membership: Membership): Promise<void> {

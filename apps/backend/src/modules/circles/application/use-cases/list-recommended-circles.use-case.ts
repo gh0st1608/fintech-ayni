@@ -41,8 +41,22 @@ export interface RecommendationSettings {
   readonly limit: number;
 }
 
-/** Candidatos que se leen para filtrar; acota la consulta aunque haya muchos círculos abiertos. */
-const MAX_CANDIDATES = 50;
+/**
+ * Filas que se piden por página. Los filtros de condiciones corren después, en memoria, así que
+ * una página puede quedarse entera por el camino: por eso se recorre en páginas en lugar de leer
+ * una ventana única (COPAYNI-147).
+ */
+const PAGE_SIZE = 50;
+
+/**
+ * Tope duro de filas leídas en una petición, cualquiera sea el número de juntas abiertas.
+ *
+ * Sigue habiendo un tope —una recomendación no puede recorrer una tabla entera—, pero ya no
+ * decide **qué se ve**: decide cuánto se busca antes de rendirse. Con 10 recomendaciones y este
+ * tope, hace falta que 500 juntas consecutivas sean incompatibles para volver vacío, y en ese
+ * escenario el problema es la oferta, no la consulta.
+ */
+const MAX_ROWS_READ = 500;
 
 export interface RecommendedCircle {
   circleId: string;
@@ -63,6 +77,12 @@ export interface RecommendedCircle {
  * - Del más antiguo al más nuevo: completarlos hace que empiecen antes.
  * "Join now" entra al flujo de unión con ese payout; `slots` ofrece el mismo círculo mientras
  * siga siendo el más antiguo con esas condiciones.
+ *
+ * Se recorre en páginas y no en una ventana única (COPAYNI-147). El orden sigue siendo por
+ * antigüedad —que es lo coherente con `fill_oldest`— pero por eso mismo una ventana fija se
+ * envenenaba sola: las juntas abiertas más antiguas son, por definición, las que todavía no han
+ * logrado llenarse, así que la ventana se llenaba con las que nadie quiso, los filtros las
+ * descartaban todas y la recomendación volvía vacía aunque hubiera juntas nuevas y compatibles.
  */
 @Injectable()
 export class ListRecommendedCirclesUseCase {
@@ -88,44 +108,56 @@ export class ListRecommendedCirclesUseCase {
     supported: readonly Cadence[] = [Cadence.default],
   ): Promise<RecommendedCircle[]> {
     // La oferta **vigente**: una resolución por petición, y la lista entera se filtra y se
-    // recorta con los mismos valores (COPAYNI-133).
-    const [{ timeZone }, { limit }] = await Promise.all([
+    // recorta con los mismos valores (COPAYNI-133). Se resuelve todo antes de leer la primera
+    // página: las páginas de una misma petición tienen que juzgarse con los mismos valores.
+    const [{ timeZone }, { limit }, pricing, { dueDay }] = await Promise.all([
       this.assignment.current(),
       this.settings.current(),
-    ]);
-    const today = LocalDate.fromDate(this.clock.now(), timeZone);
-    const [joinConfigs, candidates] = await Promise.all([
-      Promise.all(
-        this.currencies.supported.map((currency) =>
-          this.joinConfigs.getForUser(principal.userId, currency),
-        ),
-      ),
-      this.circles.listJoinable({
-        startsAfter: today,
-        userId: principal.userId,
-        limit: MAX_CANDIDATES,
-      }),
-    ]);
-    const [pricing, { dueDay }] = await Promise.all([
       this.pricing.current(),
       this.cycleSettings.current(),
     ]);
-    return candidates
-      .map((circle) => ({ circle, vacancies: this.vacanciesOf(circle, today, dueDay) }))
-      .filter(
-        ({ circle: { terms }, vacancies }) =>
-          (vacancies === null || vacancies.length > 0) &&
-          supported.some((cadence) => cadence.equals(terms.cadence)) &&
-          this.offers(joinConfigs, terms),
-      )
-      .slice(0, limit)
-      .map(({ circle, vacancies }) => ({
-        circleId: circle.id,
-        terms: circle.terms,
-        adminFee: pricing.quote(circle.terms, 1).adminFee,
-        availableSlots: vacancies?.length ?? circle.availablePositions().length,
-        vacancies: vacancies ?? [],
-      }));
+    const today = LocalDate.fromDate(this.clock.now(), timeZone);
+    const joinConfigs = await Promise.all(
+      this.currencies.supported.map((currency) =>
+        this.joinConfigs.getForUser(principal.userId, currency),
+      ),
+    );
+
+    const recommended: RecommendedCircle[] = [];
+    for (let read = 0; read < MAX_ROWS_READ && recommended.length < limit; read += PAGE_SIZE) {
+      const size = Math.min(PAGE_SIZE, MAX_ROWS_READ - read);
+      const page = await this.circles.listJoinable({
+        startsAfter: today,
+        userId: principal.userId,
+        limit: size,
+        offset: read,
+        cadences: supported.map(({ id }) => id),
+      });
+      for (const circle of page) {
+        if (recommended.length === limit) break;
+        const vacancies = this.vacanciesOf(circle, today, dueDay);
+        // La cadencia se repite aquí a propósito: en SQL es una ayuda para no gastar la ventana,
+        // pero la garantía vive en memoria, donde está la regla completa y donde la cumple
+        // cualquier implementación del puerto.
+        if (
+          (vacancies !== null && vacancies.length === 0) ||
+          !supported.some((cadence) => cadence.equals(circle.terms.cadence)) ||
+          !this.offers(joinConfigs, circle.terms)
+        ) {
+          continue;
+        }
+        recommended.push({
+          circleId: circle.id,
+          terms: circle.terms,
+          adminFee: pricing.quote(circle.terms, 1).adminFee,
+          availableSlots: vacancies?.length ?? circle.availablePositions().length,
+          vacancies: vacancies ?? [],
+        });
+      }
+      // Una página incompleta es el final de la tabla: seguir pidiendo solo gastaría consultas.
+      if (page.length < size) break;
+    }
+    return recommended;
   }
 
   /** Si el usuario puede elegir hoy esas condiciones, con la configuración de su moneda. */

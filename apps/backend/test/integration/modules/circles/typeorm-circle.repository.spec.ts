@@ -379,12 +379,17 @@ describe('TypeOrmCircleRepository', () => {
   describe('findOldestJoinable', () => {
     // Un payout propio para no cruzarse con los círculos de las demás pruebas.
     const payout = Money.of(7_350_000, 'PEN');
-    const create = async (startsOn: Period, members: string[] = [], months = 6) => {
+    const create = async (
+      startsOn: Period,
+      members: string[] = [],
+      months = 6,
+      cadence = Cadence.monthly,
+    ) => {
       const id = randomUUID();
       await repository.create(
         Circle.restore({
           id,
-          terms: CircleTerms.create({ payout, months, startsOn }),
+          terms: CircleTerms.create({ payout, turns: months, cadence, startsOn }),
           memberships: members.map((userId, index) => ({
             userId,
             position: index + 1,
@@ -462,6 +467,36 @@ describe('TypeOrmCircleRepository', () => {
       ).resolves.toHaveLength(2);
       expect(joinable[0]?.isTaken(1)).toBe(true);
       expect(joinable[1]?.terms.months).toBe(12);
+    });
+
+    it('listJoinable: pagina por offset y filtra la cadencia en SQL (COPAYNI-147)', async () => {
+      const ana = await user();
+      const startsAfter = LocalDate.parse('2092-12-31');
+      const mensuales = [
+        await create(Period.of(2093, 1)),
+        await create(Period.of(2093, 2)),
+        await create(Period.of(2093, 3)),
+      ];
+      const semanal = await create(Period.of(2093, 4), [], 6, Cadence.weekly);
+      const mine = new Set<string>([...mensuales, semanal]);
+      const ids = async (limit: number, offset = 0, cadences?: readonly string[]) =>
+        (await repository.listJoinable({ startsAfter, userId: ana, limit, offset, cadences })).map(
+          ({ id }) => id,
+        );
+
+      // El `offset` parte el conjunto ordenado, sin repetir ni saltarse nada. Se comprueba contra
+      // la consulta completa y no contra los círculos de este test: otros ficheros dejan juntas
+      // en curso con vacantes (COPAYNI-59), que entran en la misma consulta y corren el offset.
+      const todas = await ids(500);
+      expect([...(await ids(3)), ...(await ids(3, 3))]).toEqual(todas.slice(0, 6));
+
+      // La cadencia se filtra en la consulta, antes del límite: es lo que evita que una ventana
+      // se gaste en juntas que el cliente va a descartar igual. Aquí sí se mira solo lo propio.
+      const onlyMine = (found: string[]) => found.filter((id) => mine.has(id));
+      expect(onlyMine(await ids(500, 0, ['weekly']))).toEqual([semanal]);
+      expect(onlyMine(await ids(500, 0, ['monthly']))).toEqual(mensuales);
+      // Una lista vacía no significa «ninguna»: significa que no se pidió filtrar.
+      expect(onlyMine(await ids(500, 0, []))).toEqual([...mensuales, semanal]);
     });
   });
 

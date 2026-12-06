@@ -44,6 +44,21 @@ export interface OpenCirclesCriteria {
   startsAfter: LocalDate;
   userId: string;
   limit: number;
+  /**
+   * Desde qué fila leer, para recorrer en páginas (COPAYNI-147). Sin esto, `limit` decidía **qué
+   * se ve** y no solo cuánto se lee: los filtros de condiciones corren después, en memoria, así
+   * que una junta compatible más nueva que la ventana no llegaba a evaluarse nunca.
+   */
+  offset?: number;
+  /**
+   * Las cadencias que se van a aceptar, por su `id`. Es el único filtro de condiciones que se
+   * puede expresar en SQL sin reproducir aritmética del dominio, y es el que más ventana ahorra:
+   * un cliente que solo dibuja la mensual no gasta sus filas en semanales que va a descartar.
+   *
+   * Opcional porque es una **ayuda**, no la garantía: quien consume sigue filtrando en memoria,
+   * que es donde vive la regla completa.
+   */
+  cadences?: readonly string[];
 }
 
 export type MembershipStatus = 'active' | 'finished';

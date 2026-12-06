@@ -24,9 +24,17 @@ const NOW = new Date('2026-10-15T15:00:00Z');
 
 function setup(limit = 5, currencies = TEST_CURRENCIES) {
   const circles = new InMemoryCircleRepository();
+  // Cuántas filas se piden de verdad: es lo que hace comprobable el tope de lectura (COPAYNI-147).
+  let requested = 0;
+  const counting: typeof circles = Object.assign(Object.create(circles) as typeof circles, {
+    listJoinable: (criteria: Parameters<typeof circles.listJoinable>[0]) => {
+      requested += criteria.limit;
+      return circles.listJoinable(criteria);
+    },
+  });
   const useCase = new ListRecommendedCirclesUseCase(
     joinConfigsFor(currencies),
-    circles,
+    counting,
     pricingResolver(TEST_PRICING),
     assignmentResolver(),
     recommendationsResolver(limit),
@@ -60,7 +68,7 @@ function setup(limit = 5, currencies = TEST_CURRENCIES) {
         })),
       }),
     );
-  return { useCase, addCircle };
+  return { useCase, addCircle, rowsRead: () => requested };
 }
 
 describe('ListRecommendedCirclesUseCase', () => {
@@ -129,5 +137,61 @@ describe('ListRecommendedCirclesUseCase', () => {
 
   it('sin círculos abiertos no recomienda nada', async () => {
     await expect(setup().useCase.execute(ANA)).resolves.toEqual([]);
+  });
+
+  /**
+   * El tope de filas dejó de decidir qué se ve (COPAYNI-147).
+   *
+   * El orden es por antigüedad, y las juntas abiertas más antiguas son justamente las que no han
+   * logrado llenarse: una ventana fija se llenaba con las que nadie quiso, los filtros las
+   * descartaban todas y la recomendación volvía vacía aunque hubiera juntas compatibles más
+   * nuevas. Las tres pruebas usan 50 descartables porque ese es el tamaño de página.
+   */
+  describe('la ventana no decide qué se ve (COPAYNI-147)', () => {
+    /** 50 juntas que el filtro de condiciones descarta: su duración no está ofrecida. */
+    const fillWithRejects = (addCircle: ReturnType<typeof setup>['addCircle']) => {
+      for (let i = 0; i < 50; i += 1) addCircle(`descartable-${i}`, { months: 8 });
+    };
+
+    it('ofrece una junta compatible que quedó fuera de las 50 más antiguas', async () => {
+      const { useCase, addCircle } = setup();
+      fillWithRejects(addCircle);
+      addCircle('compatible-nueva', { startsOn: Period.of(2027, 1) });
+
+      const recommended = await useCase.execute(ANA);
+
+      expect(recommended.map(({ circleId }) => circleId)).toEqual(['compatible-nueva']);
+    });
+
+    it('con la ventana entera incompatible, no devuelve vacío', async () => {
+      const { useCase, addCircle } = setup();
+      // Incompatibles por pozo, no por duración: el envenenamiento no depende del motivo.
+      for (let i = 0; i < 50; i += 1) addCircle(`fuera-de-rango-${i}`, { payout: pen(240_000) });
+      addCircle('alcanzable');
+
+      await expect(useCase.execute(ANA)).resolves.toEqual([
+        expect.objectContaining({ circleId: 'alcanzable' }),
+      ]);
+    });
+
+    it('lee un número acotado de filas aunque haya muchísimas juntas abiertas', async () => {
+      const { useCase, addCircle, rowsRead } = setup();
+      // Ninguna compatible: es el caso que obliga a recorrer hasta el tope y rendirse.
+      for (let i = 0; i < 1_000; i += 1) addCircle(`descartable-${i}`, { months: 8 });
+
+      await expect(useCase.execute(ANA)).resolves.toEqual([]);
+      // El tope declarado en el caso de uso, no la tabla entera.
+      expect(rowsRead()).toBe(500);
+    });
+
+    it('paginar no duplica ni se salta juntas cuando el límite pasa de una página', async () => {
+      const { useCase, addCircle } = setup(60);
+      for (let i = 0; i < 60; i += 1) addCircle(`compatible-${i}`);
+
+      const ids = (await useCase.execute(ANA)).map(({ circleId }) => circleId);
+
+      expect(ids).toHaveLength(60);
+      expect(new Set(ids).size).toBe(60);
+    });
   });
 });
