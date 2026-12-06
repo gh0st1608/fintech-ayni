@@ -26,7 +26,13 @@ const roundTrip = (): Promise<void> => new Promise((resolve) => setImmediate(res
 export class InMemoryCircleRepository implements CircleRepositoryPort {
   private readonly circles = new Map<
     string,
-    { terms: CircleTerms; memberships: Membership[]; running?: RunningCircle | null }
+    {
+      terms: CircleTerms;
+      memberships: Membership[];
+      running?: RunningCircle | null;
+      /** Quién la originó (COPAYNI-152); se guarda para poder comprobar que se registra. */
+      originatedBy?: string | null;
+    }
   >();
   /** Círculos cuyo ciclo terminó (COPAYNI-56). */
   private readonly finished = new Set<string>();
@@ -40,6 +46,7 @@ export class InMemoryCircleRepository implements CircleRepositoryPort {
       terms: circle.terms,
       memberships: [...circle.memberships],
       running: circle.running,
+      originatedBy: circle.originatedBy,
     });
     for (const { userId } of circle.memberships) this.recordJoin(circle.id, userId);
   }
@@ -208,5 +215,10 @@ export class InMemoryCircleRepository implements CircleRepositoryPort {
 
   membershipsOf(circleId: string): Membership[] {
     return [...(this.circles.get(circleId)?.memberships ?? [])];
+  }
+
+  /** Quién originó la junta, o `null` si no se registró (COPAYNI-152). */
+  originatorOf(circleId: string): string | null {
+    return this.circles.get(circleId)?.originatedBy ?? null;
   }
 }
