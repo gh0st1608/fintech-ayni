@@ -193,8 +193,15 @@ export class TypeOrmCircleRepository implements CircleRepositoryPort {
   }
 
   async listJoinable(criteria: OpenCirclesCriteria): Promise<Circle[]> {
-    const rows = await this.joinable(criteria.startsAfter, criteria.userId, true)
+    const query = this.joinable(criteria.startsAfter, criteria.userId, true);
+    // La cadencia sí se puede filtrar aquí (COPAYNI-147): es una columna, no una regla derivada.
+    // Una lista vacía no se traduce a `IN ()`, que en SQL no vale y además significaría «ninguna».
+    if (criteria.cadences && criteria.cadences.length > 0) {
+      query.andWhere('circle.cadence IN (:...cadences)', { cadences: criteria.cadences });
+    }
+    const rows = await query
       .limit(criteria.limit)
+      .offset(criteria.offset ?? 0)
       .getRawMany<{ id: string }>();
     const circles = await Promise.all(rows.map(({ id }) => this.findById(id)));
     return circles.filter((circle): circle is Circle => circle !== null);
