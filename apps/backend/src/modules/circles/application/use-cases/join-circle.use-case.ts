@@ -87,10 +87,28 @@ export class MemberBlockedError extends ConflictError {
   }
 }
 
+/**
+ * Qué se está pidiendo (COPAYNI-152): unirse a una junta que existe, u originar una nueva.
+ *
+ * Antes era implícito —`circleId: null` quería decir «ábrela»— y por eso no había nada a lo que
+ * aplicar un permiso ni nada que contar. Declararlo es el requisito del perfil habilitado
+ * (COPAYNI-153) y del tope por cesta (COPAYNI-156).
+ */
+export const JOIN_INTENTS = ['join', 'originate'] as const;
+
+export type JoinIntent = (typeof JOIN_INTENTS)[number];
+
 export interface JoinCircleCommand {
   userId: string;
   /** Círculo que ofreció `slots`, o `null` para abrir uno nuevo con esas condiciones. */
   circleId: string | null;
+  /**
+   * La intención declarada. Ausente es el **camino de compatibilidad**: los clientes publicados
+   * no la envían, así que un `circleId` nulo sin intención sigue abriendo una junta, con el
+   * comportamiento de hoy y una traza que lo identifica. Es temporal y se retira cuando no quede
+   * ningún cliente sin declararla.
+   */
+  intent?: JoinIntent;
   payoutAmount: number;
   /** Moneda del Game'ya (pending-scope M2); la oficial si no se indica. */
   currency?: string;
@@ -436,7 +454,30 @@ export class JoinCircleUseCase {
   ): Promise<{ circle: Circle; isNew: boolean }> {
     const today = LocalDate.fromDate(this.clock.now(), assignment.timeZone);
     const currentPeriod = today.period;
+    // Unirse ya no puede crear una junta por omisión (COPAYNI-152). Antes, un `circleId` nulo la
+    // creaba fuera cual fuera la intención; ahora quien declara `join` y no dice a cuál recibe un
+    // error, en lugar de una junta que no pidió.
+    if (command.intent === 'join' && command.circleId === null) {
+      throw new ValidationError('Unirse necesita el círculo al que unirse', {
+        circleId: 'required_to_join',
+      });
+    }
+    // Originar es un acto propio: no se declara junto a una junta existente.
+    if (command.intent === 'originate' && command.circleId !== null) {
+      throw new ValidationError('Originar abre una junta nueva, no se une a una existente', {
+        circleId: 'not_allowed_when_originating',
+      });
+    }
     if (command.circleId === null) {
+      if (command.intent === undefined) {
+        // La traza que pide el ticket: mide cuántos clientes siguen sin declarar la intención, y
+        // por tanto cuándo se puede retirar este camino.
+        this.logger.log({
+          event: 'circle.originated_without_intent',
+          userId: command.userId,
+          cadence: command.cadence ?? Cadence.default.id,
+        });
+      }
       const cadence = this.assertCadenceEnabled(command, assignment);
       const terms = CircleTerms.create({
         payout,
@@ -444,7 +485,17 @@ export class JoinCircleUseCase {
         cadence,
         startsOn: nextStart(today, cadence, assignment.startOffsetMonths),
       });
-      return { circle: Circle.open({ id: randomUUID(), terms }), isNew: true };
+      return {
+        circle: Circle.open({
+          id: randomUUID(),
+          terms,
+          // Solo se registra cuando se declaró: por el camino de compatibilidad nadie dijo que
+          // estuviera originando, y anotarlo igual confundiría «abrió una junta» con «le tocó
+          // abrirla porque no había ninguna». Ese matiz es el que gobierna el tope por cesta.
+          originatedBy: command.intent === 'originate' ? command.userId : null,
+        }),
+        isNew: true,
+      };
     }
 
     const circle = await this.circles.findById(command.circleId);

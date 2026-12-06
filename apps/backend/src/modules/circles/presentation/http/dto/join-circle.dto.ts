@@ -11,7 +11,11 @@ import {
   ValidateIf,
 } from 'class-validator';
 
-import { type JoinCircleResult } from '../../../application/use-cases/join-circle.use-case';
+import {
+  JOIN_INTENTS,
+  type JoinCircleResult,
+  type JoinIntent,
+} from '../../../application/use-cases/join-circle.use-case';
 import { catchUpTotal, SLOT_TYPES, type SlotType } from '../../../domain/services/slot-pricing';
 import { CADENCE_IDS, type CadenceId } from '../../../domain/value-objects/cadence';
 import { MoneyResponse } from './join-config.response';
@@ -26,6 +30,19 @@ export class JoinCircleRequest {
   @ValidateIf((_, value) => value !== null)
   @IsUUID()
   circleId!: string | null;
+
+  @ApiProperty({
+    required: false,
+    enum: JOIN_INTENTS,
+    description:
+      'Qué se pide (COPAYNI-152): "join" se une al circleId indicado y nunca crea una junta; ' +
+      '"originate" abre una nueva y registra quién la originó, y exige circleId null. Si falta, ' +
+      'un circleId null abre la junta como hasta ahora, por compatibilidad con los clientes ' +
+      'publicados; es temporal y se retirará',
+  })
+  @IsOptional()
+  @IsIn(JOIN_INTENTS)
+  intent?: JoinIntent;
 
   @ApiProperty({ example: 3000000, description: 'Payout elegido, en unidades menores' })
   @IsInt()

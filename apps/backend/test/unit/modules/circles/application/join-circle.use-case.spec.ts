@@ -80,6 +80,13 @@ describe('JoinCircleUseCase', () => {
 
   afterEach(() => log.mockRestore());
 
+  /** Las trazas de unión registradas, para contarlas sin que otra traza las confunda. */
+  const eventsNamed = (event: string) =>
+    log.mock.calls
+      .map(([entry]) => entry as { event?: string })
+      .filter((entry) => entry?.event === event);
+  const joinedEvents = () => eventsNamed('circles.joined');
+
   it('con circleId null abre el círculo nuevo que ofreció slots, desde el mes siguiente', async () => {
     const { circles, useCase } = setup();
     const result = await useCase.execute(NEW_CIRCLE);
@@ -172,7 +179,9 @@ describe('JoinCircleUseCase', () => {
     expect(retry).toMatchObject({ circleId: first.circleId, created: false });
     expect(retry.quote).toEqual(first.quote);
     expect(circles.size).toBe(1);
-    expect(log).toHaveBeenCalledTimes(1);
+    // Solo las uniones, no todo lo que se registre: el espía es de `Logger.prototype`, así que
+    // contar llamadas sueltas convertía cualquier traza nueva en un fallo de esta prueba.
+    expect(joinedEvents()).toHaveLength(1);
   });
 
   it('un reintento después de cambiar las reglas responde el precio aceptado al unirse', async () => {
@@ -422,6 +431,96 @@ describe('JoinCircleUseCase', () => {
       await expect(
         useCase.execute({ ...NEW_CIRCLE, payoutAmount: 800_000, currency: 'USD' }),
       ).rejects.toMatchObject({ code: 'IDEMPOTENCY_KEY_REUSED' });
+    });
+  });
+  /**
+   * Originar deja de ser un efecto secundario de unirse (COPAYNI-152).
+   *
+   * Hasta aquí, `circleId: null` abría una junta y nada lo declaraba: no había a qué aplicar un
+   * permiso ni qué contar. Ahora la intención es explícita, y el camino implícito sigue vivo solo
+   * como compatibilidad con los clientes publicados, con una traza que permite medir cuándo se
+   * puede retirar.
+   */
+  describe('originar es un acto declarado (COPAYNI-152)', () => {
+    it('declarando originate se crea la junta y queda registrado quién la originó', async () => {
+      const { circles, useCase } = setup();
+
+      const result = await useCase.execute({ ...NEW_CIRCLE, intent: 'originate' });
+
+      expect(result.created).toBe(true);
+      expect(circles.originatorOf(result.circleId)).toBe('ana');
+    });
+
+    it('unirse sin decir a qué junta se rechaza, en lugar de abrir una que nadie pidió', async () => {
+      const { circles, useCase } = setup();
+
+      await expect(useCase.execute({ ...NEW_CIRCLE, intent: 'join' })).rejects.toMatchObject({
+        code: 'VALIDATION_ERROR',
+        details: { circleId: 'required_to_join' },
+      });
+      expect(circles.size).toBe(0);
+    });
+
+    it('originar con un circleId se rechaza: no se une a una existente', async () => {
+      const { circles, useCase } = setup();
+      const existing = await useCase.execute(NEW_CIRCLE);
+
+      await expect(
+        useCase.execute({
+          ...NEW_CIRCLE,
+          circleId: existing.circleId,
+          intent: 'originate',
+          position: 4,
+          idempotencyKey: 'key-ana-0000000002',
+        }),
+      ).rejects.toMatchObject({ details: { circleId: 'not_allowed_when_originating' } });
+      expect(circles.size).toBe(1);
+    });
+
+    it('unirse a una junta que ya arrancó no crea otra de repuesto', async () => {
+      const { circles, useCase, addCircle } = setup();
+      // Su primer cobro no es posterior a hoy: ya no admite miembros nuevos (COPAYNI-59).
+      addCircle('arrancada', { startsOn: Period.of(2026, 10) });
+
+      await expect(
+        useCase.execute({ ...NEW_CIRCLE, circleId: 'arrancada', intent: 'join' }),
+      ).rejects.toMatchObject({ code: 'CIRCLE_ALREADY_STARTED' });
+      // Lo que importa no es qué error: es que no apareciera una junta de repuesto.
+      expect(circles.size).toBe(1);
+    });
+
+    it('unirse a una junta que no existe no crea ninguna', async () => {
+      const { circles, useCase } = setup();
+
+      await expect(
+        useCase.execute({
+          ...NEW_CIRCLE,
+          circleId: '11111111-1111-4111-8111-111111111111',
+          intent: 'join',
+        }),
+      ).rejects.toMatchObject({ code: 'CIRCLE_NOT_FOUND' });
+      expect(circles.size).toBe(0);
+    });
+
+    it('un cliente que no declara intención se comporta como hoy, con una traza que lo marca', async () => {
+      const { circles, useCase } = setup();
+
+      const result = await useCase.execute(NEW_CIRCLE);
+
+      expect(result.created).toBe(true);
+      // Se crea, pero no se le atribuye: nadie dijo que estuviera originando.
+      expect(circles.originatorOf(result.circleId)).toBeNull();
+      expect(eventsNamed('circle.originated_without_intent')).toEqual([
+        { event: 'circle.originated_without_intent', userId: 'ana', cadence: 'monthly' },
+      ]);
+    });
+
+    it('declarando la intención no se emite la traza de compatibilidad', async () => {
+      const { useCase } = setup();
+
+      await useCase.execute({ ...NEW_CIRCLE, intent: 'originate' });
+
+      expect(eventsNamed('circle.originated_without_intent')).toEqual([]);
     });
   });
 });

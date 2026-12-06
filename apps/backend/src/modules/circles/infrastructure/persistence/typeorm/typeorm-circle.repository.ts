@@ -276,6 +276,7 @@ export class TypeOrmCircleRepository implements CircleRepositoryPort {
         turns: circle.terms.turns,
         cadence: circle.terms.cadence.id,
         startsOn: circle.terms.startsOn.toString(),
+        originatedBy: circle.originatedBy,
       });
       if (circle.memberships.length > 0) {
         await manager.insert(
@@ -353,6 +354,7 @@ export class TypeOrmCircleRepository implements CircleRepositoryPort {
           ...(termsVersion && { termsVersion }),
         })),
       running,
+      originatedBy: row.originatedBy ?? null,
     });
   }
 }

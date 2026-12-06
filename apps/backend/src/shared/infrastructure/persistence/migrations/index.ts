@@ -43,6 +43,7 @@ import { FreezeCircleDelinquency1765195200000 } from './1765195200000-freeze-cir
 import { ReissueMembershipAgreements1765281600000 } from './1765281600000-reissue-membership-agreements';
 import { CreateBusinessParameters1765368000000 } from './1765368000000-create-business-parameters';
 import { ApproveBusinessParameters1765454400000 } from './1765454400000-approve-business-parameters';
+import { RecordCircleOriginator1765540800000 } from './1765540800000-record-circle-originator';
 
 /** Migraciones en orden. Se listan explícitamente: el build no depende de globs. */
 export const MIGRATIONS = [
@@ -91,4 +92,5 @@ export const MIGRATIONS = [
   ReissueMembershipAgreements1765281600000,
   CreateBusinessParameters1765368000000,
   ApproveBusinessParameters1765454400000,
+  RecordCircleOriginator1765540800000,
 ];

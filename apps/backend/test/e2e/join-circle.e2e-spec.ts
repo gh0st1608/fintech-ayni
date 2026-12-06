@@ -242,6 +242,53 @@ describe('POST /v1/circles/join', () => {
     expect(row?.terms_accepted_at).toBeInstanceOf(Date);
   });
 
+  it('declara la intención de originar y la registra en la junta (COPAYNI-152)', async () => {
+    const ana = await signIn();
+
+    const originated = await join(ana, { ...NEW_CIRCLE, intent: 'originate' }).expect(201);
+
+    const [row] = await app
+      .get(DataSource)
+      .query<{ originated_by: string | null }[]>(
+        'SELECT originated_by FROM circles WHERE id = $1',
+        [originated.body.data.circleId],
+      );
+    expect(row?.originated_by).toEqual(expect.stringMatching(/.+/));
+
+    // Y el camino de compatibilidad sigue abriendo la junta, pero sin atribuirla: nadie declaró
+    // que estuviera originando.
+    const bea = await signIn();
+    const implicit = await join(bea, { ...NEW_CIRCLE, payoutAmount: 9_150_000 }).expect(201);
+    const [legacy] = await app
+      .get(DataSource)
+      .query<{ originated_by: string | null }[]>(
+        'SELECT originated_by FROM circles WHERE id = $1',
+        [implicit.body.data.circleId],
+      );
+    expect(legacy?.originated_by).toBeNull();
+  });
+
+  it('unirse no crea juntas: ni sin circleId ni declarando originar con uno (COPAYNI-152)', async () => {
+    const token = await signIn();
+
+    await join(token, { ...NEW_CIRCLE, intent: 'join' })
+      .expect(400)
+      .expect(({ body }) => expect(body.error.details).toEqual({ circleId: 'required_to_join' }));
+    const existing = await join(token, { ...NEW_CIRCLE, intent: 'originate' }).expect(201);
+    await join(token, {
+      ...NEW_CIRCLE,
+      circleId: existing.body.data.circleId,
+      intent: 'originate',
+      position: 4,
+    })
+      .expect(400)
+      .expect(({ body }) =>
+        expect(body.error.details).toEqual({ circleId: 'not_allowed_when_originating' }),
+      );
+    // Una intención que no existe no se interpreta: se rechaza.
+    await join(token, { ...NEW_CIRCLE, intent: 'abrir' }).expect(400);
+  });
+
   it('sin token responde 401', async () => {
     await request(app.getHttpServer()).post('/v1/circles/join').send(NEW_CIRCLE).expect(401);
   });

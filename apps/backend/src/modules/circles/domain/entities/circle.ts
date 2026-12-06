@@ -86,9 +86,18 @@ export class Circle {
     private readonly members: Membership[],
     /** `null` si el círculo todavía no empezó. */
     private runningState: RunningCircle | null,
+    /**
+     * Quién la originó, o `null` si no se sabe (COPAYNI-152).
+     *
+     * `null` tiene dos causas, y las dos son legítimas: una junta creada antes de registrarlo, y
+     * una creada por el camino de compatibilidad, que no declara intención. No es el miembro del
+     * turno 1: con `fill_oldest` ese turno lo toma quien lo eligió, no quien abrió la junta.
+     */
+    readonly originatedBy: string | null,
   ) {}
 
-  static open(props: { id: string; terms: CircleTerms }): Circle {
+  /** Abre una junta. `originatedBy` es quien la originó; `null` solo por compatibilidad. */
+  static open(props: { id: string; terms: CircleTerms; originatedBy?: string | null }): Circle {
     return Circle.restore({ ...props, memberships: [] });
   }
 
@@ -98,6 +107,7 @@ export class Circle {
     terms: CircleTerms;
     memberships: readonly Membership[];
     running?: RunningCircle | null;
+    originatedBy?: string | null;
   }): Circle {
     const { id, terms, memberships } = props;
     const running = props.running ?? null;
@@ -123,6 +133,7 @@ export class Circle {
       terms,
       memberships.map((membership) => ({ ...membership })),
       running && { vacancies: [...running.vacancies] },
+      props.originatedBy ?? null,
     );
   }
 

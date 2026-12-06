@@ -37,6 +37,13 @@ export class CircleEntity {
   @Column({ type: 'varchar', name: 'cycle_state', insert: false, update: false })
   cycleState!: CycleState;
 
+  /**
+   * Quién originó la junta (COPAYNI-152). `null` en las creadas antes de registrarlo y en las que
+   * llegan por el camino de compatibilidad, que no declara intención.
+   */
+  @Column({ type: 'uuid', name: 'originated_by', nullable: true })
+  originatedBy!: string | null;
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;
 
