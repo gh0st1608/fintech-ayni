@@ -5,6 +5,8 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
   CIRCLE_ASSIGNMENT_RESOLVER,
   type CircleAssignmentResolverPort,
+  ORIGINATOR_SETTINGS_RESOLVER,
+  type OriginatorSettingsResolverPort,
   TRUST_SETTINGS_RESOLVER,
   type TrustSettingsResolverPort,
 } from '../../../parameters/application/circle-offer-resolvers';
@@ -30,6 +32,7 @@ import {
   clientCadences,
 } from '../../domain/services/client-capability';
 import { applicantIn, assertCanJoin } from '../../domain/services/join-eligibility';
+import { assertCanOriginate } from '../../domain/services/originator-policy';
 import {
   type MonthlyPayIn,
   payInByMonth,
@@ -37,6 +40,7 @@ import {
 } from '../../domain/services/monthly-pay-in';
 import { TurnSchedule } from '../../domain/services/turn-schedule';
 import { assertSlotAllowed } from '../../domain/services/trust-policy';
+import { originatorProfileOf } from './originator';
 import { priceOf, type SlotQuote, quoteOf } from '../../domain/services/slot-pricing';
 import { joinQuote } from '../../domain/services/vacancy';
 import { Cadence, type CadenceId } from '../../domain/value-objects/cadence';
@@ -173,6 +177,8 @@ export class JoinCircleUseCase {
     @Inject(CYCLE_SETTINGS_RESOLVER) private readonly cycleSettings: CycleSettingsResolverPort,
     @Inject(MEMBER_HISTORY) private readonly history: MemberHistoryPort,
     @Inject(TRUST_SETTINGS_RESOLVER) private readonly trust: TrustSettingsResolverPort,
+    @Inject(ORIGINATOR_SETTINGS_RESOLVER)
+    private readonly originator: OriginatorSettingsResolverPort,
     @Inject(CURRENCIES) private readonly currencies: CurrencySettings,
     @Inject(CLOCK) private readonly clock: ClockPort,
     @Inject(CIRCLE_TERMS_RESOLVER) private readonly termsSettings: CircleTermsResolverPort,
@@ -222,10 +228,26 @@ export class JoinCircleUseCase {
     const joinConfig = await this.joinConfigs.getForUser(command.userId, command.currency);
     const payout = offeredPayout(joinConfig, command.payoutAmount, command.months);
     this.assertCadenceEnabled(command, assignment);
+    const today = LocalDate.fromDate(this.clock.now(), assignment.timeZone);
+    /*
+     * El permiso para **abrir** una junta (COPAYNI-153). Va antes de cotizar y de escribir: a
+     * quien no está habilitado no hay por qué congelarle un precio ni abrirle un pagaré.
+     *
+     * Solo cuando la intención se declaró. El camino de compatibilidad —`intent` ausente con
+     * `circleId` nulo— se queda sin puerta a propósito: los clientes publicados no saben pedir
+     * `originate` ni mostrar este error, y cerrarles la creación dejaría sin poder unirse a quien
+     * abre la app cuando no hay ninguna junta disponible. Es la misma razón por la que COPAYNI-152
+     * mantuvo ese camino vivo, y la puerta lo alcanza cuando se retire, no antes.
+     */
+    if (command.intent === 'originate') {
+      assertCanOriginate(
+        await originatorProfileOf(command.userId, this.history, settings, today),
+        await this.originator.current(),
+      );
+    }
     const { circle, isNew } = await this.target(command, payout, assignment);
     // Unirse por identificador es la otra puerta a una cadencia que la app no sabe mostrar.
     assertSupportedByClient(circle.terms.cadence, clientCadences(command.supportedCadences));
-    const today = LocalDate.fromDate(this.clock.now(), assignment.timeZone);
     // Las reglas vigentes: unirse **crea** un precio, y es el momento en que un cambio
     // publicado tiene que notarse (COPAYNI-133).
     const quote = joinQuote(

@@ -38,7 +38,7 @@ describe('Permisos por dominio y por retroactividad (COPAYNI-141)', () => {
     for (const definition of PARAMETER_CATALOG) {
       expect(PARAMETER_DOMAINS).toContain(definition.domain);
     }
-    expect(PARAMETER_CATALOG).toHaveLength(52);
+    expect(PARAMETER_CATALOG).toHaveLength(54);
   });
 
   describe('proponer: la matriz de rol × dominio', () => {

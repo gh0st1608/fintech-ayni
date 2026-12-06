@@ -409,6 +409,36 @@ export class EnvironmentVariables {
   TRUST_FASTEST_MIN_COMPLETED_CIRCLES: number = 0;
 
   /**
+   * Cuotas consecutivas pagadas sin mora que habilitan a **abrir** una junta (COPAYNI-153).
+   *
+   * Seis, decidido por el PO el 2026-12-02. Se eligió el historial de pago y no las juntas
+   * terminadas porque una junta mensual de seis turnos tarda seis meses: pedir una terminada
+   * dejaría el producto medio año sin ningún originador posible.
+   *
+   * Cuenta vencimientos cumplidos, no filas de cuota, así que estar en dos juntas no da el permiso
+   * en la mitad del tiempo. 0 lo abre a cualquiera, que es lo que hay que poner para lanzar si se
+   * decide que el pool arranque sin historial de nadie.
+   */
+  @IsInt()
+  @Min(0)
+  @Max(60)
+  ORIGINATE_MIN_PAID_INSTALLMENTS: number = 6;
+
+  /**
+   * Juntas terminadas sin expulsión que pide además una junta **pública** (COPAYNI-153).
+   *
+   * Una, decidido por el PO el 2026-12-02: en la pública nadie conoce a nadie y la garantía es el
+   * historial; en la privada la aporta el grupo que invita, y por eso no lo pedirá (COPAYNI-151).
+   *
+   * Ese día no hay junta privada en el modelo, así que este umbral se aplica a todas. 0 lo
+   * desactiva y deja solo el requisito de cuotas.
+   */
+  @IsInt()
+  @Min(0)
+  @Max(12)
+  ORIGINATE_MIN_COMPLETED_CIRCLES: number = 1;
+
+  /**
    * Días de cobertura que retiene el payout de cada turno, y que pagan sus últimas cuotas
    * (COPAYNI-60; proporcional desde P1/P5 de pending-scope §3.2). 0 desactiva la retención.
    *

@@ -3,12 +3,14 @@ import { Inject, Injectable } from '@nestjs/common';
 import { type CircleAssignmentSettings } from '../../circles/application/use-cases/assignment-settings';
 import { type RecommendationSettings } from '../../circles/application/use-cases/list-recommended-circles.use-case';
 import { Cadence } from '../../circles/domain/value-objects/cadence';
+import { type OriginatorSettings } from '../../circles/domain/services/originator-policy';
 import { type TrustSettings } from '../../circles/domain/services/trust-policy';
 import { BUSINESS_PARAMETERS, type BusinessParametersPort } from './ports';
 
 export const CIRCLE_ASSIGNMENT_RESOLVER = Symbol('CIRCLE_ASSIGNMENT_RESOLVER');
 export const TRUST_SETTINGS_RESOLVER = Symbol('TRUST_SETTINGS_RESOLVER');
 export const RECOMMENDATIONS_RESOLVER = Symbol('RECOMMENDATIONS_RESOLVER');
+export const ORIGINATOR_SETTINGS_RESOLVER = Symbol('ORIGINATOR_SETTINGS_RESOLVER');
 
 export interface CircleAssignmentResolverPort {
   /** La regla de asignación vigente hoy. */
@@ -23,6 +25,11 @@ export interface TrustSettingsResolverPort {
 export interface RecommendationsResolverPort {
   /** El tope de juntas recomendadas vigente hoy. */
   current(): Promise<RecommendationSettings>;
+}
+
+export interface OriginatorSettingsResolverPort {
+  /** El perfil que habilita a originar, vigente hoy. */
+  current(): Promise<OriginatorSettings>;
 }
 
 /**
@@ -86,5 +93,25 @@ export class RecommendationsResolver implements RecommendationsResolverPort {
 
   async current(): Promise<RecommendationSettings> {
     return { limit: await this.parameters.integerOf('RECOMMENDED_CIRCLES_LIMIT') };
+  }
+}
+
+/**
+ * El perfil que habilita a **originar** una junta, vigente (COPAYNI-153).
+ *
+ * Puerta de entrada en el sentido estricto: se comprueba al abrir una junta y nada en curso lo
+ * consulta. Subir el umbral no cierra ninguna junta ya abierta ni revoca la de nadie —lo que se
+ * originó está originado—; solo decide quién puede abrir la siguiente.
+ */
+@Injectable()
+export class OriginatorSettingsResolver implements OriginatorSettingsResolverPort {
+  constructor(@Inject(BUSINESS_PARAMETERS) private readonly parameters: BusinessParametersPort) {}
+
+  async current(): Promise<OriginatorSettings> {
+    const [minPaidInstallments, minCompletedCircles] = await Promise.all([
+      this.parameters.integerOf('ORIGINATE_MIN_PAID_INSTALLMENTS'),
+      this.parameters.integerOf('ORIGINATE_MIN_COMPLETED_CIRCLES'),
+    ]);
+    return { minPaidInstallments, minCompletedCircles };
   }
 }
