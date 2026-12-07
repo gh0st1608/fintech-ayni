@@ -52,18 +52,21 @@ export class CircleAssignmentResolver implements CircleAssignmentResolverPort {
   constructor(@Inject(BUSINESS_PARAMETERS) private readonly parameters: BusinessParametersPort) {}
 
   async current(): Promise<CircleAssignmentSettings> {
-    const [strategy, cadences, startOffsetMonths, timeZone] = await Promise.all([
-      this.parameters.valueOf('CIRCLE_ASSIGNMENT_STRATEGY'),
-      this.parameters.listOf('CIRCLE_CADENCES_ENABLED'),
-      this.parameters.integerOf('CIRCLE_START_OFFSET_MONTHS'),
-      this.parameters.valueOf('BUSINESS_TIME_ZONE'),
-    ]);
+    const [strategy, cadences, startOffsetMonths, matchPayoutToleranceBps, timeZone] =
+      await Promise.all([
+        this.parameters.valueOf('CIRCLE_ASSIGNMENT_STRATEGY'),
+        this.parameters.listOf('CIRCLE_CADENCES_ENABLED'),
+        this.parameters.integerOf('CIRCLE_START_OFFSET_MONTHS'),
+        this.parameters.integerOf('CIRCLE_MATCH_PAYOUT_TOLERANCE_BPS'),
+        this.parameters.valueOf('BUSINESS_TIME_ZONE'),
+      ]);
     return {
       // El catálogo declara las dos únicas estrategias y la validación de entorno las impone, la
       // misma que vuelve a correr antes de publicar una propuesta (COPAYNI-135).
       strategy: strategy === 'always_new' ? 'always_new' : 'fill_oldest',
       cadences: cadences.map((id) => Cadence.parse(id)),
       startOffsetMonths,
+      matchPayoutToleranceBps,
       timeZone,
     };
   }

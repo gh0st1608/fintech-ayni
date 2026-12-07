@@ -36,6 +36,15 @@ export interface JoinableCircleCriteria {
   startsAfter: LocalDate;
   /** Excluye los círculos donde el usuario ya es miembro (un slot por usuario). */
   userId: string;
+  /**
+   * Margen sobre el pozo, en puntos básicos, para aceptar una junta que no coincide al céntimo
+   * (COPAYNI-155). Ausente o cero exige coincidencia exacta, que es el comportamiento anterior.
+   *
+   * Solo ensancha el pozo: turnos, cadencia y moneda siguen siendo exactos. La franja la calcula
+   * `payoutWindow`, en el dominio, para que la consulta y las pruebas compartan una sola
+   * definición de «cercano».
+   */
+  payoutToleranceBps?: number;
 }
 
 /** Círculos recomendados (COPAYNI-25): los que admiten al usuario, sin filtrar condiciones. */
@@ -106,8 +115,15 @@ export interface CircleRepositoryPort {
   findById(id: string): Promise<Circle | null>;
   /** El círculo donde el usuario se unió con esa clave de idempotencia, o `null`. */
   findByMembershipKey(userId: string, idempotencyKey: string): Promise<Circle | null>;
-  /** El más antiguo (por alta) que cumple los criterios y no está lleno, o `null`. */
-  findOldestJoinable(criteria: JoinableCircleCriteria): Promise<Circle | null>;
+  /**
+   * La junta **más cercana** al pozo pedido que cumple los criterios y no está llena, o `null`.
+   *
+   * Cercanía primero y antigüedad después (COPAYNI-155): entre dos juntas dentro del margen gana
+   * la de pozo más parecido al pedido, y entre dos igual de parecidas gana la más antigua, que es
+   * la que antes arranca. Con `payoutToleranceBps` ausente o cero la franja se cierra sobre el
+   * pozo exacto y el resultado es el mismo que daba `findOldestJoinable`, su nombre anterior.
+   */
+  findNearestJoinable(criteria: JoinableCircleCriteria): Promise<Circle | null>;
   /** Hasta `limit` círculos que admiten al usuario, del más antiguo al más nuevo. */
   listJoinable(criteria: OpenCirclesCriteria): Promise<Circle[]>;
   /**

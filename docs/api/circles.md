@@ -179,10 +179,10 @@ Si la persona cambia la frecuencia o el monto después de elegir turnos, las opc
 
 Se configura con `CIRCLE_ASSIGNMENT_STRATEGY`:
 
-| Estrategia              | Círculo ofrecido                                                                                                                                                                        |
-| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `fill_oldest` (defecto) | El círculo abierto **más antiguo** con el mismo payout, moneda y duración, que **todavía no empezó**, que **no está lleno** y donde el usuario **no es miembro**. Si no hay, uno nuevo. |
-| `always_new`            | Siempre uno nuevo.                                                                                                                                                                      |
+| Estrategia              | Círculo ofrecido                                                                                                                                                                                                 |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `fill_oldest` (defecto) | El círculo abierto **más cercano** en payout, con la misma moneda, duración y cadencia, que **todavía no empezó**, que **no está lleno** y donde el usuario **no es miembro**. Si no hay, uno nuevo. |
+| `always_new`            | Siempre uno nuevo.                                                                                                                                                                                               |
 
 Por qué es coherente con el dominio:
 
@@ -191,6 +191,40 @@ Por qué es coherente con el dominio:
 - **Uno por usuario:** el agregado `Circle` ya impide que un usuario tenga dos slots en el mismo círculo, así que no se le ofrece uno donde ya está.
 - **Círculo nuevo:** empieza `CIRCLE_START_OFFSET_MONTHS` meses después del mes actual (1 por defecto). El mes actual se calcula en `BUSINESS_TIME_ZONE` (America/Lima por defecto). El círculo se crea al unirse el primer miembro (COPAYNI-31), no al consultar.
 
+#### Dirigir a la junta más cercana (COPAYNI-155)
+
+Hasta COPAYNI-155, «el más cercano» quería decir «el del payout exacto». El emparejamiento exigía pozo, moneda, turnos y cadencia idénticos, así que cada combinación era una cola que no se ayudaba con las demás: con el catálogo de dev —montos de 300.000 a 600.000 con salto de 50.000 y duraciones 4, 6, 8, 10, 12— solo 27 pares cumplen la cuota exacta, y por las 3 cadencias habilitadas en prd salen **81 cestas**. Con cien usuarios eso da algo más de una persona por cesta cuando una junta necesita de 4 a 12 integrantes, y el síntoma no es un error: es «mi junta nunca se llena».
+
+`CIRCLE_MATCH_PAYOUT_TOLERANCE_BPS` abre una franja alrededor del pozo pedido para que las cestas vecinas dejen de ser colas aisladas.
+
+| Dimensión | ¿Se estira? | Por qué                                                                                                                       |
+| --------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Pozo      | Sí          | Es donde el catálogo se fragmenta más, y lo que cambia es cuánto se recibe, no cada cuánto se paga                            |
+| Turnos    | No          | Es la duración que el usuario eligió y el número de cuotas que va a pagar                                                     |
+| Cadencia  | No          | Por la razón de COPAYNI-114: quien pidió una junta mensual no puede acabar en una semanal pagando cuatro veces más a menudo   |
+| Moneda    | No          | Dos pozos en monedas distintas no son comparables                                                                             |
+
+El orden es **cercanía primero y antigüedad después**: entre dos juntas dentro de la franja gana la de pozo más parecido al pedido, y entre dos igual de parecidas gana la más antigua, que es la que antes arranca. Una junta con el pozo exacto siempre gana a una cercana, aunque sea más nueva.
+
+La respuesta lo declara, y es obligatorio mostrarlo antes de confirmar:
+
+| Campo             | Valor                                                                                                           |
+| ----------------- | --------------------------------------------------------------------------------------------------------------- |
+| `match`           | `exact` coincide con lo pedido, `nearby` tiene otro pozo dentro de la franja, `new` es la junta que no existe aún |
+| `requestedPayout` | El pozo pedido cuando `match` es `nearby`; `null` cuando coincide con el ofrecido                                |
+
+`payout`, `slots` y las fechas son siempre los de la **junta ofrecida**, no los pedidos. Con `match: "nearby"` la pantalla tiene que decir que el monto no es el que se pidió —«pediste S/3.000, esta junta es de S/2.800»— antes de que el usuario confirme; `POST /v1/circles/join` se llama con los términos de la junta ofrecida, no con los de la petición original.
+
+Alcanzar una junta por su `circleId` **no** estira nada: esa ruta sigue exigiendo que el pozo y la duración sean los de esa junta, y responde `match: "exact"`.
+
+Detalles del margen:
+
+- Es **relativo al monto pedido**, así que no alcanza lo mismo en todo el rango: con el salto de 50.000, llegar al monto contiguo cuesta 1667 bps desde 300.000 y 834 desde 600.000. El tope admitido son 2000 bps, que cubre el rango entero.
+- Nace en **0**, que reproduce el emparejamiento exacto anterior. Desplegar COPAYNI-155 no mueve a nadie de cesta: lo enciende el PO cuando decida cuánto está dispuesto a mover el pozo.
+- Es `entry_gate`: se consulta al **elegir** la junta, antes de que exista una membresía. Publicar un margen nuevo no mueve a nadie que ya se unió.
+
+**Pendiente de confirmar con el PO:** que la franja sea **simétrica**. Hacia abajo el usuario recibe menos de lo que pidió; hacia arriba paga una cuota mayor que la que tenía en mente. No se recortó a una sola dirección porque la oferta dice a qué junta dirige y el usuario confirma sobre esos términos, y recortarla reduciría a la mitad las cestas que se unen. Si el PO prefiere que nunca se ofrezca una cuota mayor que la pedida, el cambio es acotar la franja por arriba en `payoutWindow`.
+
 Queda abierto en R2: si los círculos los arma un administrador y el tamaño máximo. Si no se llenan antes de su fecha de inicio, el PO decidió reducir el pozo y los integrantes con la aprobación de los miembros (ver [Ciclo mensual](#ciclo-mensual-copayni-56)).
 
 **200**:
@@ -198,6 +232,8 @@ Queda abierto en R2: si los círculos los arma un administrador y el tamaño má
 ```json
 {
   "circleId": null,
+  "match": "new",
+  "requestedPayout": null,
   "startsOn": "2026-11",
   "startsOnDate": "2026-11-01",
   "payout": { "amount": 3000000, "currency": "PEN" },
@@ -222,6 +258,8 @@ Queda abierto en R2: si los círculos los arma un administrador y el tamaño má
 | Campo              | Notas                                                                          |
 | ------------------ | ------------------------------------------------------------------------------ |
 | `circleId`         | Círculo ofrecido; `null` si es uno nuevo. Se envía igual a `POST /join`.       |
+| `match`            | `exact`, `nearby` o `new` (COPAYNI-155). Con `nearby`, el pozo no es el pedido. |
+| `requestedPayout`  | Pozo pedido cuando `match` es `nearby`; `null` si coincide con el ofrecido.    |
 | `startsOn`         | Mes de inicio del círculo (`YYYY-MM`). En cadencia mensual, su día 1.          |
 | `startsOnDate`     | Fecha real del primer turno (`YYYY-MM-DD`); la que manda fuera de lo mensual.  |
 | `position`         | 1 = cobra el primer mes. Un slot por mes del círculo.                          |

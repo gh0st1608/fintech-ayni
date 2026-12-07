@@ -166,11 +166,18 @@ export const trustResolver = (trust: TrustSettings = TEST_TRUST): TrustSettingsR
   current: () => Promise.resolve(trust),
 });
 
-/** La configuración de asignación por defecto de las pruebas: mensual, un mes de desfase, Lima. */
+/**
+ * La configuración de asignación por defecto de las pruebas: mensual, un mes de desfase, Lima.
+ *
+ * El margen de emparejamiento va en cero, igual que en producción (COPAYNI-155): así cada prueba
+ * que no habla del margen sigue viendo el emparejamiento exacto, y las que sí hablan de él lo
+ * encienden a propósito.
+ */
 export const TEST_ASSIGNMENT: CircleAssignmentSettings = {
   strategy: 'fill_oldest',
   cadences: [Cadence.monthly],
   startOffsetMonths: 1,
+  matchPayoutToleranceBps: 0,
   timeZone: 'America/Lima',
 };
 

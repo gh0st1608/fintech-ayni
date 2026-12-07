@@ -67,7 +67,7 @@ describe('Cadencias habilitadas (COPAYNI-121)', () => {
     );
     // No se creó nada: la puerta está antes de abrir el círculo.
     await expect(
-      circles.findOldestJoinable({
+      circles.findNearestJoinable({
         payout: Money.of(3_000_000, 'PEN'),
         months: 10,
         cadence: Cadence.monthly,

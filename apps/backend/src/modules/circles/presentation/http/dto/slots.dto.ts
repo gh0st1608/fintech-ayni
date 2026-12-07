@@ -4,6 +4,7 @@ import { IsIn, IsInt, IsOptional, IsUUID, Matches, Max, Min } from 'class-valida
 
 import { type AvailableSlotsResult } from '../../../application/use-cases/get-available-slots.use-case';
 import { CADENCE_IDS, type CadenceId } from '../../../domain/value-objects/cadence';
+import { CIRCLE_MATCHES, type CircleMatch } from '../../../domain/services/circle-matching';
 import { catchUpTotal, SLOT_TYPES, type SlotType } from '../../../domain/services/slot-pricing';
 import { SLOT_RESTRICTIONS, type SlotRestriction } from '../../../domain/services/trust-policy';
 import { MoneyResponse } from './join-config.response';
@@ -160,13 +161,38 @@ export class SlotsResponse {
   })
   durationDays!: number;
 
+  @ApiProperty({
+    enum: CIRCLE_MATCHES,
+    description:
+      'Qué relación tiene la junta ofrecida con lo pedido (COPAYNI-155): "exact" coincide, ' +
+      '"nearby" tiene otro pozo dentro del margen configurado y "new" es la junta que todavía ' +
+      'no existe. Con "nearby" hay que mostrar que no es el monto pedido antes de confirmar: ' +
+      'payout son los términos de la junta ofrecida, requestedPayout los que se pidieron',
+  })
+  match!: CircleMatch;
+
+  @ApiProperty({
+    type: MoneyResponse,
+    nullable: true,
+    description: 'Pozo pedido cuando match es "nearby"; null cuando coincide con el ofrecido',
+  })
+  requestedPayout!: MoneyResponse | null;
+
   @ApiProperty({ type: [SlotResponse], description: 'Todos los slots, en orden de cobro' })
   slots!: SlotResponse[];
 
-  static from({ circleId, terms, slots }: AvailableSlotsResult): SlotsResponse {
+  static from({
+    circleId,
+    terms,
+    match,
+    requestedPayout,
+    slots,
+  }: AvailableSlotsResult): SlotsResponse {
     const { endsOnDate } = terms;
     return {
       circleId,
+      match,
+      requestedPayout: requestedPayout && MoneyResponse.from(requestedPayout),
       startsOn: terms.startsOnPeriod.toString(),
       startsOnDate: terms.startsOn.toString(),
       payout: MoneyResponse.from(terms.payout),

@@ -14,6 +14,7 @@ import {
   type RunningCircle,
   SlotTakenError,
 } from '@src/modules/circles/domain/entities/circle';
+import { payoutWindow, withinWindow } from '@src/modules/circles/domain/services/circle-matching';
 import { type CircleTerms } from '@src/modules/circles/domain/value-objects/circle-terms';
 
 /** Cede el turno al event loop, como una consulta real: así se intercalan las solicitudes. */
@@ -110,14 +111,25 @@ export class InMemoryCircleRepository implements CircleRepositoryPort {
     return null;
   }
 
-  /** Mismo criterio que el adaptador de PostgreSQL; el orden de alta es el de inserción. */
-  async findOldestJoinable(criteria: JoinableCircleCriteria): Promise<Circle | null> {
+  /**
+   * Mismo criterio que el adaptador de PostgreSQL; el orden de alta es el de inserción.
+   *
+   * Y el mismo orden (COPAYNI-155): no se devuelve la primera candidata que aparece, sino la de
+   * pozo más parecido al pedido, con la antigüedad como desempate. Devolver la primera haría
+   * pasar las pruebas de unidad con un doble más permisivo que la consulta real, que es
+   * justamente lo que un doble no debe hacer.
+   */
+  async findNearestJoinable(criteria: JoinableCircleCriteria): Promise<Circle | null> {
     await roundTrip();
+    const window = payoutWindow(criteria.payout, criteria.payoutToleranceBps ?? 0);
+    // El desempate por antigüedad sale del recorrido: `Map` itera en orden de inserción y solo
+    // se reemplaza con una distancia **estrictamente** menor, así que empata la primera dada de alta.
+    let best: { circle: Circle; distance: number } | null = null;
     for (const [id, stored] of this.circles) {
       const circle = Circle.restore({ id, ...stored });
       const { terms } = circle;
       if (
-        terms.payout.equals(criteria.payout) &&
+        withinWindow(terms.payout, window) &&
         terms.months === criteria.months &&
         // La cadencia es parte de la clave, como en PostgreSQL (COPAYNI-114).
         terms.cadence.equals(criteria.cadence) &&
@@ -126,10 +138,11 @@ export class InMemoryCircleRepository implements CircleRepositoryPort {
         circle.status === 'open' &&
         !circle.isMember(criteria.userId)
       ) {
-        return circle;
+        const distance = Math.abs(terms.payout.amount - criteria.payout.amount);
+        if (!best || distance < best.distance) best = { circle, distance };
       }
     }
-    return null;
+    return best?.circle ?? null;
   }
 
   async listJoinable(criteria: OpenCirclesCriteria): Promise<Circle[]> {
