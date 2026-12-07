@@ -1,9 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common';
 
 import {
-  CURRENCIES,
-  type CurrencySettings,
-} from '../../../../shared/application/ports/currencies.port';
+  CURRENCIES_RESOLVER,
+  type CurrenciesResolverPort,
+} from '../../../parameters/application/currencies-resolver';
 import { Money } from '../../../../shared/domain/value-objects/money';
 import { DomainError } from '../../../../shared/errors/app-error';
 import {
@@ -55,23 +55,31 @@ const turnsFrom = (values: readonly string[]): number[] =>
 export class ParameterJoinConfigRepository implements JoinConfigRepositoryPort {
   constructor(
     @Inject(BUSINESS_PARAMETERS) private readonly parameters: BusinessParametersPort,
-    @Inject(CURRENCIES) private readonly currencies: CurrencySettings,
+    @Inject(CURRENCIES_RESOLVER) private readonly currencies: CurrenciesResolverPort,
   ) {}
 
-  async getForUser(
-    _userId: string,
-    currency: string = this.currencies.official,
-  ): Promise<JoinConfig> {
-    if (!this.currencies.supported.includes(currency)) throw new CurrencyNotSupportedError();
-    const [min, max, step, savingProgramMax, turnsMin, turnsMax] = await Promise.all([
-      this.parameters.integerOf('JOIN_PAYOUT_MIN'),
-      this.parameters.integerOf('JOIN_PAYOUT_MAX'),
-      this.parameters.integerOf('JOIN_PAYOUT_STEP'),
-      this.parameters.integerOf('SAVING_PROGRAM_MAX'),
-      this.parameters.optionalIntegerOf('CIRCLE_TURNS_MIN'),
-      this.parameters.optionalIntegerOf('CIRCLE_TURNS_MAX'),
-    ]);
-    const money = (amount: number) => Money.of(amount, this.currencies.official);
+  async getForUser(_userId: string, requested?: string): Promise<JoinConfig> {
+    /*
+     * Las monedas **vigentes** (COPAYNI-167), no las del arranque. Es lo que hace que abrir una
+     * moneda o corregir un tipo de cambio se note desde su vigencia: antes, publicar
+     * `SUPPORTED_CURRENCIES` no habilitaba nada hasta el despliegue siguiente.
+     *
+     * La moneda pedida ya no puede ser un valor por defecto del parámetro —la oficial es ahora
+     * una promesa—, así que llega opcional y se resuelve aquí.
+     */
+    const [{ official, supported, rates }, min, max, step, savingProgramMax, turnsMin, turnsMax] =
+      await Promise.all([
+        this.currencies.current(),
+        this.parameters.integerOf('JOIN_PAYOUT_MIN'),
+        this.parameters.integerOf('JOIN_PAYOUT_MAX'),
+        this.parameters.integerOf('JOIN_PAYOUT_STEP'),
+        this.parameters.integerOf('SAVING_PROGRAM_MAX'),
+        this.parameters.optionalIntegerOf('CIRCLE_TURNS_MIN'),
+        this.parameters.optionalIntegerOf('CIRCLE_TURNS_MAX'),
+      ]);
+    const currency = requested ?? official;
+    if (!supported.includes(currency)) throw new CurrencyNotSupportedError();
+    const money = (amount: number) => Money.of(amount, official);
     /*
      * El rango de turnos manda cuando está configurado; si no, la lista cerrada de siempre
      * (COPAYNI-125). `CIRCLE_DURATION_OPTIONS` se lee **solo** en esa rama, igual que antes: con
@@ -90,6 +98,6 @@ export class ParameterJoinConfigRepository implements JoinConfigRepositoryPort {
       userPayoutLimit: null,
       ...duration,
     });
-    return base.convertedTo(currency, this.currencies.rates);
+    return base.convertedTo(currency, rates);
   }
 }

@@ -9,6 +9,7 @@ import { Cadence } from '@src/modules/circles/domain/value-objects/cadence';
 import {
   assignmentResolver,
   cycleSettingsResolver,
+  currenciesResolver,
   joinConfigsFor,
   pricingResolver,
   recommendationsResolver,
@@ -39,7 +40,7 @@ function setup(limit = 5, currencies = TEST_CURRENCIES) {
     assignmentResolver(),
     recommendationsResolver(limit),
     cycleSettingsResolver({ dueDay: 5 }),
-    currencies,
+    currenciesResolver(currencies),
     new TestClock(NOW),
   );
   const addCircle = (

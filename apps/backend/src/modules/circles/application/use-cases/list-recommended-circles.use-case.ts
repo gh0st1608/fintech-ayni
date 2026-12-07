@@ -10,9 +10,9 @@ import {
 import { type Principal } from '../../../../shared/application/ports/access-token-verifier.port';
 import { CLOCK, type ClockPort } from '../../../../shared/application/ports/clock.port';
 import {
-  CURRENCIES,
-  type CurrencySettings,
-} from '../../../../shared/application/ports/currencies.port';
+  CURRENCIES_RESOLVER,
+  type CurrenciesResolverPort,
+} from '../../../parameters/application/currencies-resolver';
 import { LocalDate } from '../../../../shared/domain/value-objects/local-date';
 import { type Money } from '../../../../shared/domain/value-objects/money';
 import { Period } from '../../../../shared/domain/value-objects/period';
@@ -94,7 +94,7 @@ export class ListRecommendedCirclesUseCase {
     private readonly assignment: CircleAssignmentResolverPort,
     @Inject(RECOMMENDATIONS_RESOLVER) private readonly settings: RecommendationsResolverPort,
     @Inject(CYCLE_SETTINGS_RESOLVER) private readonly cycleSettings: CycleSettingsResolverPort,
-    @Inject(CURRENCIES) private readonly currencies: CurrencySettings,
+    @Inject(CURRENCIES_RESOLVER) private readonly currencies: CurrenciesResolverPort,
     @Inject(CLOCK) private readonly clock: ClockPort,
   ) {}
 
@@ -110,17 +110,17 @@ export class ListRecommendedCirclesUseCase {
     // La oferta **vigente**: una resolución por petición, y la lista entera se filtra y se
     // recorta con los mismos valores (COPAYNI-133). Se resuelve todo antes de leer la primera
     // página: las páginas de una misma petición tienen que juzgarse con los mismos valores.
-    const [{ timeZone }, { limit }, pricing, { dueDay }] = await Promise.all([
-      this.assignment.current(),
-      this.settings.current(),
-      this.pricing.current(),
-      this.cycleSettings.current(),
-    ]);
+    const [{ timeZone }, { limit }, pricing, { dueDay }, { supported: currencies }] =
+      await Promise.all([
+        this.assignment.current(),
+        this.settings.current(),
+        this.pricing.current(),
+        this.cycleSettings.current(),
+        this.currencies.current(),
+      ]);
     const today = LocalDate.fromDate(this.clock.now(), timeZone);
     const joinConfigs = await Promise.all(
-      this.currencies.supported.map((currency) =>
-        this.joinConfigs.getForUser(principal.userId, currency),
-      ),
+      currencies.map((currency) => this.joinConfigs.getForUser(principal.userId, currency)),
     );
 
     const recommended: RecommendedCircle[] = [];

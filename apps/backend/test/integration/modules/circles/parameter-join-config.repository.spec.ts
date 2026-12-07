@@ -1,7 +1,8 @@
 import { validateEnvironment } from '@src/config/env.validation';
 import { type JoinConfigRepositoryPort } from '@src/modules/circles/application/ports/join-config-repository.port';
 import { ParameterJoinConfigRepository } from '@src/modules/circles/infrastructure/persistence/parameter-join-config.repository';
-import { currencySettingsFrom } from '@src/shared/infrastructure/currency/currency-settings';
+import { currencySettingsFrom } from '@src/shared/application/currency-settings';
+import { currenciesResolver } from '@test/support/join-circle.fixture';
 import { testParameters } from '@test/support/business-parameters.fixture';
 
 import { TEST_ENV } from '../../../setup-env';
@@ -26,12 +27,14 @@ const repositoryWith = (
 ): JoinConfigRepositoryPort =>
   new ParameterJoinConfigRepository(
     testParameters(overrides),
-    currencySettingsFrom({
-      DEFAULT_CURRENCY: 'PEN',
-      SUPPORTED_CURRENCIES: ['PEN'],
-      EXCHANGE_RATES: [],
-      ...currencies,
-    }),
+    currenciesResolver(
+      currencySettingsFrom({
+        DEFAULT_CURRENCY: 'PEN',
+        SUPPORTED_CURRENCIES: ['PEN'],
+        EXCHANGE_RATES: [],
+        ...currencies,
+      }),
+    ),
   );
 
 describe('ParameterJoinConfigRepository', () => {

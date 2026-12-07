@@ -29,6 +29,7 @@ import {
   AGREEMENT_SETTINGS_RESOLVER,
   AgreementSettingsResolver,
 } from './application/agreement-settings-resolver';
+import { CURRENCIES_RESOLVER, CurrenciesResolver } from './application/currencies-resolver';
 import {
   IDENTITY_SETTINGS_RESOLVER,
   IdentitySettingsResolver,
@@ -131,6 +132,12 @@ import {
     { provide: TRUST_SETTINGS_RESOLVER, useClass: TrustSettingsResolver },
     { provide: RECOMMENDATIONS_RESOLVER, useClass: RecommendationsResolver },
     { provide: ORIGINATOR_SETTINGS_RESOLVER, useClass: OriginatorSettingsResolver },
+    /*
+     * Las monedas de operación y sus tipos de cambio (COPAYNI-167). Van con la puerta de entrada
+     * porque es lo que deciden: en qué monedas se puede abrir una junta y a cuánto se convierte
+     * una deuda. Nada en curso las consulta.
+     */
+    { provide: CURRENCIES_RESOLVER, useClass: CurrenciesResolver },
     { provide: STAFF_APPROVAL_SETTINGS_RESOLVER, useClass: StaffApprovalSettingsResolver },
     { provide: GUARANTEE_FUND_SETTINGS_RESOLVER, useClass: GuaranteeFundSettingsResolver },
     BusinessParametersService,
@@ -163,6 +170,7 @@ import {
     TRUST_SETTINGS_RESOLVER,
     RECOMMENDATIONS_RESOLVER,
     ORIGINATOR_SETTINGS_RESOLVER,
+    CURRENCIES_RESOLVER,
     STAFF_APPROVAL_SETTINGS_RESOLVER,
     GUARANTEE_FUND_SETTINGS_RESOLVER,
     BusinessParametersService,

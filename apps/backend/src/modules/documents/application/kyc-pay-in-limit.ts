@@ -1,9 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common';
 
 import {
-  CURRENCIES,
-  type CurrencySettings,
-} from '../../../shared/application/ports/currencies.port';
+  CURRENCIES_RESOLVER,
+  type CurrenciesResolverPort,
+} from '../../parameters/application/currencies-resolver';
 import { Money } from '../../../shared/domain/value-objects/money';
 import {
   BUSINESS_PARAMETERS,
@@ -21,25 +21,27 @@ import { KYC_STATUS, type KycStatusPort } from './ports';
  * de una junta en curso. Antes se leía en el constructor, así que ajustar el límite desde el
  * back-office no habría tenido efecto hasta el despliegue siguiente.
  *
- * La moneda sale de `CURRENCIES` y no de `DEFAULT_CURRENCY` directamente: es el mismo valor, pero
- * ahí ya estaba abstraída, y es una de las dos claves que no se publican —cambiarla reinterpreta
- * todo importe guardado—, así que leerla del arranque es lo correcto.
+ * La moneda sale del paquete de monedas y no de `DEFAULT_CURRENCY` directamente: es el mismo
+ * valor —la oficial es una de las dos claves que no se publican, porque cambiarla reinterpretaría
+ * todo importe guardado—, pero ahí ya estaba abstraída, y desde COPAYNI-167 el paquete entero se
+ * resuelve por vigencia, así que pedirlo por el mismo puerto es lo que mantiene una sola fuente.
  */
 @Injectable()
 export class KycPayInLimit {
   constructor(
     @Inject(BUSINESS_PARAMETERS) private readonly parameters: BusinessParametersPort,
-    @Inject(CURRENCIES) private readonly currencies: CurrencySettings,
+    @Inject(CURRENCIES_RESOLVER) private readonly currencies: CurrenciesResolverPort,
     @Inject(KYC_STATUS) private readonly kyc: KycStatusPort,
   ) {}
 
   async monthlyLimitFor(userId: string): Promise<Money | null> {
-    const [income, fallback, shareBps] = await Promise.all([
+    const [income, fallback, shareBps, { official }] = await Promise.all([
       this.kyc.approvedMonthlyIncome(userId),
       this.parameters.integerOf('JOIN_MONTHLY_PAYIN_LIMIT'),
       this.parameters.integerOf('PAYIN_LIMIT_INCOME_SHARE_BPS'),
+      this.currencies.current(),
     ]);
     if (income) return income.percentage(shareBps);
-    return fallback > 0 ? Money.of(fallback, this.currencies.official) : null;
+    return fallback > 0 ? Money.of(fallback, official) : null;
   }
 }

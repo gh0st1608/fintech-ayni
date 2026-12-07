@@ -6,7 +6,7 @@ import { User } from '@src/modules/users/domain/entities/user';
 import { MeResponse } from '@src/modules/users/presentation/http/dto/me.dto';
 import { Money } from '@src/shared/domain/value-objects/money';
 import { testParameters } from '@test/support/business-parameters.fixture';
-import { TEST_CURRENCIES } from '@test/support/join-circle.fixture';
+import { currenciesResolver } from '@test/support/join-circle.fixture';
 
 const ANA = User.restore({
   id: 'u-1',
@@ -23,7 +23,7 @@ const NO_KYC: KycStatusPort = {
 const limitFrom = (amount: number) =>
   new KycPayInLimit(
     testParameters({ JOIN_MONTHLY_PAYIN_LIMIT: amount, PAYIN_LIMIT_INCOME_SHARE_BPS: 3000 }),
-    TEST_CURRENCIES,
+    currenciesResolver(),
     NO_KYC,
   );
 

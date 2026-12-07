@@ -13,6 +13,7 @@ import {
   BusinessParametersService,
   type ParameterEnvironment,
 } from '@src/modules/parameters/application/business-parameters.service';
+import { CurrenciesResolver } from '@src/modules/parameters/application/currencies-resolver';
 import { CycleSettingsResolver } from '@src/modules/parameters/application/cycle-settings-resolver';
 import { SlotPricingResolver } from '@src/modules/parameters/application/slot-pricing-resolver';
 import {
@@ -149,6 +150,29 @@ describe('Consultas de parámetros por corrida del motor (COPAYNI-133, criterio 
     const { versions, run } = setup(1);
 
     await run();
+
+    expect(versions.queries).toBe(1);
+  });
+
+  it('las monedas no añaden consultas al paquete que las acompaña (COPAYNI-167)', async () => {
+    /*
+     * Las monedas pasaron de construirse al arrancar a resolverse por vigencia, y entraron en los
+     * `Promise.all` que los casos de uso ya hacían. El criterio del ticket es que el número de
+     * consultas **no suba**: tres claves más en la misma foto tienen que seguir costando una, y
+     * eso solo se cumple si la caché guarda la promesa y no el valor.
+     */
+    const versions = new CountingVersions();
+    const environment = validateEnvironment({ ...TEST_ENV }) as unknown as Record<string, unknown>;
+    const parameters = new BusinessParametersService(
+      versions,
+      { canonical: (key) => canonicalText(environment[key]), timeZone: 'America/Lima' },
+      new TestClock(at('2026-10-15')),
+    );
+
+    await Promise.all([
+      new CurrenciesResolver(parameters).current(),
+      new CycleSettingsResolver(parameters).current(),
+    ]);
 
     expect(versions.queries).toBe(1);
   });
