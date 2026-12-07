@@ -15,6 +15,7 @@ import {
   type RunningCircle,
   SlotTakenError,
 } from '@src/modules/circles/domain/entities/circle';
+import { type DelinquencyPolicy } from '@src/modules/circles/domain/entities/circle-cycle';
 import { payoutWindow, withinWindow } from '@src/modules/circles/domain/services/circle-matching';
 import { type CircleTerms } from '@src/modules/circles/domain/value-objects/circle-terms';
 
@@ -34,6 +35,8 @@ export class InMemoryCircleRepository implements CircleRepositoryPort {
       running?: RunningCircle | null;
       /** Quién la originó (COPAYNI-152); se guarda para poder comprobar que se registra. */
       originatedBy?: string | null;
+      /** La morosidad que la junta fijó al empezar a aportar (COPAYNI-130), si la fijó. */
+      frozenDelinquency?: DelinquencyPolicy | null;
     }
   >();
   /** Círculos cuyo ciclo terminó (COPAYNI-56). */
@@ -51,6 +54,19 @@ export class InMemoryCircleRepository implements CircleRepositoryPort {
       originatedBy: circle.originatedBy,
     });
     for (const { userId } of circle.memberships) this.recordJoin(circle.id, userId);
+  }
+
+  /**
+   * Congela la morosidad de una junta, como lo hace la primera corrida del motor (COPAYNI-130).
+   *
+   * Va aparte de `add` y no como propiedad del `Circle` que se siembra porque así funciona de
+   * verdad: estas columnas no las escribe nunca el repositorio de círculos, las escribe el del
+   * ciclo con `COALESCE`. Sembrarla por el otro camino dejaría pasar un caso de uso que creyera
+   * poder fijarla al unirse.
+   */
+  freeze(circleId: string, policy: DelinquencyPolicy): void {
+    const stored = this.circles.get(circleId);
+    if (stored) stored.frozenDelinquency = policy;
   }
 
   private recordJoin(circleId: string, userId: string): void {

@@ -305,8 +305,7 @@ export class JoinCircleQueueUseCase {
     if (!circle || !membership) return;
     await this.openAgreement(
       entry.userId,
-      circle.id,
-      circle.terms,
+      circle,
       quoteOf(circle.terms, membership.position, membership.price),
       vigente,
     );
@@ -462,7 +461,7 @@ export class JoinCircleQueueUseCase {
      */
     for (const { entry, quote } of ready) {
       try {
-        await this.openAgreement(entry.userId, circle.id, terms, quote, vigente);
+        await this.openAgreement(entry.userId, circle, quote, vigente);
       } catch (error) {
         this.logger.error({
           event: 'circles.queue_agreement_failed',
@@ -487,21 +486,24 @@ export class JoinCircleQueueUseCase {
   /** Abre el contrato y el pagaré pendientes de firma de un integrante (COPAYNI-89). */
   private openAgreement(
     userId: string,
-    circleId: string,
-    terms: CircleTerms,
+    circle: Circle,
     quote: SlotQuote,
     { settings }: Vigente,
   ): Promise<void> {
+    const { terms } = circle;
     return this.agreements.openFor({
       userId,
-      circleId,
+      circleId: circle.id,
       position: quote.position,
       terms: agreementTermsFor({
         terms,
         position: quote.position,
         quote,
         dueDay: settings.dueDay,
-        delinquency: delinquencyFor(settings, terms.cadence),
+        // La que rige (COPAYNI-165). Una junta que acaba de nacer no tiene nada congelado, así
+        // que aquí es siempre la vigente; se pregunta igual que en la unión para que el día que
+        // una cola pueda nacer sobre algo ya fijado no haya que acordarse de este sitio.
+        delinquency: circle.delinquencyUnder(delinquencyFor(settings, terms.cadence)),
       }),
     });
   }

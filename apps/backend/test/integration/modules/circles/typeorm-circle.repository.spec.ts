@@ -702,6 +702,73 @@ describe('TypeOrmCircleRepository', () => {
   });
 
   /**
+   * La morosidad congelada, de vuelta desde SQL (COPAYNI-165).
+   *
+   * Es la costura que una prueba de unidad no cubre: las columnas viven en `circles`, las escribe
+   * el repositorio del **ciclo** y el agregado las lee de `CircleEntity`. Si el mapeo no las trae,
+   * `delinquencyUnder` devuelve la vigente y el pagaré vuelve a mentir sin que nada falle.
+   */
+  describe('la morosidad congelada viaja con el círculo (COPAYNI-165)', () => {
+    /** Lo que hace la primera corrida del motor de una junta que ya aporta (COPAYNI-130). */
+    const freeze = (id: string, graceDays: number, lateFeeBps: number, refundPenaltyBps: number) =>
+      dataSource.query(
+        `UPDATE circles SET delinquency_grace_days = $2, delinquency_late_fee_bps = $3,
+                delinquency_refund_penalty_bps = $4
+           WHERE id = $1`,
+        [id, graceDays, lateFeeBps, refundPenaltyBps],
+      );
+
+    /** La vigente de las pruebas es 3 días y 300 bps; estas no se parecen a ninguna. */
+    const VIGENTE = { graceDays: 3, lateFeeBps: 300, refundPenaltyBps: 500 };
+
+    it('una junta sin congelar se rige por la vigente', async () => {
+      const circle = await repository.findById(circleId);
+
+      expect(circle?.delinquencyUnder(VIGENTE)).toEqual(VIGENTE);
+    });
+
+    it('una junta que la congeló se rige por la suya, y el cambio vigente no la alcanza', async () => {
+      await freeze(circleId, 10, 50, 100);
+
+      const circle = await repository.findById(circleId);
+
+      expect(circle?.delinquencyUnder(VIGENTE)).toEqual({
+        graceDays: 10,
+        lateFeeBps: 50,
+        refundPenaltyBps: 100,
+      });
+    });
+
+    it('el reintento por clave de idempotencia lee lo mismo', async () => {
+      // Por aquí pasa el pagaré reabierto: tiene que ver lo congelado igual que el original.
+      const key = randomUUID();
+      await repository.addMembership(circleId, {
+        userId: await user(),
+        position: 4,
+        idempotencyKey: key,
+        price: frozen(4),
+      });
+      await freeze(circleId, 7, 25, 100);
+
+      const [byId, byKey] = await Promise.all([
+        repository.findById(circleId),
+        repository.findByMembershipKey(
+          (await repository.findById(circleId))!.memberships.find(({ position }) => position === 4)!
+            .userId,
+          key,
+        ),
+      ]);
+
+      expect(byKey?.delinquencyUnder(VIGENTE)).toEqual(byId?.delinquencyUnder(VIGENTE));
+      expect(byKey?.delinquencyUnder(VIGENTE)).toEqual({
+        graceDays: 7,
+        lateFeeBps: 25,
+        refundPenaltyBps: 100,
+      });
+    });
+  });
+
+  /**
    * El recuento del tope por cesta (COPAYNI-156), contra SQL.
    *
    * Es donde se ve si «abierta» significa lo mismo que en `joinable()`: ni arrancada ni llena. Un

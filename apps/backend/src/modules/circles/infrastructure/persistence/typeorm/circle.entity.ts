@@ -44,6 +44,41 @@ export class CircleEntity {
   @Column({ type: 'uuid', name: 'originated_by', nullable: true })
   originatedBy!: string | null;
 
+  /**
+   * La morosidad que la junta fijó al empezar a aportar (COPAYNI-130). `null` mientras no la fijó.
+   *
+   * Solo de lectura: las escribe el repositorio del ciclo con `COALESCE`, que es lo que garantiza
+   * que la primera corrida las fije y ninguna posterior las toque. Se leen aquí porque el pagaré
+   * tiene que declarar la que rige (COPAYNI-165), y el `CHECK` de la migración garantiza que las
+   * tres estén o falten juntas.
+   */
+  @Column({
+    type: 'smallint',
+    name: 'delinquency_grace_days',
+    nullable: true,
+    insert: false,
+    update: false,
+  })
+  delinquencyGraceDays!: number | null;
+
+  @Column({
+    type: 'integer',
+    name: 'delinquency_late_fee_bps',
+    nullable: true,
+    insert: false,
+    update: false,
+  })
+  delinquencyLateFeeBps!: number | null;
+
+  @Column({
+    type: 'integer',
+    name: 'delinquency_refund_penalty_bps',
+    nullable: true,
+    insert: false,
+    update: false,
+  })
+  delinquencyRefundPenaltyBps!: number | null;
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;
 
