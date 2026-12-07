@@ -10,7 +10,7 @@
  * 2026-12-03: una junta que ya aporta no cambia de parámetros por nada; una que todavía no empezó
  * sí, aunque se reduzca.
  *
- * Son **54**: 10 que se congelan al aceptar, 10 que relee el motor y 34 de puerta de entrada.
+ * Son **55**: 10 que se congelan al aceptar, 10 que relee el motor y 35 de puerta de entrada.
  *
  * Lo que **no** está aquí, a propósito: OTP, passcode, base de datos, JWT, CORS, rate limits,
  * observabilidad, pasarelas, proveedores y secretos. Se quedan en el pipeline, como decidió
@@ -235,6 +235,13 @@ const ENTRY_GATE: readonly ParameterDefinition[] = [
     'Cada cadencia habilitada necesita su plantilla aprobada',
   ),
   gate('CIRCLE_ASSIGNMENT_STRATEGY', 'commercial', 'string', undefined, 'fill_oldest | always_new'),
+  gate(
+    'CIRCLE_MATCH_PAYOUT_TOLERANCE_BPS',
+    'commercial',
+    'integer',
+    'bps',
+    'Margen del pozo al emparejar (COPAYNI-155); 0 = solo coincidencia exacta',
+  ),
   gate('CIRCLE_START_OFFSET_MONTHS', 'commercial', 'integer', 'meses'),
   gate('RECOMMENDED_CIRCLES_LIMIT', 'commercial', 'integer', 'juntas'),
   gate('TRUST_FASTEST_MIN_COMPLETED_CIRCLES', 'risk', 'integer', 'juntas'),

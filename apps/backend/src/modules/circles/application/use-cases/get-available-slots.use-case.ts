@@ -25,6 +25,7 @@ import { type SlotPricing, type SlotQuote } from '../../domain/services/slot-pri
 import { nextStart } from '../../domain/services/circle-start';
 import { assertSupportedByClient, requestedCadence } from '../../domain/services/client-capability';
 import { Cadence, type CadenceId } from '../../domain/value-objects/cadence';
+import { type CircleMatch, matchOf } from '../../domain/services/circle-matching';
 import { type SlotRestriction, slotRestriction } from '../../domain/services/trust-policy';
 import { openVacancies } from '../../domain/services/vacancy';
 import { CircleTerms } from '../../domain/value-objects/circle-terms';
@@ -55,12 +56,40 @@ export interface AvailableSlotsResult {
   /** `null`: círculo nuevo, que se crea al unirse el primer miembro (COPAYNI-31). */
   circleId: string | null;
   terms: CircleTerms;
+  /**
+   * Qué relación tiene la junta ofrecida con lo que se pidió (COPAYNI-155): `exact` coincide,
+   * `nearby` tiene otro pozo dentro del margen, `new` es la que todavía no existe.
+   *
+   * Sin esto el cliente no podría distinguir «esta es tu junta» de «no había ninguna con tu
+   * monto, mira esta otra»: los dos casos devuelven un `circleId` y unos términos, y dibujar el
+   * segundo como el primero le cambiaría el pozo a alguien sin decírselo. Los términos de la
+   * respuesta son siempre los de la junta ofrecida, no los pedidos.
+   */
+  match: CircleMatch;
+  /**
+   * El pozo que se pidió, cuando no es el de la junta ofrecida. `null` si coinciden.
+   *
+   * Va aparte en lugar de dejar que el cliente lo recuerde porque la comparación tiene que
+   * hacerse contra el monto que el servidor efectivamente interpretó —`offeredPayout` lo ajusta
+   * al rango y al salto vigentes—, y no contra lo que se escribió en la petición.
+   */
+  requestedPayout: Money | null;
   slots: AvailableSlot[];
 }
 
 type SlotsWithoutRestrictions = Omit<AvailableSlotsResult, 'slots'> & {
   slots: Omit<AvailableSlot, 'restriction'>[];
 };
+
+/**
+ * Lo que se responde cuando el cliente nombró la junta (COPAYNI-155).
+ *
+ * Siempre `exact`, y no por omisión: `slotsOf` rechaza con `terms_mismatch` cualquier petición
+ * cuyo pozo y duración no sean los de esa junta, así que llegar hasta aquí **es** haber
+ * coincidido. El margen solo interviene cuando el servidor elige la junta; alcanzarla por su
+ * identificador no estira nada.
+ */
+const NAMED_MATCH = { match: 'exact', requestedPayout: null } as const;
 
 /**
  * Slots del círculo que se le ofrece al usuario para ese payout y esa duración (COPAYNI-30).
@@ -147,12 +176,15 @@ export class GetAvailableSlotsUseCase {
     const today = LocalDate.fromDate(this.clock.now(), assignment.timeZone);
     const circle =
       assignment.strategy === 'fill_oldest'
-        ? await this.circles.findOldestJoinable({
+        ? await this.circles.findNearestJoinable({
             payout,
             months,
             cadence,
             startsAfter: today,
             userId,
+            // El margen vigente (COPAYNI-155). En cero la consulta exige el pozo exacto, así que
+            // esta llamada es la de antes mientras el PO no lo encienda.
+            payoutToleranceBps: assignment.matchPayoutToleranceBps,
           })
         : null;
     const terms =
@@ -163,10 +195,19 @@ export class GetAvailableSlotsUseCase {
         cadence,
         startsOn: nextStart(today, cadence, assignment.startOffsetMonths),
       });
+    /*
+     * Los términos que se cotizan son los de la **junta ofrecida**, no los pedidos: sus cuotas,
+     * su fecha de arranque y sus puestos. Era así desde siempre para el pozo exacto, donde la
+     * distinción no se notaba; con margen sí se nota, y es la razón de que `match` viaje al
+     * cliente en lugar de dejarle deducirlo comparando montos.
+     */
+    const match = circle ? matchOf(payout, circle.terms.payout) : 'new';
 
     return {
       circleId: circle?.id ?? null,
       terms,
+      match,
+      requestedPayout: match === 'nearby' ? payout : null,
       slots: (await this.pricing.current()).quoteAll(terms).map((quote) => ({
         ...quote,
         available: !circle?.isTaken(quote.position),
@@ -202,7 +243,12 @@ export class GetAvailableSlotsUseCase {
       // así que la respuesta dependía del día en que se preguntara. Es el mismo criterio que
       // `joinable()`, que decide si la junta se recomienda: las dos puertas tienen que coincidir.
       if (!circle.terms.startsOn.isAfter(today)) throw new CircleAlreadyStartedError();
-      return { circleId, terms: circle.terms, slots: this.regularSlots(circle, pricing) };
+      return {
+        circleId,
+        terms: circle.terms,
+        ...NAMED_MATCH,
+        slots: this.regularSlots(circle, pricing),
+      };
     }
     const { dueDay } = await this.cycleSettings.current();
     const open = new Map(
@@ -211,6 +257,7 @@ export class GetAvailableSlotsUseCase {
     return {
       circleId,
       terms: circle.terms,
+      ...NAMED_MATCH,
       slots: pricing.quoteAll(circle.terms).map((quote) => {
         const joinMonth = open.get(quote.position);
         return joinMonth === undefined

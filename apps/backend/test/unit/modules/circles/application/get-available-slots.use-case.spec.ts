@@ -61,13 +61,19 @@ function setup(settings: Partial<CircleAssignmentSettings> = {}) {
   );
   const addCircle = (
     id: string,
-    props: { months?: number; startsOn?: Period; members?: [string, number][] } = {},
+    props: {
+      months?: number;
+      startsOn?: Period;
+      members?: [string, number][];
+      /** Pozo en soles. Lo pide el emparejamiento con margen (COPAYNI-155). */
+      payout?: number;
+    } = {},
   ) =>
     circles.add(
       Circle.restore({
         id,
         terms: CircleTerms.create({
-          payout: pen(30_000),
+          payout: pen(props.payout ?? 30_000),
           months: props.months ?? 10,
           startsOn: props.startsOn ?? Period.of(2026, 12),
         }),
@@ -173,5 +179,100 @@ describe('Period.fromDate', () => {
     expect(Period.fromDate(NOW, 'UTC').toString()).toBe('2026-11');
     expect(Period.of(2026, 11).isAfter(Period.of(2026, 10))).toBe(true);
     expect(Period.of(2026, 10).isAfter(Period.of(2026, 10))).toBe(false);
+  });
+});
+
+/**
+ * Dirigir a la junta existente más cercana (COPAYNI-155).
+ *
+ * El pozo pedido en todas es 30.000 (`slotsOf`). Un margen de 1000 bps son 3.000 soles, así que
+ * 28.000 entra y 26.000 no: los dos bordes se prueban con el mismo margen para que el que falla
+ * señale el borde y no la configuración.
+ */
+describe('GetAvailableSlotsUseCase, junta más cercana (COPAYNI-155)', () => {
+  it('sin margen, una junta de otro pozo no sirve y se ofrece una nueva', async () => {
+    const { useCase, addCircle } = setup({ matchPayoutToleranceBps: 0 });
+    addCircle('c-cerca', { payout: 28_000 });
+
+    const result = await slotsOf(useCase);
+
+    // Es el comportamiento anterior a COPAYNI-155, y es el que se despliega: el parámetro nace
+    // en cero, así que esta prueba es la que garantiza que el despliegue no mueve a nadie.
+    expect(result.circleId).toBeNull();
+    expect(result.match).toBe('new');
+    expect(result.requestedPayout).toBeNull();
+  });
+
+  it('con margen dirige a la junta cercana y lo declara', async () => {
+    const { useCase, addCircle } = setup({ matchPayoutToleranceBps: 1_000 });
+    addCircle('c-cerca', { payout: 28_000 });
+
+    const result = await slotsOf(useCase);
+
+    expect(result.circleId).toBe('c-cerca');
+    expect(result.match).toBe('nearby');
+    // Los términos son los de la junta ofrecida; el pozo pedido viaja aparte para que la
+    // pantalla pueda decir «pediste 30.000, esta es de 28.000» antes de confirmar.
+    expect(result.terms.payout.amount).toBe(2_800_000);
+    expect(result.requestedPayout?.amount).toBe(3_000_000);
+  });
+
+  it('fuera del margen sigue abriendo una junta nueva', async () => {
+    const { useCase, addCircle } = setup({ matchPayoutToleranceBps: 1_000 });
+    addCircle('c-lejos', { payout: 26_000 });
+
+    const result = await slotsOf(useCase);
+
+    expect(result.circleId).toBeNull();
+    expect(result.match).toBe('new');
+  });
+
+  it('la exacta gana a la cercana aunque sea más nueva', async () => {
+    const { useCase, addCircle } = setup({ matchPayoutToleranceBps: 1_000 });
+    // La cercana se da de alta primero: por antigüedad ganaría ella, y el orden correcto es
+    // cercanía primero. Sin esto, encender el margen desviaría a gente que tenía su junta.
+    addCircle('c-cerca', { payout: 28_000 });
+    addCircle('c-exacta', { payout: 30_000 });
+
+    const result = await slotsOf(useCase);
+
+    expect(result.circleId).toBe('c-exacta');
+    expect(result.match).toBe('exact');
+    expect(result.requestedPayout).toBeNull();
+  });
+
+  it('entre dos cercanas gana la de pozo más parecido', async () => {
+    const { useCase, addCircle } = setup({ matchPayoutToleranceBps: 1_000 });
+    addCircle('c-lejana', { payout: 27_500 });
+    addCircle('c-cercana', { payout: 29_500 });
+
+    const result = await slotsOf(useCase);
+
+    expect(result.circleId).toBe('c-cercana');
+  });
+
+  it('el margen no estira la duración, que es la que el usuario eligió', async () => {
+    const { useCase, addCircle } = setup({ matchPayoutToleranceBps: 1_000 });
+    // Mismo pozo exacto, otra duración: no vale. El margen es del pozo y de nada más, porque
+    // los turnos son el número de cuotas que se va a pagar.
+    addCircle('c-otra-duracion', { payout: 30_000, months: 12 });
+
+    const result = await slotsOf(useCase);
+
+    expect(result.circleId).toBeNull();
+    expect(result.match).toBe('new');
+  });
+
+  it('always_new no empareja ni con margen', async () => {
+    const { useCase, addCircle } = setup({
+      strategy: 'always_new',
+      matchPayoutToleranceBps: 1_000,
+    });
+    addCircle('c-cerca', { payout: 28_000 });
+
+    const result = await slotsOf(useCase);
+
+    expect(result.circleId).toBeNull();
+    expect(result.match).toBe('new');
   });
 });

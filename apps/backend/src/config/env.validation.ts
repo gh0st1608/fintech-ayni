@@ -292,6 +292,24 @@ export class EnvironmentVariables {
   @IsIn(CIRCLE_ASSIGNMENT_STRATEGIES)
   CIRCLE_ASSIGNMENT_STRATEGY: (typeof CIRCLE_ASSIGNMENT_STRATEGIES)[number] = 'fill_oldest';
 
+  /**
+   * Margen sobre el pozo, en puntos básicos, para dirigir a una junta que no coincide al céntimo
+   * (COPAYNI-155). Solo se estira el pozo: turnos, cadencia y moneda siguen siendo exactos.
+   *
+   * Nace en **cero**, que es el comportamiento anterior: sin margen la única junta cercana es la
+   * que coincide exactamente, así que desplegar esto no cambia a nadie de cesta. Lo enciende el
+   * PO cuando decida cuánto está dispuesto a mover el pozo, que es una decisión de producto y no
+   * de ingeniería.
+   *
+   * El tope de 2000 bps (20 %) no es una preferencia: con el catálogo de hoy —montos de 300.000
+   * a 600.000 con salto de 50.000— un 20 % sobre el monto menor ya alcanza el salto siguiente,
+   * y más allá de eso la junta ofrecida deja de parecerse a la que se pidió.
+   */
+  @IsInt()
+  @Min(0)
+  @Max(2000)
+  CIRCLE_MATCH_PAYOUT_TOLERANCE_BPS: number = 0;
+
   /** Meses entre el mes actual y el inicio de un círculo nuevo. */
   @IsInt()
   @Min(1)

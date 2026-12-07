@@ -45,6 +45,7 @@ import { CreateBusinessParameters1765368000000 } from './1765368000000-create-bu
 import { ApproveBusinessParameters1765454400000 } from './1765454400000-approve-business-parameters';
 import { RecordCircleOriginator1765540800000 } from './1765540800000-record-circle-originator';
 import { SeedOriginateGateParameters1765627200000 } from './1765627200000-seed-originate-gate-parameters';
+import { SeedCircleMatchTolerance1765713600000 } from './1765713600000-seed-circle-match-tolerance';
 
 /** Migraciones en orden. Se listan explícitamente: el build no depende de globs. */
 export const MIGRATIONS = [
@@ -95,4 +96,5 @@ export const MIGRATIONS = [
   ApproveBusinessParameters1765454400000,
   RecordCircleOriginator1765540800000,
   SeedOriginateGateParameters1765627200000,
+  SeedCircleMatchTolerance1765713600000,
 ];

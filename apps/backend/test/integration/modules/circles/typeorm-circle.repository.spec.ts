@@ -376,7 +376,7 @@ describe('TypeOrmCircleRepository', () => {
     });
   });
 
-  describe('findOldestJoinable', () => {
+  describe('findNearestJoinable', () => {
     // Un payout propio para no cruzarse con los círculos de las demás pruebas.
     const payout = Money.of(7_350_000, 'PEN');
     const create = async (
@@ -401,7 +401,7 @@ describe('TypeOrmCircleRepository', () => {
       return id;
     };
     const find = (userId: string) =>
-      repository.findOldestJoinable({
+      repository.findNearestJoinable({
         payout,
         months: 6,
         cadence: Cadence.monthly,
@@ -426,7 +426,7 @@ describe('TypeOrmCircleRepository', () => {
 
     it('sin candidatos devuelve null, también con un usuario que no es uuid', async () => {
       await expect(
-        repository.findOldestJoinable({
+        repository.findNearestJoinable({
           payout: Money.of(7_350_000, 'USD'),
           months: 6,
           cadence: Cadence.monthly,
@@ -497,6 +497,122 @@ describe('TypeOrmCircleRepository', () => {
       expect(onlyMine(await ids(500, 0, ['monthly']))).toEqual(mensuales);
       // Una lista vacía no significa «ninguna»: significa que no se pidió filtrar.
       expect(onlyMine(await ids(500, 0, []))).toEqual([...mensuales, semanal]);
+    });
+  });
+
+  /**
+   * El emparejamiento con margen, contra PostgreSQL real (COPAYNI-155).
+   *
+   * Vive aquí y no solo en las pruebas de unidad porque el orden —cercanía primero, antigüedad
+   * después— lo decide `ORDER BY abs(...)` en SQL, y el doble en memoria lo reproduce. Si las dos
+   * implementaciones se separan, las pruebas de unidad seguirían verdes contra un doble más
+   * permisivo que la consulta, que es el fallo que esto cierra.
+   */
+  describe('findNearestJoinable con margen (COPAYNI-155)', () => {
+    /**
+     * Pozo pedido, en una banda propia y lejos de los de las demás pruebas. Todos los montos de
+     * este bloque son múltiplos de los turnos: `CircleTerms` exige cuotas exactas, y esa
+     * exigencia es justamente la que crea las cestas que el margen viene a unir.
+     */
+    const PEDIDO = 9_000_000;
+    /** La banda que ocupa este bloque, que se limpia entre pruebas. */
+    const BANDA = { min: 8_000_000, max: 10_000_000 };
+
+    /*
+     * Cada prueba parte sin juntas en la banda. Sin esto, la junta exacta que crea una prueba
+     * seguiría siendo la mejor candidata de la siguiente —distancia cero gana siempre— y el
+     * bloque solo pasaría en orden.
+     */
+    beforeEach(async () => {
+      // Sin filtrar por moneda: la última prueba crea una junta en USD en la misma banda, y
+      // dejarla viva la haría candidata de las siguientes si algún día se relajara la moneda.
+      await dataSource.query(`DELETE FROM circles WHERE payout_amount BETWEEN $1 AND $2`, [
+        BANDA.min,
+        BANDA.max,
+      ]);
+    });
+
+    const create = async (amount: number, startsOn: Period): Promise<string> => {
+      const id = randomUUID();
+      await repository.create(
+        Circle.restore({
+          id,
+          terms: CircleTerms.create({
+            payout: Money.of(amount, 'PEN'),
+            turns: 6,
+            cadence: Cadence.monthly,
+            startsOn,
+          }),
+          memberships: [],
+        }),
+      );
+      return id;
+    };
+    const find = (userId: string, toleranceBps: number, months = 6) =>
+      repository.findNearestJoinable({
+        payout: Money.of(PEDIDO, 'PEN'),
+        months,
+        cadence: Cadence.monthly,
+        startsAfter: LocalDate.parse('2040-01-31'),
+        userId,
+        payoutToleranceBps: toleranceBps,
+      });
+
+    it('sin margen no acepta un pozo vecino', async () => {
+      const ana = await user();
+      // Seis céntimos menos: el vecino más cercano que sigue dividiéndose en 6 cuotas exactas.
+      await create(PEDIDO - 6, Period.of(2040, 3));
+
+      await expect(find(ana, 0)).resolves.toBeNull();
+    });
+
+    it('con margen acepta el vecino que entra en la franja y no el que se sale', async () => {
+      const ana = await user();
+      // 1000 bps sobre 9.000.000 son 900.000: 8.700.000 queda dentro, 8.040.000 fuera.
+      const dentro = await create(8_700_000, Period.of(2040, 3));
+      await create(8_040_000, Period.of(2040, 2));
+
+      expect((await find(ana, 1_000))?.id).toBe(dentro);
+    });
+
+    it('la exacta gana a la cercana aunque la cercana sea más antigua', async () => {
+      const ana = await user();
+      // La cercana se crea primero, así que por `created_at` ganaría ella.
+      await create(8_700_000, Period.of(2040, 2));
+      const exacta = await create(PEDIDO, Period.of(2040, 5));
+
+      expect((await find(ana, 1_000))?.id).toBe(exacta);
+    });
+
+    it('entre dos cercanas gana la de pozo más parecido, esté por encima o por debajo', async () => {
+      const ana = await user();
+      await create(8_400_000, Period.of(2040, 2));
+      const parecida = await create(9_300_000, Period.of(2040, 6));
+
+      // 300.000 de distancia contra 600.000: gana la de arriba aunque sea la más nueva, que es
+      // lo que distingue `abs(...)` de un orden con signo.
+      expect((await find(ana, 1_000))?.id).toBe(parecida);
+    });
+
+    it('el margen no abre la duración ni la moneda', async () => {
+      const ana = await user();
+      await create(PEDIDO, Period.of(2040, 3));
+      await repository.create(
+        Circle.restore({
+          id: randomUUID(),
+          terms: CircleTerms.create({
+            payout: Money.of(PEDIDO, 'USD'),
+            turns: 10,
+            cadence: Cadence.monthly,
+            startsOn: Period.of(2040, 3),
+          }),
+          memberships: [],
+        }),
+      );
+
+      // Existe la de 6 turnos en PEN y la de 10 en USD. Pedir 10 turnos en PEN no encuentra
+      // ninguna: la franja es del pozo, y duración y moneda siguen siendo exactas.
+      await expect(find(ana, 2_000, 10)).resolves.toBeNull();
     });
   });
 

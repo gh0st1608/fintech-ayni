@@ -29,6 +29,7 @@ import {
   type RunningCircle,
   SlotTakenError,
 } from '../../../domain/entities/circle';
+import { payoutWindow } from '../../../domain/services/circle-matching';
 import { MissingFrozenPriceError } from '../../../domain/services/slot-pricing';
 import { Cadence } from '../../../domain/value-objects/cadence';
 import { CircleTerms } from '../../../domain/value-objects/circle-terms';
@@ -176,17 +177,34 @@ export class TypeOrmCircleRepository implements CircleRepositoryPort {
     return row ? this.findById(row.circleId) : null;
   }
 
-  async findOldestJoinable(criteria: JoinableCircleCriteria): Promise<Circle | null> {
+  async findNearestJoinable(criteria: JoinableCircleCriteria): Promise<Circle | null> {
     const { payout, months, cadence, startsAfter, userId } = criteria;
+    const window = payoutWindow(payout, criteria.payoutToleranceBps ?? 0);
     const row = await this.joinable(startsAfter, userId)
-      .andWhere('circle.payout_amount = :amount AND circle.currency = :currency', {
-        amount: payout.amount,
-        currency: payout.currency,
+      /*
+       * Una franja y no una igualdad (COPAYNI-155). Con margen cero la franja tiene un solo
+       * punto y la consulta vuelve a ser la igualdad de antes, así que el camino es uno solo:
+       * no hay una rama «exacta» que pueda divergir de la rama «cercana».
+       */
+      .andWhere('circle.payout_amount BETWEEN :minAmount AND :maxAmount', {
+        minAmount: window.min.amount,
+        maxAmount: window.max.amount,
       })
+      // La moneda nunca se estira: dos pozos de distinta moneda no son comparables.
+      .andWhere('circle.currency = :currency', { currency: payout.currency })
       .andWhere('circle.turns = :turns', { turns: months })
       // La cadencia es parte de la clave (COPAYNI-114): un círculo de otra frecuencia no vale,
       // aunque coincida en pozo, turnos y moneda.
       .andWhere('circle.cadence = :cadence', { cadence: cadence.id })
+      /*
+       * Cercanía antes que antigüedad, **delante** del orden que trae `joinable()`, que pasa a
+       * ser el desempate. `abs` sobre la diferencia es lo que convierte «la más antigua con este
+       * pozo» en «la de pozo más parecido, y entre esas la más antigua».
+       */
+      .orderBy('abs(circle.payout_amount - :requested)', 'ASC')
+      .addOrderBy('circle.created_at', 'ASC')
+      .addOrderBy('circle.id', 'ASC')
+      .setParameter('requested', payout.amount)
       .limit(1)
       .getRawOne<{ id: string }>();
     return row ? this.findById(row.id) : null;

@@ -2,9 +2,10 @@ import { type Cadence } from '../../domain/value-objects/cadence';
 
 /**
  * Regla provisional para elegir el círculo (pending-scope R2), desde la configuración.
- * - `fill_oldest`: el círculo abierto más antiguo con esas condiciones, que todavía no empezó y
- *   donde el usuario no es miembro. Completa círculos antes de abrir otros, así empiezan antes.
- *   Si no hay, uno nuevo.
+ * - `fill_oldest`: el círculo abierto **más cercano** con esas condiciones, que todavía no empezó
+ *   y donde el usuario no es miembro. Completa círculos antes de abrir otros, así empiezan antes.
+ *   Si no hay, uno nuevo. «Cercano» era «con el pozo exacto» hasta COPAYNI-155, que admite un
+ *   margen sobre el pozo para que las cestas vecinas dejen de ser colas aisladas.
  * - `always_new`: siempre uno nuevo.
  *
  * Vive en su propio módulo, y no junto al caso de uso que la estrenó, porque la consultan varios
@@ -21,6 +22,16 @@ export interface CircleAssignmentSettings {
   readonly cadences: readonly Cadence[];
   /** Un círculo nuevo empieza este número de meses después del mes actual. */
   readonly startOffsetMonths: number;
+  /**
+   * Margen del pozo al emparejar, en puntos básicos (`CIRCLE_MATCH_PAYOUT_TOLERANCE_BPS`,
+   * COPAYNI-155). Cero exige coincidencia exacta y es el comportamiento anterior.
+   *
+   * Vive en el mismo paquete que la estrategia porque las dos deciden lo mismo —a qué junta se
+   * dirige a alguien— y tienen que resolverse en la misma lectura: una respuesta que mezclara la
+   * estrategia de una versión con el margen de otra podría ofrecer una junta que la estrategia
+   * no habría elegido.
+   */
+  readonly matchPayoutToleranceBps: number;
   /** Zona horaria IANA que define el mes actual. */
   readonly timeZone: string;
 }
