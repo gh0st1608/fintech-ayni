@@ -1,8 +1,10 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Headers,
+  HttpCode,
   HttpStatus,
   Inject,
   Post,
@@ -15,6 +17,7 @@ import {
   ApiConflictResponse,
   ApiCreatedResponse,
   ApiHeader,
+  ApiNoContentResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiTags,
@@ -32,12 +35,18 @@ import {
   type CircleTermsResolverPort,
 } from '../../../../parameters/application/cycle-settings-resolver';
 import { GetJoinConfigUseCase } from '../../../application/use-cases/get-join-config.use-case';
+import {
+  GetMyCircleQueueUseCase,
+  JoinCircleQueueUseCase,
+  LeaveCircleQueueUseCase,
+} from '../../../application/use-cases/circle-queue.use-cases';
 import { JoinCircleUseCase } from '../../../application/use-cases/join-circle.use-case';
 import { ListRecommendedCirclesUseCase } from '../../../application/use-cases/list-recommended-circles.use-case';
 import {
   InstallmentOptionsQuery,
   InstallmentOptionsResponse,
 } from '../dto/installment-options.dto';
+import { CircleQueueResponse, JoinCircleQueueRequest } from '../dto/circle-queue.dto';
 import { JoinCircleRequest, JoinCircleResponse } from '../dto/join-circle.dto';
 import { JoinConfigResponse } from '../dto/join-config.response';
 import { RecommendedCirclesResponse } from '../dto/recommended-circles.dto';
@@ -67,6 +76,9 @@ export class CirclesController {
     @Inject(JoinCircleUseCase) private readonly joinCircle: JoinCircleUseCase,
     @Inject(ListRecommendedCirclesUseCase)
     private readonly listRecommended: ListRecommendedCirclesUseCase,
+    @Inject(JoinCircleQueueUseCase) private readonly joinQueue: JoinCircleQueueUseCase,
+    @Inject(LeaveCircleQueueUseCase) private readonly leaveQueue: LeaveCircleQueueUseCase,
+    @Inject(GetMyCircleQueueUseCase) private readonly myQueue: GetMyCircleQueueUseCase,
   ) {}
 
   @Get('join-config')
@@ -228,5 +240,81 @@ export class CirclesController {
     });
     if (!result.created) response.status(HttpStatus.OK);
     return JoinCircleResponse.from(result);
+  }
+
+  @Post('queue')
+  @ApiHeader({
+    name: 'Idempotency-Key',
+    required: true,
+    description: 'Una por borrador, de 16 a 255 caracteres [A-Za-z0-9_-]; se repite al reintentar',
+  })
+  @ApiHeader({
+    name: CLIENT_CADENCES_HEADER,
+    required: false,
+    description: 'Cadencias que la app sabe mostrar; sin la cabecera, solo la mensual',
+  })
+  @ApiCreatedResponse({
+    type: CircleQueueResponse,
+    description:
+      'Espera creada; status=born si esta petición completó la cola y la junta nació. Envuelto',
+  })
+  @ApiOkResponse({ type: CircleQueueResponse, description: 'Reintento: la espera ya existía' })
+  @ApiBadRequestResponse({
+    description:
+      'Cuerpo o Idempotency-Key inválidos, duración no ofrecida o términos no vigentes (VALIDATION_ERROR)',
+  })
+  @ApiConflictResponse({
+    description:
+      'CIRCLE_QUEUE_DISABLED (el modo es immediate), SLOT_TAKEN (ese turno ya lo espera otra ' +
+      'persona), ALREADY_QUEUED (ya esperas en una cola), IDEMPOTENCY_KEY_REUSED o MEMBER_BLOCKED',
+  })
+  @ApiUnprocessableEntityResponse({
+    description:
+      'PAYOUT_NOT_ALLOWED, SLOT_OUT_OF_RANGE, SLOT_NOT_ALLOWED, ORIGINATE_NOT_ALLOWED (al abrir ' +
+      'la cesta), NATIONAL_ID_REQUIRED, MONTHLY_LIMIT_EXCEEDED o PAYOUT_METHOD_REQUIRED',
+  })
+  @ApiUnauthorizedResponse({ description: 'Sin token o token inválido (UNAUTHORIZED)' })
+  async joinCircleQueue(
+    @CurrentPrincipal() principal: Principal,
+    @ClientCadences() cadences: Cadence[],
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
+    @Body() body: JoinCircleQueueRequest,
+    @Res({ passthrough: true }) response: StatusResponse,
+  ): Promise<CircleQueueResponse> {
+    if (!idempotencyKey || !IDEMPOTENCY_KEY.test(idempotencyKey)) {
+      throw new ValidationError('Falta Idempotency-Key o no es válida', {
+        'Idempotency-Key': 'invalid',
+      });
+    }
+    const result = await this.joinQueue.execute({
+      ...body,
+      userId: principal.userId,
+      idempotencyKey,
+      supportedCadences: cadences.map(({ id }) => id),
+    });
+    if (!result.created) response.status(HttpStatus.OK);
+    return CircleQueueResponse.from(result);
+  }
+
+  @Get('queue/mine')
+  @ApiOkResponse({
+    type: CircleQueueResponse,
+    description: 'La cola en la que se espera, o null si no se espera en ninguna. Envuelto',
+  })
+  @ApiUnauthorizedResponse({ description: 'Sin token o token inválido (UNAUTHORIZED)' })
+  async myCircleQueue(
+    @CurrentPrincipal() principal: Principal,
+  ): Promise<CircleQueueResponse | null> {
+    const result = await this.myQueue.execute(principal.userId);
+    return result && CircleQueueResponse.from(result);
+  }
+
+  @Delete('queue/mine')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiNoContentResponse({ description: 'Se salió de la cola y su turno quedó libre' })
+  @ApiNotFoundResponse({ description: 'No se espera en ninguna cola (QUEUE_ENTRY_NOT_FOUND)' })
+  @ApiUnauthorizedResponse({ description: 'Sin token o token inválido (UNAUTHORIZED)' })
+  async leaveCircleQueue(@CurrentPrincipal() principal: Principal): Promise<void> {
+    await this.leaveQueue.execute(principal.userId);
   }
 }

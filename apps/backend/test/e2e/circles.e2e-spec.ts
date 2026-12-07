@@ -36,6 +36,9 @@ describe('GET /v1/circles/join-config', () => {
         // publicada: con una sola cadencia no muestra el paso de frecuencia (COPAYNI-115, 116).
         cadences: [{ id: 'monthly', unit: 'Mes', turnDays: 30, default: true }],
         termsVersion: '2026-11',
+        // Cómo nace una junta (COPAYNI-157): `immediate` es el valor de producción y el que
+        // recibe la app publicada, que no sabe esperar en una cola.
+        originationMode: 'immediate',
       },
       traceId: response.headers['x-trace-id'],
     });

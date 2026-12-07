@@ -31,7 +31,7 @@ const NO_VERSIONS: ParameterVersionsPort = {
   publish: () => Promise.resolve(),
 };
 
-/** Se valida una sola vez: son 55 claves y cada construcción lo pedía de nuevo. */
+/** Se valida una sola vez: son 56 claves y cada construcción lo pedía de nuevo. */
 let validated: Record<string, unknown> | null = null;
 const environment = (): Record<string, unknown> => {
   validated ??= validateEnvironment({ ...TEST_ENV }) as unknown as Record<string, unknown>;
