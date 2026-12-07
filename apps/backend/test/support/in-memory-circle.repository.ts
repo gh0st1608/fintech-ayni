@@ -6,6 +6,7 @@ import {
   type MembershipPage,
   type MembershipsQuery,
   type OpenCirclesCriteria,
+  type OriginatedCirclesCriteria,
 } from '@src/modules/circles/application/ports/circle-repository.port';
 import {
   AlreadyMemberError,
@@ -143,6 +144,31 @@ export class InMemoryCircleRepository implements CircleRepositoryPort {
       }
     }
     return best?.circle ?? null;
+  }
+
+  /**
+   * Mismo criterio que el adaptador de PostgreSQL (COPAYNI-156): las que esa persona originó y
+   * siguen abiertas —ni arrancadas ni llenas— en esa cesta exacta.
+   */
+  async countOpenOriginated(criteria: OriginatedCirclesCriteria): Promise<number> {
+    await roundTrip();
+    let open = 0;
+    for (const [id, stored] of this.circles) {
+      const circle = Circle.restore({ id, ...stored });
+      const { terms } = circle;
+      if (
+        circle.originatedBy === criteria.userId &&
+        terms.payout.equals(criteria.payout) &&
+        terms.months === criteria.months &&
+        terms.cadence.equals(criteria.cadence) &&
+        !circle.isRunning() &&
+        terms.startsOn.isAfter(criteria.startsAfter) &&
+        circle.status === 'open'
+      ) {
+        open += 1;
+      }
+    }
+    return open;
   }
 
   async listJoinable(criteria: OpenCirclesCriteria): Promise<Circle[]> {

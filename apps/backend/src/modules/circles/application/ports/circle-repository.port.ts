@@ -47,6 +47,22 @@ export interface JoinableCircleCriteria {
   payoutToleranceBps?: number;
 }
 
+/**
+ * Juntas de una cesta que la persona **originó** y siguen abiertas (COPAYNI-156).
+ *
+ * La cesta es la misma clave del emparejamiento —pozo con su moneda, turnos y cadencia— sin la
+ * fecha de arranque, que aquí solo decide qué cuenta como «abierta».
+ */
+export interface OriginatedCirclesCriteria {
+  payout: Money;
+  months: number;
+  cadence: Cadence;
+  /** Solo las que todavía no arrancaron: su primer cobro es posterior a esta fecha. */
+  startsAfter: LocalDate;
+  /** Quien las originó (`circles.originated_by`), no quien es miembro. */
+  userId: string;
+}
+
 /** Círculos recomendados (COPAYNI-25): los que admiten al usuario, sin filtrar condiciones. */
 export interface OpenCirclesCriteria {
   /** Igual que en el emparejamiento: una fecha, no un mes (COPAYNI-114). */
@@ -126,6 +142,16 @@ export interface CircleRepositoryPort {
   findNearestJoinable(criteria: JoinableCircleCriteria): Promise<Circle | null>;
   /** Hasta `limit` círculos que admiten al usuario, del más antiguo al más nuevo. */
   listJoinable(criteria: OpenCirclesCriteria): Promise<Circle[]>;
+  /**
+   * Cuántas juntas de esa cesta originó el usuario y siguen abiertas: ni arrancadas ni llenas
+   * (COPAYNI-156).
+   *
+   * Cuenta por `originated_by`, que es el único sitio donde consta quién abrió una junta: con
+   * `fill_oldest` el turno 1 lo toma quien lo eligió, así que el primer miembro no lo dice. Las
+   * juntas anteriores a COPAYNI-152 y las del camino de compatibilidad tienen `NULL` ahí y no
+   * cuentan para nadie, que es lo correcto: nadie declaró haberlas abierto.
+   */
+  countOpenOriginated(criteria: OriginatedCirclesCriteria): Promise<number>;
   /**
    * Inserta la membresía de forma atómica. El círculo se validó con una lectura que pudo
    * quedar vieja, así que el almacenamiento es la barrera final, con unicidad por

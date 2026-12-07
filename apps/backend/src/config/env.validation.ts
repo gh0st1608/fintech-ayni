@@ -328,6 +328,20 @@ export class EnvironmentVariables {
   @IsIn(CIRCLE_ORIGINATION_MODES)
   CIRCLE_ORIGINATION_MODE: (typeof CIRCLE_ORIGINATION_MODES)[number] = 'immediate';
 
+  /**
+   * Cuántas juntas puede tener una persona **abiertas a la vez en la misma cesta** (COPAYNI-156).
+   * Cero es sin tope, que es el comportamiento anterior al ticket.
+   *
+   * Nace en **1**, y no apagado, porque el tope es lo que el ticket pide y porque solo alcanza a
+   * quien declara `intent: "originate"`: ningún cliente publicado lo envía todavía, así que
+   * ponerlo no cambia nada de lo que hoy funciona. Subirlo tiene sentido si el PO quiere permitir
+   * que alguien ahorre dos veces lo mismo a la vez; bajarlo a cero, si prefiere no acotarlo.
+   */
+  @IsInt()
+  @Min(0)
+  @Max(20)
+  CIRCLE_ORIGINATE_MAX_OPEN_PER_BASKET: number = 1;
+
   /** Meses entre el mes actual y el inicio de un círculo nuevo. */
   @IsInt()
   @Min(1)

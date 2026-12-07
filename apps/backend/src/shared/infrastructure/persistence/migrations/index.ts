@@ -47,6 +47,7 @@ import { RecordCircleOriginator1765540800000 } from './1765540800000-record-circ
 import { SeedOriginateGateParameters1765627200000 } from './1765627200000-seed-originate-gate-parameters';
 import { SeedCircleMatchTolerance1765713600000 } from './1765713600000-seed-circle-match-tolerance';
 import { CreateCircleQueue1765800000000 } from './1765800000000-create-circle-queue';
+import { SeedOriginateBasketLimit1765886400000 } from './1765886400000-seed-originate-basket-limit';
 
 /** Migraciones en orden. Se listan explícitamente: el build no depende de globs. */
 export const MIGRATIONS = [
@@ -99,4 +100,5 @@ export const MIGRATIONS = [
   SeedOriginateGateParameters1765627200000,
   SeedCircleMatchTolerance1765713600000,
   CreateCircleQueue1765800000000,
+  SeedOriginateBasketLimit1765886400000,
 ];

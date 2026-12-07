@@ -42,6 +42,15 @@ export interface CircleAssignmentSettings {
    * petición con el modo de una versión y la estrategia de otra.
    */
   readonly originationMode: 'immediate' | 'queue';
+  /**
+   * Cuántas juntas puede tener una persona abiertas a la vez en la misma cesta
+   * (`CIRCLE_ORIGINATE_MAX_OPEN_PER_BASKET`, COPAYNI-156). Cero es sin tope.
+   *
+   * Está en este paquete por lo mismo que las otras tres: decide dónde acaba quien quiere una
+   * junta. Y tiene que resolverse con ellas, porque la estrategia es la que determina si alguien
+   * llega siquiera a crear una segunda junta de su cesta.
+   */
+  readonly maxOpenOriginatedPerBasket: number;
   /** Zona horaria IANA que define el mes actual. */
   readonly timeZone: string;
 }
