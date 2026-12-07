@@ -13,9 +13,10 @@ import {
 
 import { CLOCK, type ClockPort } from '../../../../shared/application/ports/clock.port';
 import {
-  CURRENCIES,
-  type CurrencySettings,
-} from '../../../../shared/application/ports/currencies.port';
+  CURRENCIES_RESOLVER,
+  type CurrenciesResolverPort,
+} from '../../../parameters/application/currencies-resolver';
+import { type CurrencySettings } from '../../../../shared/application/ports/currencies.port';
 import { LocalDate } from '../../../../shared/domain/value-objects/local-date';
 import { Money } from '../../../../shared/domain/value-objects/money';
 import { ConflictError, NotFoundError, ValidationError } from '../../../../shared/errors/app-error';
@@ -201,7 +202,7 @@ export class JoinCircleUseCase {
     @Inject(TRUST_SETTINGS_RESOLVER) private readonly trust: TrustSettingsResolverPort,
     @Inject(ORIGINATOR_SETTINGS_RESOLVER)
     private readonly originator: OriginatorSettingsResolverPort,
-    @Inject(CURRENCIES) private readonly currencies: CurrencySettings,
+    @Inject(CURRENCIES_RESOLVER) private readonly currencies: CurrenciesResolverPort,
     @Inject(CLOCK) private readonly clock: ClockPort,
     @Inject(CIRCLE_TERMS_RESOLVER) private readonly termsSettings: CircleTermsResolverPort,
     @Inject(MEMBERSHIP_AGREEMENTS) private readonly agreements: MembershipAgreementsPort,
@@ -221,13 +222,14 @@ export class JoinCircleUseCase {
      * que se pueden crear y el desfase del arranque—, y releerlo en cada uno abriría la
      * posibilidad de abrir una junta con un arranque que no corresponde a la cadencia comprobada.
      */
-    const [settings, terms, assignment, trust] = await Promise.all([
+    const [settings, terms, assignment, trust, currencies] = await Promise.all([
       this.cycleSettings.current(),
       this.termsSettings.current(),
       this.assignment.current(),
       this.trust.current(),
+      this.currencies.current(),
     ]);
-    const previous = await this.previousJoin(command);
+    const previous = await this.previousJoin(command, currencies);
     if (previous) {
       await this.openAgreements(
         command.userId,
@@ -244,7 +246,7 @@ export class JoinCircleUseCase {
         termsVersion: 'outdated',
       });
     }
-    await this.assertNotBlocked(command.userId);
+    await this.assertNotBlocked(command.userId, currencies);
     /*
      * Qué pide la solicitud, antes de preguntar si quien la hace puede (COPAYNI-152). Son dos
      * comprobaciones sobre el propio comando, sin leer nada, y van aquí y no dentro de `target`
@@ -310,7 +312,7 @@ export class JoinCircleUseCase {
     );
     const applicant = await this.eligibility.applicantFor(command.userId);
     assertCanJoin(
-      applicantIn(applicant, payout.currency, this.currencies.rates),
+      applicantIn(applicant, payout.currency, currencies.rates),
       payout,
       // El compromiso mensual de la persona, con este puesto incluido (COPAYNI-110). Vive en su
       // propio módulo desde COPAYNI-157: la cola lo evalúa igual, y allí la junta todavía no
@@ -322,7 +324,7 @@ export class JoinCircleUseCase {
         currency: payout.currency,
         dueDay: settings.dueDay,
         circles: this.circles,
-        currencies: this.currencies,
+        currencies,
       }),
     );
     const profile = await trustProfileOf(command.userId, this.eligibility, this.history);
@@ -343,7 +345,7 @@ export class JoinCircleUseCase {
       if (!(error instanceof IdempotencyKeyExistsError)) throw error;
       // Ganó otra solicitud con la misma clave: se responde esa unión, o se rechaza si la
       // clave se usó con otros datos (o, en el mismo círculo, la usó otro usuario).
-      const raced = await this.previousJoin(command);
+      const raced = await this.previousJoin(command, currencies);
       if (raced) return raced.result;
       throw new IdempotencyKeyReusedError();
     }
@@ -403,7 +405,7 @@ export class JoinCircleUseCase {
     });
   }
 
-  private async assertNotBlocked(userId: string): Promise<void> {
+  private async assertNotBlocked(userId: string, currencies: CurrencySettings): Promise<void> {
     const debts = await this.debts.openDebtsOf(userId);
     const [first] = debts;
     if (!first) return;
@@ -411,8 +413,8 @@ export class JoinCircleUseCase {
     // quedarse corto (pending-scope M2).
     const currency = debts.every(({ overdue }) => overdue.currency === first.overdue.currency)
       ? first.overdue.currency
-      : this.currencies.official;
-    const { rates } = this.currencies;
+      : currencies.official;
+    const { rates } = currencies;
     const amountDue = debts.reduce(
       (total, { overdue, lateFee }) =>
         total
@@ -431,7 +433,10 @@ export class JoinCircleUseCase {
    * es lo que hace que el reintento lea exactamente lo mismo que leyó el original: los dos pasan
    * por `findById`, que trae las columnas congeladas.
    */
-  private async previousJoin(command: JoinCircleCommand): Promise<PreviousJoin | null> {
+  private async previousJoin(
+    command: JoinCircleCommand,
+    currencies: CurrencySettings,
+  ): Promise<PreviousJoin | null> {
     const { userId, idempotencyKey } = command;
     const circle = await this.circles.findByMembershipKey(userId, idempotencyKey);
     const membership = circle?.memberships.find(
@@ -442,7 +447,7 @@ export class JoinCircleUseCase {
     const sameCircle =
       command.circleId === null
         ? circle.terms.payout.amount === command.payoutAmount &&
-          circle.terms.payout.currency === (command.currency ?? this.currencies.official) &&
+          circle.terms.payout.currency === (command.currency ?? currencies.official) &&
           circle.terms.months === command.months
         : command.circleId === circle.id;
     if (!sameCircle || membership.position !== command.position) {

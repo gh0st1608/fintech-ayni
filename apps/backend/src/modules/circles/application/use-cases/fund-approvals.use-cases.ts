@@ -7,11 +7,11 @@ import {
   type StaffApprovalSettingsResolverPort,
 } from '../../../parameters/application/approval-settings-resolvers';
 
-import { CLOCK, type ClockPort } from '../../../../shared/application/ports/clock.port';
 import {
-  CURRENCIES,
-  type CurrencySettings,
-} from '../../../../shared/application/ports/currencies.port';
+  CURRENCIES_RESOLVER,
+  type CurrenciesResolverPort,
+} from '../../../parameters/application/currencies-resolver';
+import { CLOCK, type ClockPort } from '../../../../shared/application/ports/clock.port';
 import { Money } from '../../../../shared/domain/value-objects/money';
 import { NotFoundError, ValidationError } from '../../../../shared/errors/app-error';
 import {
@@ -62,7 +62,7 @@ export class ProposeFundMovementUseCase {
     @Inject(STAFF_APPROVALS) private readonly approvals: StaffApprovalsPort,
     @Inject(STAFF_APPROVAL_SETTINGS_RESOLVER)
     private readonly settings: StaffApprovalSettingsResolverPort,
-    @Inject(CURRENCIES) private readonly currencies: CurrencySettings,
+    @Inject(CURRENCIES_RESOLVER) private readonly currencies: CurrenciesResolverPort,
     @Inject(CLOCK) private readonly clock: ClockPort,
   ) {}
 
@@ -72,7 +72,8 @@ export class ProposeFundMovementUseCase {
       throw new ValidationError('Elige capital semilla o corrección', { kind: 'invalid' });
     }
     const kind = command.kind as FundMovementKind;
-    if (!this.currencies.supported.includes(command.currency)) {
+    const { supported } = await this.currencies.current();
+    if (!supported.includes(command.currency)) {
       throw new ValidationError('Esa moneda no se opera', { currency: 'invalid' });
     }
     const { amount } = command;

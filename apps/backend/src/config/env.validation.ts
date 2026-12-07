@@ -28,7 +28,7 @@ import { MAX_CIRCLE_TURNS } from '../modules/circles/domain/value-objects/turn-o
 import { cadenceCanBeOffered } from '../modules/agreements/domain/template-approvals';
 import { dueSoonByCadenceFrom } from '../modules/notifications/domain/due-soon-lead';
 import { Money } from '../shared/domain/value-objects/money';
-import { currencySettingsFrom } from '../shared/infrastructure/currency/currency-settings';
+import { currencySettingsFrom } from '../shared/application/currency-settings';
 
 /** Identidad del personal del back-office (docs/backoffice-plan.md, BO2). */
 export const STAFF_AUTH_PROVIDERS = ['unconfigured', 'oidc', 'dev'] as const;

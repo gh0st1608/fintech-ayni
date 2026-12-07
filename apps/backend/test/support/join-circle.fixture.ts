@@ -1,4 +1,5 @@
 import { type ClockPort } from '@src/shared/application/ports/clock.port';
+import { type CurrenciesResolverPort } from '@src/modules/parameters/application/currencies-resolver';
 import { type CurrencySettings } from '@src/shared/application/ports/currencies.port';
 import {
   CurrencyNotSupportedError,
@@ -41,7 +42,7 @@ import {
   type StaffApprovalSettingsResolverPort,
 } from '@src/modules/parameters/application/approval-settings-resolvers';
 import { Money } from '@src/shared/domain/value-objects/money';
-import { currencySettingsFrom } from '@src/shared/infrastructure/currency/currency-settings';
+import { currencySettingsFrom } from '@src/shared/application/currency-settings';
 
 import { TestClock } from './create-test-app';
 import { Cadence } from '@src/modules/circles/domain/value-objects/cadence';
@@ -167,6 +168,13 @@ export const TEST_TRUST: TrustSettings = { fastestMinCompletedCircles: 1 };
  */
 export const trustResolver = (trust: TrustSettings = TEST_TRUST): TrustSettingsResolverPort => ({
   current: () => Promise.resolve(trust),
+});
+
+/** Las monedas vigentes (COPAYNI-167); por defecto solo PEN, con el cambio de USD cargado. */
+export const currenciesResolver = (
+  currencies: CurrencySettings = TEST_CURRENCIES,
+): CurrenciesResolverPort => ({
+  current: () => Promise.resolve(currencies),
 });
 
 /**
@@ -326,7 +334,7 @@ export function createJoinCircleUseCase(
     historyWith(options.completedCircles ?? 1, options.installments ?? paidInstallmentsBefore(6)),
     trustResolver(),
     originatorResolver(options.originator),
-    options.currencies ?? TEST_CURRENCIES,
+    currenciesResolver(options.currencies),
     new TestClock(options.now ?? JOIN_NOW),
     circleTermsResolver(),
     options.agreements ?? NO_AGREEMENTS,
@@ -377,7 +385,7 @@ export function createCircleQueueUseCase(
     historyWith(options.completedCircles ?? 1, options.installments ?? paidInstallmentsBefore(6)),
     trustResolver(),
     originatorResolver(options.originator),
-    options.currencies ?? TEST_CURRENCIES,
+    currenciesResolver(options.currencies),
     options.clock ?? new TestClock(options.now ?? JOIN_NOW),
     circleTermsResolver(),
     options.agreements ?? NO_AGREEMENTS,

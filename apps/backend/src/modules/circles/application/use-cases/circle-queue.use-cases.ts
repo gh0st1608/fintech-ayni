@@ -22,9 +22,10 @@ import {
 } from '../../../parameters/application/slot-pricing-resolver';
 import { CLOCK, type ClockPort } from '../../../../shared/application/ports/clock.port';
 import {
-  CURRENCIES,
-  type CurrencySettings,
-} from '../../../../shared/application/ports/currencies.port';
+  CURRENCIES_RESOLVER,
+  type CurrenciesResolverPort,
+} from '../../../parameters/application/currencies-resolver';
+import { type CurrencySettings } from '../../../../shared/application/ports/currencies.port';
 import { LocalDate } from '../../../../shared/domain/value-objects/local-date';
 import { Money } from '../../../../shared/domain/value-objects/money';
 import { AppError, NotFoundError, ValidationError } from '../../../../shared/errors/app-error';
@@ -131,6 +132,8 @@ interface Vigente {
   assignment: CircleAssignmentSettings;
   trust: TrustSettings;
   pricing: SlotPricing;
+  /** Monedas y tipos de cambio vigentes (COPAYNI-167): deciden la moneda de la cesta. */
+  currencies: CurrencySettings;
 }
 
 /**
@@ -179,7 +182,7 @@ export class JoinCircleQueueUseCase {
     @Inject(TRUST_SETTINGS_RESOLVER) private readonly trust: TrustSettingsResolverPort,
     @Inject(ORIGINATOR_SETTINGS_RESOLVER)
     private readonly originator: OriginatorSettingsResolverPort,
-    @Inject(CURRENCIES) private readonly currencies: CurrencySettings,
+    @Inject(CURRENCIES_RESOLVER) private readonly currencies: CurrenciesResolverPort,
     @Inject(CLOCK) private readonly clock: ClockPort,
     @Inject(CIRCLE_TERMS_RESOLVER) private readonly termsSettings: CircleTermsResolverPort,
     @Inject(MEMBERSHIP_AGREEMENTS) private readonly agreements: MembershipAgreementsPort,
@@ -188,15 +191,16 @@ export class JoinCircleQueueUseCase {
   async execute(command: JoinCircleQueueCommand): Promise<CircleQueueResult> {
     // Todo lo vigente de una vez y pasado hacia abajo (COPAYNI-133): apuntarse puede acabar
     // escribiendo una junta entera, así que tiene que decidirlo todo con una sola foto.
-    const [settings, termsSettings, assignment, trust, pricing] = await Promise.all([
+    const [settings, termsSettings, assignment, trust, pricing, currencies] = await Promise.all([
       this.cycleSettings.current(),
       this.termsSettings.current(),
       this.assignment.current(),
       this.trust.current(),
       this.pricing.current(),
+      this.currencies.current(),
     ]);
     if (assignment.originationMode !== 'queue') throw new CircleQueueDisabledError();
-    const vigente: Vigente = { settings, assignment, trust, pricing };
+    const vigente: Vigente = { settings, assignment, trust, pricing, currencies };
 
     const previous = await this.previous(command, vigente);
     if (previous) return previous;
@@ -282,7 +286,7 @@ export class JoinCircleQueueUseCase {
   ): Promise<CircleQueueResult | null> {
     const entry = await this.queues.findByKey(command.userId, command.idempotencyKey);
     if (!entry) return null;
-    const payout = Money.of(command.payoutAmount, command.currency ?? this.currencies.official);
+    const payout = Money.of(command.payoutAmount, command.currency ?? vigente.currencies.official);
     if (
       entry.position !== command.position ||
       entry.basket.turns !== command.months ||
@@ -323,15 +327,15 @@ export class JoinCircleQueueUseCase {
     userId: string,
     terms: CircleTerms,
     position: number,
-    { settings, trust, pricing }: Vigente,
+    { settings, trust, pricing, currencies }: Vigente,
   ): Promise<SlotQuote> {
-    await this.assertNotBlocked(userId);
+    await this.assertNotBlocked(userId, currencies);
     const quote = pricing.quote(terms, position);
     const profile = await trustProfileOf(userId, this.eligibility, this.history);
     assertSlotAllowed(quote.type, profile, trust);
     const applicant = await this.eligibility.applicantFor(userId);
     assertCanJoin(
-      applicantIn(applicant, terms.currency, this.currencies.rates),
+      applicantIn(applicant, terms.currency, currencies.rates),
       terms.payout,
       await monthlyPayInOf({
         userId,
@@ -340,20 +344,20 @@ export class JoinCircleQueueUseCase {
         currency: terms.currency,
         dueDay: settings.dueDay,
         circles: this.circles,
-        currencies: this.currencies,
+        currencies,
       }),
     );
     return quote;
   }
 
-  private async assertNotBlocked(userId: string): Promise<void> {
+  private async assertNotBlocked(userId: string, currencies: CurrencySettings): Promise<void> {
     const debts = await this.debts.openDebtsOf(userId);
     const [first] = debts;
     if (!first) return;
     const currency = debts.every(({ overdue }) => overdue.currency === first.overdue.currency)
       ? first.overdue.currency
-      : this.currencies.official;
-    const { rates } = this.currencies;
+      : currencies.official;
+    const { rates } = currencies;
     const amountDue = debts.reduce(
       (total, { overdue, lateFee }) =>
         total

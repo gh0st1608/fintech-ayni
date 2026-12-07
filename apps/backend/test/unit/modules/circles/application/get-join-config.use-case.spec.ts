@@ -11,8 +11,12 @@ import { JoinConfig } from '@src/modules/circles/domain/entities/join-config';
 import { PayoutRange } from '@src/modules/circles/domain/value-objects/payout-range';
 import { Money } from '@src/shared/domain/value-objects/money';
 import { InfrastructureError } from '@src/shared/errors/app-error';
-import { CURRENCIES } from '@src/shared/application/ports/currencies.port';
-import { assignmentResolver, TEST_CURRENCIES_WITH_USD } from '@test/support/join-circle.fixture';
+import { CURRENCIES_RESOLVER } from '@src/modules/parameters/application/currencies-resolver';
+import {
+  assignmentResolver,
+  currenciesResolver,
+  TEST_CURRENCIES_WITH_USD,
+} from '@test/support/join-circle.fixture';
 
 const pen = (amount: number) => Money.of(amount, 'PEN');
 const joinConfig = JoinConfig.create({
@@ -32,7 +36,10 @@ describe('GetJoinConfigUseCase', () => {
       providers: [
         GetJoinConfigUseCase,
         { provide: JOIN_CONFIG_REPOSITORY, useValue: repository },
-        { provide: CURRENCIES, useValue: TEST_CURRENCIES_WITH_USD },
+        {
+          provide: CURRENCIES_RESOLVER,
+          useValue: currenciesResolver(TEST_CURRENCIES_WITH_USD),
+        },
         { provide: CIRCLE_ASSIGNMENT_RESOLVER, useValue: assignmentResolver(assignment) },
       ],
     }).compile();

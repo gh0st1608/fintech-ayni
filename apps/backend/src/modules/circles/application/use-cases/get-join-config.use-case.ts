@@ -5,11 +5,11 @@ import {
   type CircleAssignmentResolverPort,
 } from '../../../parameters/application/circle-offer-resolvers';
 
-import { type Principal } from '../../../../shared/application/ports/access-token-verifier.port';
 import {
-  CURRENCIES,
-  type CurrencySettings,
-} from '../../../../shared/application/ports/currencies.port';
+  CURRENCIES_RESOLVER,
+  type CurrenciesResolverPort,
+} from '../../../parameters/application/currencies-resolver';
+import { type Principal } from '../../../../shared/application/ports/access-token-verifier.port';
 import { type JoinConfig } from '../../domain/entities/join-config';
 import { Cadence, type CadenceId } from '../../domain/value-objects/cadence';
 import {
@@ -66,7 +66,7 @@ export class GetJoinConfigUseCase {
   constructor(
     @Inject(JOIN_CONFIG_REPOSITORY)
     private readonly joinConfigs: JoinConfigRepositoryPort,
-    @Inject(CURRENCIES) private readonly currencies: CurrencySettings,
+    @Inject(CURRENCIES_RESOLVER) private readonly currencies: CurrenciesResolverPort,
     @Inject(CIRCLE_ASSIGNMENT_RESOLVER)
     private readonly assignment: CircleAssignmentResolverPort,
   ) {}
@@ -77,13 +77,16 @@ export class GetJoinConfigUseCase {
     /** Cadencias que el cliente declara soportar (COPAYNI-115); solo la mensual por defecto. */
     supportedCadences: readonly Cadence[] = [Cadence.default],
   ): Promise<JoinConfigView> {
-    // Las dos lecturas **vigentes** a la vez: el rango que se puede pedir y las cadencias que se
-    // pueden crear salen del mismo puerto y de la misma consulta cacheada (COPAYNI-133).
-    const [config, { cadences, originationMode }] = await Promise.all([
-      this.joinConfigs.getForUser(principal.userId, currency),
-      this.assignment.current(),
-    ]);
-    const { official, supported, rates } = this.currencies;
+    // Las tres lecturas **vigentes** a la vez: el rango que se puede pedir, las cadencias que se
+    // pueden crear y las monedas habilitadas salen del mismo puerto y de la misma consulta
+    // cacheada (COPAYNI-133 y 167). Una sola resolución por petición: la lista de monedas y los
+    // tipos de cambio que se devuelven tienen que ser los mismos que se usaron para armarla.
+    const [config, { cadences, originationMode }, { official, supported, rates }] =
+      await Promise.all([
+        this.joinConfigs.getForUser(principal.userId, currency),
+        this.assignment.current(),
+        this.currencies.current(),
+      ]);
     return {
       config,
       currencies: supported.map((code) => ({

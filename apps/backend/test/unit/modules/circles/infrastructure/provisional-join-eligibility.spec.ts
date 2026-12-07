@@ -6,7 +6,7 @@ import { type GetSelectedPayoutMethodUseCase } from '@src/modules/payouts/applic
 import { type PayoutMethod } from '@src/modules/payouts/domain/payout-method';
 import { Money } from '@src/shared/domain/value-objects/money';
 import { testParameters } from '@test/support/business-parameters.fixture';
-import { TEST_CURRENCIES } from '@test/support/join-circle.fixture';
+import { currenciesResolver } from '@test/support/join-circle.fixture';
 
 const LIMITED_WALLET: PayoutMethod = {
   type: 'wallet',
@@ -39,7 +39,7 @@ function eligibility(
       JOIN_MONTHLY_PAYIN_LIMIT: values['JOIN_MONTHLY_PAYIN_LIMIT'] as number,
       PAYIN_LIMIT_INCOME_SHARE_BPS: values['PAYIN_LIMIT_INCOME_SHARE_BPS'] as number,
     }),
-    TEST_CURRENCIES,
+    currenciesResolver(),
     kyc,
   );
   return new ProvisionalJoinEligibility(config, payoutMethods, kyc, limits);

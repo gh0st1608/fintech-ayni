@@ -24,7 +24,7 @@ import {
   historyWith,
   pricingResolver,
   recommendationsResolver,
-  TEST_CURRENCIES,
+  currenciesResolver,
   NO_AGREEMENTS,
   TEST_DELINQUENCY,
   TEST_DUE_DAY,
@@ -328,7 +328,7 @@ describe('Vacantes en slots y recomendados', () => {
         assignment,
         recommendationsResolver(5),
         cycleSettingsResolver(cycle),
-        TEST_CURRENCIES,
+        currenciesResolver(),
         clock,
       ),
     };
