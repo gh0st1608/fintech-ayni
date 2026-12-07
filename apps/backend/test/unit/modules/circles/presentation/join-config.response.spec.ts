@@ -23,7 +23,11 @@ describe('JoinConfigResponse', () => {
       { id: 'weekly' as const, unit: 'Semana', turnDays: 7, default: false },
     ];
 
-    expect(JoinConfigResponse.from({ config, currencies, cadences }, '2026-11')).toEqual({
+    // Y el modo de originación (COPAYNI-157): la app necesita saber si abrir una junta es
+    // apuntarse a una cola antes de dibujar el botón.
+    const view = { config, currencies, cadences, originationMode: 'queue' as const };
+
+    expect(JoinConfigResponse.from(view, '2026-11')).toEqual({
       payout: {
         min: { amount: 1_000, currency: 'USD' },
         max: { amount: 5_000, currency: 'USD' },
@@ -34,6 +38,7 @@ describe('JoinConfigResponse', () => {
       currencies,
       cadences,
       termsVersion: '2026-11',
+      originationMode: 'queue',
     });
   });
 });

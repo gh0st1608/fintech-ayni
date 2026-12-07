@@ -1,5 +1,3 @@
-import { randomUUID } from 'node:crypto';
-
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { type Repository } from 'typeorm';
@@ -30,12 +28,12 @@ import {
   SlotTakenError,
 } from '../../../domain/entities/circle';
 import { payoutWindow } from '../../../domain/services/circle-matching';
-import { MissingFrozenPriceError } from '../../../domain/services/slot-pricing';
 import { Cadence } from '../../../domain/value-objects/cadence';
 import { CircleTerms } from '../../../domain/value-objects/circle-terms';
 import { CircleMembershipEntity } from './circle-membership.entity';
 import { CircleEntity } from './circle.entity';
-import { fromStoredPrice, type StoredSlotPrice, toStoredPrice } from './slot-price.mapper';
+import { insertCircle, membershipRow } from './insert-circle';
+import { fromStoredPrice, type StoredSlotPrice } from './slot-price.mapper';
 
 /** Cada índice único de circle_memberships corresponde a un error del puerto. */
 const UNIQUE_CONSTRAINT_ERRORS: Record<string, () => Error> = {
@@ -286,23 +284,10 @@ export class TypeOrmCircleRepository implements CircleRepositoryPort {
   }
 
   private async insertCircle(circle: Circle): Promise<void> {
-    await this.circles.manager.transaction(async (manager) => {
-      await manager.insert(CircleEntity, {
-        id: circle.id,
-        payoutAmount: circle.terms.payout.amount,
-        currency: circle.terms.currency,
-        turns: circle.terms.turns,
-        cadence: circle.terms.cadence.id,
-        startsOn: circle.terms.startsOn.toString(),
-        originatedBy: circle.originatedBy,
-      });
-      if (circle.memberships.length > 0) {
-        await manager.insert(
-          CircleMembershipEntity,
-          circle.memberships.map((membership) => this.toRow(circle.id, membership)),
-        );
-      }
-    });
+    // La escritura vive en su propio módulo desde COPAYNI-157: la junta que nace de una cola se
+    // escribe dentro de la transacción que convierte las esperas, y tiene que ser este mismo par
+    // de `INSERT` y no una copia.
+    await this.circles.manager.transaction((manager) => insertCircle(manager, circle));
   }
 
   async addMembership(circleId: string, membership: Membership): Promise<void> {
@@ -311,7 +296,7 @@ export class TypeOrmCircleRepository implements CircleRepositoryPort {
         // El bloqueo del ciclo (COPAYNI-56): quien toma una vacante no se intercala con la tarea
         // diaria, que bloquea el círculo mientras lo avanza.
         await manager.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [circleId]);
-        await manager.insert(CircleMembershipEntity, this.toRow(circleId, membership));
+        await manager.insert(CircleMembershipEntity, membershipRow(circleId, membership));
       });
     } catch (error) {
       const unique = violatedConstraint(error, PG_UNIQUE_VIOLATION);
@@ -333,23 +318,6 @@ export class TypeOrmCircleRepository implements CircleRepositoryPort {
       }
       throw error;
     }
-  }
-
-  private toRow(circleId: string, membership: Membership): CircleMembershipEntity {
-    // La columna es `NOT NULL` desde COPAYNI-131. Sin esta guarda, una membresía sin precio
-    // reventaría contra la restricción y el log diría «violates not-null constraint» en vez de
-    // qué turno y por qué; el error explícito es el mismo que da la lectura.
-    if (!membership.price) throw new MissingFrozenPriceError(membership.position);
-    return Object.assign(new CircleMembershipEntity(), {
-      id: randomUUID(),
-      circleId,
-      userId: membership.userId,
-      position: membership.position,
-      idempotencyKey: membership.idempotencyKey,
-      price: toStoredPrice(membership.price),
-      termsVersion: membership.termsVersion ?? null,
-      termsAcceptedAt: membership.termsVersion ? new Date() : null,
-    });
   }
 
   /** Las membresías de los expulsados no cuentan: su turno queda vacante (COPAYNI-59). */

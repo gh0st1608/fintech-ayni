@@ -52,6 +52,9 @@ describe('GetJoinConfigUseCase', () => {
       // Con la bandera por defecto solo se ofrece la mensual, y la app no muestra el paso de
       // frecuencia (COPAYNI-116).
       cadences: [{ id: 'monthly', unit: 'Mes', turnDays: 30, default: true }],
+      // Y cómo nace una junta (COPAYNI-157): sale de la misma lectura que las cadencias, porque
+      // la app necesita las dos cosas para dibujar el paso de originación.
+      originationMode: 'immediate',
     });
     expect(repository.getForUser).toHaveBeenCalledWith('user-1', undefined);
   });

@@ -1,3 +1,4 @@
+import { type ClockPort } from '@src/shared/application/ports/clock.port';
 import { type CurrencySettings } from '@src/shared/application/ports/currencies.port';
 import {
   CurrencyNotSupportedError,
@@ -16,6 +17,8 @@ import {
 } from '@src/modules/parameters/application/cycle-settings-resolver';
 import { type CircleCycleSettings } from '@src/modules/circles/application/use-cases/cycle-settings';
 import { JoinCircleUseCase } from '@src/modules/circles/application/use-cases/join-circle.use-case';
+import { JoinCircleQueueUseCase } from '@src/modules/circles/application/use-cases/circle-queue.use-cases';
+import { type CircleQueueRepositoryPort } from '@src/modules/circles/application/ports/circle-queue-repository.port';
 import { type TrustSettings } from '@src/modules/circles/application/use-cases/trust';
 import { type DelinquencyPolicy } from '@src/modules/circles/domain/entities/circle-cycle';
 import { JoinConfig } from '@src/modules/circles/domain/entities/join-config';
@@ -178,6 +181,9 @@ export const TEST_ASSIGNMENT: CircleAssignmentSettings = {
   cadences: [Cadence.monthly],
   startOffsetMonths: 1,
   matchPayoutToleranceBps: 0,
+  // Y el modo de siempre (COPAYNI-157): las pruebas que no hablan de la cola ven la junta que
+  // nace con una persona, que es lo que hace el producto desplegado.
+  originationMode: 'immediate',
   timeZone: 'America/Lima',
 };
 
@@ -318,6 +324,57 @@ export function createJoinCircleUseCase(
     originatorResolver(options.originator),
     options.currencies ?? TEST_CURRENCIES,
     new TestClock(options.now ?? JOIN_NOW),
+    circleTermsResolver(),
+    options.agreements ?? NO_AGREEMENTS,
+  );
+}
+
+/**
+ * El caso de uso de la cola (COPAYNI-157), con el modo encendido por defecto.
+ *
+ * Lo enciende el doble y no cada prueba porque una cola apagada no hace nada: el modo `immediate`
+ * es lo que comprueba la prueba que se ocupa de que esté apagado, y pasa `assignment` a mano.
+ */
+export function createCircleQueueUseCase(
+  circles: CircleRepositoryPort,
+  queues: CircleQueueRepositoryPort,
+  options: {
+    applicant?: JoinApplicant;
+    now?: Date;
+    assignment?: Partial<CircleAssignmentSettings>;
+    pricing?: SlotPricing;
+    debts?: MemberDebtsPort;
+    completedCircles?: number;
+    installments?: readonly InstallmentRecord[];
+    originator?: Partial<OriginatorSettings>;
+    currencies?: CurrencySettings;
+    agreements?: MembershipAgreementsPort;
+    applicantFor?: (userId: string) => Promise<JoinApplicant>;
+    /**
+     * Un reloj compartido, para las pruebas que necesitan que el orden de llegada a la cola sea
+     * real: con un reloj fijo todas las esperas comparten el instante y el orden lo decide el
+     * desempate, que es arbitrario a propósito.
+     */
+    clock?: ClockPort;
+  } = {},
+): JoinCircleQueueUseCase {
+  const applicant = options.applicant ?? ELIGIBLE;
+  return new JoinCircleQueueUseCase(
+    joinConfigsFor(options.currencies ?? TEST_CURRENCIES),
+    queues,
+    circles,
+    pricingResolver(options.pricing ?? TEST_PRICING),
+    assignmentResolver({ originationMode: 'queue', ...options.assignment }),
+    {
+      applicantFor: options.applicantFor ?? (() => Promise.resolve(applicant)),
+    },
+    options.debts ?? NO_DEBTS,
+    cycleSettingsResolver(),
+    historyWith(options.completedCircles ?? 1, options.installments ?? paidInstallmentsBefore(6)),
+    trustResolver(),
+    originatorResolver(options.originator),
+    options.currencies ?? TEST_CURRENCIES,
+    options.clock ?? new TestClock(options.now ?? JOIN_NOW),
     circleTermsResolver(),
     options.agreements ?? NO_AGREEMENTS,
   );

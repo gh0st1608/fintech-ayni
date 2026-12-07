@@ -67,7 +67,8 @@ Montos permitidos para unirse a un Game'ya o al programa de ahorro.
     { "code": "USD", "official": false, "rateToOfficial": "3.75" }
   ],
   "cadences": [{ "id": "monthly", "unit": "Mes", "turnDays": 30, "default": true }],
-  "termsVersion": "2026-11"
+  "termsVersion": "2026-11",
+  "originationMode": "immediate"
 }
 ```
 
@@ -79,6 +80,7 @@ Montos permitidos para unirse a un Game'ya o al programa de ahorro.
 | `currencies`       | Monedas habilitadas; la oficial va primero. `rateToOfficial`: unidades de PEN por unidad de esa moneda.           |
 | `cadences`         | Frecuencias que se pueden elegir (COPAYNI-116): las habilitadas en el servidor **y** declaradas en `x-ayni-cadences`. Cada una con su `unit` y los días de su turno. |
 | `termsVersion`     | Versión vigente de los términos del círculo (`CIRCLE_TERMS_VERSION`). La app la envía al unirse (COPAYNI-86).     |
+| `originationMode`  | Cómo nace una junta nueva (COPAYNI-157): `immediate` la abre al instante; `queue` hace que se espere en la cola de la cesta. Decide **qué botón dibuja la app** antes de pulsarlo; sin esto, el único modo de enterarse sería intentar abrir una junta y recibir un conflicto cuando la persona ya eligió pozo, duración y turno. |
 
 Comportamiento de la app:
 
@@ -416,9 +418,97 @@ Detalles de la cuenta:
 | `SLOT_OUT_OF_RANGE`      | 422  | `position` mayor que la duración.                                                                                                                                              |
 | Elegibilidad             | 422  | `NATIONAL_ID_REQUIRED`, `MONTHLY_LIMIT_EXCEEDED`, `PAYOUT_METHOD_REQUIRED`, `PAYOUT_METHOD_LIMIT_EXCEEDED`.                                                                    |
 | `SLOT_NOT_ALLOWED`       | 422  | La regla de confianza no le permite ese tipo de turno (COPAYNI-60). `details.reason`: `trust_required`, `identity_required` o `income_required`.                               |
+| `CIRCLE_QUEUE_REQUIRED`  | 409  | `CIRCLE_ORIGINATION_MODE` es `queue`: una junta no se abre al instante (COPAYNI-157). El camino es `POST /v1/circles/queue`. Alcanza también a un `circleId` nulo **sin** `intent`, que es el único caso en que ese camino de compatibilidad se cierra. |
 | `ORIGINATE_NOT_ALLOWED`  | 422  | Con `intent: "originate"`, el perfil todavía no habilita a abrir una junta (COPAYNI-153). `details`: `reason` (`payment_history_required` o `completed_circle_required`), `required` y `current`, los dos como texto, para poder escribir «te faltan N». Nada se guarda: la puerta corta antes de cotizar y de abrir el pagaré. |
 
 La firma del contrato y del pagaré se hace al unirse (COPAYNI-89, [agreements.md](agreements.md)): el turno queda reservado 48 h hasta firmar. Fuera de alcance, pendiente del diseño: el primer pago (D1).
+
+## La cola de una cesta: la junta nace completa (COPAYNI-157)
+
+**Estado:** implementado en el backend, **apagado**. Lo enciende `CIRCLE_ORIGINATION_MODE=queue`; mientras siga en `immediate`, los tres endpoints responden **409** `CIRCLE_QUEUE_DISABLED` y nada cambia.
+
+### El problema
+
+Hoy originar crea una junta de una persona que queda abierta hasta llenarse. El emparejamiento exige pozo, turnos, cadencia y moneda, así que cada combinación es una cola aparte: con el catálogo de dev son 27 pares de monto y duración por 3 cadencias, **81 cestas**, y con cien usuarios ninguna junta se llena. Lo que se produce no son juntas que arrancan, sino juntas de una persona que no arrancan nunca, y el síntoma es «mi junta nunca se llena».
+
+La cola invierte el orden: **primero se reúnen los integrantes, después existe la junta**. Es la otra mitad del problema que COPAYNI-155 ataca por el lado del pozo —el margen junta cestas vecinas; la cola evita que una cesta con poca gente produzca juntas que no arrancan—.
+
+### La cesta
+
+La **cesta** es lo que tiene que coincidir para acabar en la misma junta: pozo, moneda, turnos y cadencia. Es `slots` sin la fecha de arranque, y esa ausencia es deliberada: el arranque se cuenta desde hoy, así que si formara parte de la cesta, quien se apunta hoy y quien se apunta en tres semanas estarían en dos colas distintas que no se juntarían nunca.
+
+- **El turno se elige al apuntarse**, no al nacer la junta: el turno decide el tipo de puesto y por tanto el precio, y asignarlo al nacer cambiaría lo que cada uno aceptó.
+- **La cola está completa cuando hay una persona por turno.** No hace falta comprobar que los turnos cubran el 1..N: cada espera lleva un turno distinto del rango, así que N turnos distintos en N valores son todos.
+- **Una persona espera en una sola cola.** El límite de pay-in es mensual y de la persona, y dos colas que se completaran el mismo día podrían comprometerla por encima de su límite sin que ninguna de las dos lo hubiera podido ver al validarla.
+- **El permiso para originar (COPAYNI-153) es de quien abre la cesta.** Quien llega a una cola que ya tiene gente se está uniendo, no originando. La junta que nace registra como originadora a la primera persona que esperó.
+
+### `POST /v1/circles/queue`
+
+Apuntarse. Mismo cuerpo que `join` sin `circleId` ni `intent`, y la misma cabecera `Idempotency-Key`.
+
+```json
+{ "payoutAmount": 6600000, "months": 6, "position": 3, "termsVersion": "2026-11" }
+```
+
+**201** (o **200** si es un reintento con la misma clave):
+
+```json
+{
+  "status": "waiting",
+  "circleId": null,
+  "position": 3,
+  "missing": 5,
+  "availablePositions": [1, 2, 4, 5, 6],
+  "indicative": true,
+  "payout": { "amount": 6600000, "currency": "PEN" },
+  "turns": 6,
+  "cadence": "monthly",
+  "startsOn": "2026-12",
+  "startsOnDate": "2026-12-01",
+  "endsOnDate": "2027-05-01",
+  "payoutPeriod": "2027-02",
+  "type": "lowest_fees",
+  "installments": [{ "amount": 1232000, "currency": "PEN" }],
+  "netPayout": { "amount": 6600000, "currency": "PEN" },
+  "retention": { "amount": 0, "currency": "PEN" },
+  "created": true
+}
+```
+
+| Campo                | Notas                                                                                                                                                       |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `status`             | `waiting` sigue en la cola; `born` esta petición completó la cesta y la junta ya existe, con esta persona como miembro; `released` la espera se liberó.      |
+| `circleId`           | La junta que nació con esta espera; `null` mientras no exista. **Mientras se espera no hay ninguna junta en la base**, que es el punto del ticket.           |
+| `missing`            | Cuántas esperas faltan. 0 cuando ya nació.                                                                                                                  |
+| `availablePositions` | Los turnos de la cesta que nadie ha reservado, para que la pantalla muestre qué queda por cubrir.                                                            |
+| `indicative`         | `true` mientras se espera: la fecha de arranque y el precio son los que tendría la junta **si naciera hoy**. `false` cuando ya nació, y entonces son los suyos. |
+
+### `GET /v1/circles/queue/mine` y `DELETE /v1/circles/queue/mine`
+
+El `GET` devuelve la misma forma, o `null` si no se espera en ninguna cola. **Nacida la junta devuelve `null`**: lo que hay que mostrar entonces es la junta, que ya aparece en `GET /v1/me/circles`.
+
+El `DELETE` responde **204** y libera el turno, que vuelve a quedar disponible para otra persona. Sin espera abierta responde **404** `QUEUE_ENTRY_NOT_FOUND`.
+
+### Cuando la cola se completa
+
+La junta nace en la misma petición de quien la completó, y antes de escribirla **se revalida a todos sus integrantes** con las reglas de hoy, como si se unieran en ese momento: deuda por impago, regla de confianza del turno y elegibilidad con el límite de pay-in. Entre apuntarse y nacer pueden pasar semanas.
+
+- A quien ya no cumple se le **libera** la espera con motivo `not_eligible` y **la junta no nace**: tiene que nacer completa, así que su turno queda libre para otra persona. Es un efecto sobre la espera de un tercero dentro de la petición de quien completó la cola, y es deliberado: la alternativa es una cola que se queda completa para siempre sin poder convertirse en nada. Quien completó la cola recibe `status: "waiting"` con `missing: 1`.
+- **El precio se congela al nacer**, con las reglas vigentes ese día, y no al apuntarse. Es la diferencia real frente a unirse a una junta que ya existe, donde se congela en el acto, y la razón de que lo que se muestra mientras se espera sea indicativo.
+- **Cada membresía conserva la versión de términos que su persona aceptó.** No es nuevo: una junta cuyos miembros se unieron en semanas distintas ya tiene varias versiones (COPAYNI-86).
+- La junta se escribe con sus membresías y las esperas se convierten en **una sola transacción**: no existe un instante en el que la junta esté y las esperas sigan esperando.
+- Los pagarés (COPAYNI-89) se abren después, uno por integrante, porque referencian el identificador de la junta. Un fallo al abrir uno **no** deshace el nacimiento: la junta nació. Queda registrado y se sanea en cuanto esa persona reintenta, porque abrirlo es idempotente. Desde ahí, el plazo de firma es el de siempre: quien no firma pierde su turno, y entonces la junta recién nacida queda con un puesto libre que se puede tomar por `POST /v1/circles/join`.
+
+### Lo que hay que saber antes de encenderlo
+
+- **Los dos modos son excluyentes.** Con la cola encendida, abrir una junta al instante responde `CIRCLE_QUEUE_REQUIRED`. Si los dos estuvieran vivos, la gente de una misma cesta se repartiría entre una junta a medio llenar y una cola, y ninguna de las dos se completaría. Por eso encenderlo exige que los clientes publicados ya sepan usar la cola: el camino de compatibilidad —`circleId` nulo sin `intent`— también se cierra.
+- **Con `TRUST_FASTEST_MIN_COMPLETED_CIRCLES` mayor que cero, una cesta solo se completa si alguien con historial toma el primer turno**, porque el turno 1 es `fastest_payout` (COPAYNI-60). Hoy el valor de dev y de prd es 0, así que no estorba; subirlo y encender la cola a la vez haría que ninguna junta naciera hasta que apareciera alguien habilitado.
+- **Una espera no caduca.** Quien se apunta y no vuelve retiene su turno hasta que sale por `DELETE`. Un vencimiento necesita una tarea programada, como la que libera membresías sin firmar (COPAYNI-89), y es trabajo aparte.
+
+### Pendiente de confirmar con el PO
+
+- **Que la junta no nazca cuando alguien deja de ser elegible**, en lugar de nacer con un puesto menos o sustituirlo por quien espere en otra cesta. Lo primero contradice el ticket; lo segundo exige decidir de qué cesta se saca a nadie.
+- **Qué hacer con una cola que no se completa nunca.** La cola hace que no haya juntas a medio llenar, pero no garantiza que una cesta con poca gente llegue a producir alguna: con 81 cestas puede quedarse esperando indefinidamente. Caducar las esperas, mostrar cuánta gente espera en cada cesta o reducir el catálogo son tres respuestas distintas, y la decisión es de producto.
 
 ## `GET /v1/circles/recommended`
 

@@ -84,7 +84,7 @@ import {
        * El respaldo: la configuración ya validada al arrancar, en texto canónico.
        *
        * `canonical` lee del `ConfigService` sin tipar la clave porque el catálogo es dinámico por
-       * naturaleza —son 55 claves y crecen—; el tipo lo declara el catálogo y lo comprueba el
+       * naturaleza —son 56 claves y crecen—; el tipo lo declara el catálogo y lo comprueba el
        * servicio al convertir. Una lista o un mapa se devuelven con el mismo formato de coma que
        * tiene la variable de entorno, para que publicar una versión no cambie la gramática.
        */

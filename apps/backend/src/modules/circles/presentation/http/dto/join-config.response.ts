@@ -92,8 +92,18 @@ export class JoinConfigResponse {
   })
   termsVersion!: string;
 
+  @ApiProperty({
+    enum: ['immediate', 'queue'],
+    description:
+      'Cómo nace una junta nueva (COPAYNI-157). immediate: POST /circles/join con circleId null ' +
+      'la abre al instante. queue: la junta nace con todos sus integrantes, así que abrirla es ' +
+      'POST /circles/queue y esperar; con este modo, POST /circles/join con circleId null ' +
+      'responde 409 CIRCLE_QUEUE_REQUIRED',
+  })
+  originationMode!: 'immediate' | 'queue';
+
   static from(
-    { config, currencies, cadences }: JoinConfigView,
+    { config, currencies, cadences, originationMode }: JoinConfigView,
     termsVersion: string,
   ): JoinConfigResponse {
     const { payoutRange } = config;
@@ -108,6 +118,7 @@ export class JoinConfigResponse {
       currencies,
       cadences,
       termsVersion,
+      originationMode,
     };
   }
 }

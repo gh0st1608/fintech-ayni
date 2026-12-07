@@ -32,6 +32,16 @@ export interface CircleAssignmentSettings {
    * no habría elegido.
    */
   readonly matchPayoutToleranceBps: number;
+  /**
+   * Cómo nace una junta nueva (`CIRCLE_ORIGINATION_MODE`, COPAYNI-157): `immediate` la abre con
+   * una sola persona, como hasta ahora; `queue` la hace nacer con todos sus integrantes cuando la
+   * cola de su cesta se completa.
+   *
+   * Va en este paquete por la misma razón que el margen: las tres decisiones responden a «dónde
+   * acaba quien quiere una junta», y resolverlas en lecturas distintas permitiría atender una
+   * petición con el modo de una versión y la estrategia de otra.
+   */
+  readonly originationMode: 'immediate' | 'queue';
   /** Zona horaria IANA que define el mes actual. */
   readonly timeZone: string;
 }

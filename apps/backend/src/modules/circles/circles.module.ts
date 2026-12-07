@@ -118,6 +118,14 @@ import { ReferralDiscounts } from './application/use-cases/referral-discounts';
 import { CollectInstallmentUseCase } from '../payments/application/use-cases/collect-installment.use-case';
 import { ParameterJoinConfigRepository } from './infrastructure/persistence/parameter-join-config.repository';
 import { CircleMembershipEntity } from './infrastructure/persistence/typeorm/circle-membership.entity';
+import { CircleQueueEntryEntity } from './infrastructure/persistence/typeorm/circle-queue-entry.entity';
+import { TypeOrmCircleQueueRepository } from './infrastructure/persistence/typeorm/typeorm-circle-queue.repository';
+import { CIRCLE_QUEUE_REPOSITORY } from './application/ports/circle-queue-repository.port';
+import {
+  GetMyCircleQueueUseCase,
+  JoinCircleQueueUseCase,
+  LeaveCircleQueueUseCase,
+} from './application/use-cases/circle-queue.use-cases';
 import { CircleEntity } from './infrastructure/persistence/typeorm/circle.entity';
 import { TypeOrmCircleCycleRepository } from './infrastructure/persistence/typeorm/typeorm-circle-cycle.repository';
 import { TypeOrmCircleRepository } from './infrastructure/persistence/typeorm/typeorm-circle.repository';
@@ -128,7 +136,7 @@ import { MyCirclesController } from './presentation/http/controllers/my-circles.
 @Module({
   imports: [
     ParametersModule,
-    TypeOrmModule.forFeature([CircleEntity, CircleMembershipEntity]),
+    TypeOrmModule.forFeature([CircleEntity, CircleMembershipEntity, CircleQueueEntryEntity]),
     PayoutsModule,
     PaymentsModule,
     ReferralsModule,
@@ -152,6 +160,14 @@ import { MyCirclesController } from './presentation/http/controllers/my-circles.
     GetInstallmentOptionsUseCase,
     GetAvailableSlotsUseCase,
     JoinCircleUseCase,
+    // La cola de una cesta (COPAYNI-157): la junta nace con todos sus integrantes. La enciende
+    // CIRCLE_ORIGINATION_MODE=queue; mientras siga en immediate, sus endpoints responden que
+    // está deshabilitada.
+    JoinCircleQueueUseCase,
+    LeaveCircleQueueUseCase,
+    GetMyCircleQueueUseCase,
+    TypeOrmCircleQueueRepository,
+    { provide: CIRCLE_QUEUE_REPOSITORY, useExisting: TypeOrmCircleQueueRepository },
     ListMyCirclesUseCase,
     ListRecommendedCirclesUseCase,
     // Ciclo mensual (COPAYNI-56): lo ejecuta la tarea programada dist/jobs/circle-cycle.js.

@@ -25,6 +25,7 @@ import {
   IdempotencyKeyReusedError,
   type Membership,
 } from '../../domain/entities/circle';
+import { OriginationQueuedError } from '../../domain/entities/circle-queue';
 import { nextStart } from '../../domain/services/circle-start';
 import {
   assertCadenceEnabled,
@@ -33,12 +34,6 @@ import {
 } from '../../domain/services/client-capability';
 import { applicantIn, assertCanJoin } from '../../domain/services/join-eligibility';
 import { assertCanOriginate } from '../../domain/services/originator-policy';
-import {
-  type MonthlyPayIn,
-  payInByMonth,
-  totalPayInByMonth,
-} from '../../domain/services/monthly-pay-in';
-import { TurnSchedule } from '../../domain/services/turn-schedule';
 import { assertSlotAllowed } from '../../domain/services/trust-policy';
 import { originatorProfileOf } from './originator';
 import { priceOf, type SlotQuote, quoteOf } from '../../domain/services/slot-pricing';
@@ -49,7 +44,6 @@ import {
   CIRCLE_REPOSITORY,
   type CircleRepositoryPort,
   IdempotencyKeyExistsError,
-  type MemberCircle,
 } from '../ports/circle-repository.port';
 import { JOIN_ELIGIBILITY, type JoinEligibilityPort } from '../ports/join-eligibility.port';
 import { MEMBER_DEBTS, type MemberDebtsPort } from '../ports/member-debts.port';
@@ -72,6 +66,7 @@ import {
   type JoinConfigRepositoryPort,
 } from '../ports/join-config-repository.port';
 import { type CircleAssignmentSettings } from './get-available-slots.use-case';
+import { monthlyPayInOf } from './monthly-commitment';
 import { offeredPayout } from './offered-payout';
 import {
   SLOT_PRICING_RESOLVER,
@@ -261,7 +256,18 @@ export class JoinCircleUseCase {
     assertCanJoin(
       applicantIn(applicant, payout.currency, this.currencies.rates),
       payout,
-      await this.monthlyPayIn(command.userId, circle, quote, payout.currency, settings.dueDay),
+      // El compromiso mensual de la persona, con este puesto incluido (COPAYNI-110). Vive en su
+      // propio módulo desde COPAYNI-157: la cola lo evalúa igual, y allí la junta todavía no
+      // existe, así que lo que recibe son los términos y las cuotas, no un `Circle`.
+      await monthlyPayInOf({
+        userId: command.userId,
+        terms: circle.terms,
+        installments: quote.installments,
+        currency: payout.currency,
+        dueDay: settings.dueDay,
+        circles: this.circles,
+        currencies: this.currencies,
+      }),
     );
     const profile = await trustProfileOf(command.userId, this.eligibility, this.history);
     assertSlotAllowed(quote.type, profile, trust);
@@ -392,66 +398,6 @@ export class JoinCircleUseCase {
   }
 
   /**
-   * Lo que la persona pagaría cada mes calendario si se une: las cuotas de este slot más las de
-   * los círculos en los que ya participa (COPAYNI-110). El límite de pay-in es de la persona y es
-   * mensual, así que no se puede evaluar mirando solo un círculo ni solo una cuota.
-   *
-   * Todo se lleva a la moneda del círculo al que se quiere unir, que es la del límite ya
-   * convertido. Lo que ya paga se convierte **hacia arriba** (pending-scope M2): ante un
-   * redondeo, se prefiere sobrestimar el compromiso antes que autorizar de más.
-   */
-  private async monthlyPayIn(
-    userId: string,
-    circle: Circle,
-    quote: SlotQuote,
-    currency: string,
-    dueDay: number,
-  ): Promise<MonthlyPayIn[]> {
-    const { rates } = this.currencies;
-    const joining = payInByMonth(quote.installments, this.scheduleOf(circle.terms, dueDay));
-    const parts = [joining];
-    for (const member of await this.openMemberships(userId)) {
-      // El círculo al que se une puede ser uno en el que ya está (tomar otra vacante no es el
-      // caso: una persona ocupa un solo turno), así que no hay nada que descontar.
-      const { terms, position, price } = member;
-      const { installments } = quoteOf(terms, position, price);
-      const converted = installments.map((amount) => rates.convert(amount, currency, 'up'));
-      parts.push(payInByMonth(converted, this.scheduleOf(terms, dueDay)));
-    }
-    return totalPayInByMonth(parts);
-  }
-
-  /** Las membresías activas de la persona, todas: el límite no se evalúa a medias. */
-  private async openMemberships(userId: string): Promise<MemberCircle[]> {
-    const found: MemberCircle[] = [];
-    let cursor: string | null = null;
-    do {
-      const page = await this.circles.listMemberships({
-        userId,
-        status: 'active',
-        limit: 50,
-        cursor,
-      });
-      found.push(...page.items);
-      cursor = page.nextCursor;
-    } while (cursor);
-    return found;
-  }
-
-  /**
-   * El cronograma de cobro de una junta, que es quien sabe en qué mes vence cada turno. Recibe el
-   * día de cobro en lugar de pedirlo: lo resuelve `execute` una vez (COPAYNI-133).
-   */
-  private scheduleOf(terms: CircleTerms, dueDay: number): TurnSchedule {
-    return TurnSchedule.forCollection({
-      startsOn: terms.startsOn,
-      cadence: terms.cadence,
-      turns: terms.turns,
-      dueDay,
-    });
-  }
-
-  /**
    * La cadencia pedida, solo si está habilitada (`CIRCLE_CADENCES_ENABLED`, COPAYNI-121).
    *
    * Es la puerta que separa el despliegue del código de la activación de la funcionalidad:
@@ -491,6 +437,18 @@ export class JoinCircleUseCase {
       });
     }
     if (command.circleId === null) {
+      /*
+       * Con la cola encendida, una junta no se abre al instante (COPAYNI-157): nace con todos sus
+       * integrantes cuando la cola de su cesta se completa, y el camino es `POST /circles/queue`.
+       *
+       * La puerta alcanza también al camino de compatibilidad —`intent` ausente con `circleId`
+       * nulo—, y es la única puerta que lo alcanza. No es un descuido: dejarlo pasar significaría
+       * que los clientes que no declaran intención seguirían abriendo juntas de una persona en la
+       * misma cesta en la que otros esperan en cola, que es exactamente lo que el modo excluyente
+       * existe para impedir. Es también la razón de que el modo nazca apagado: encenderlo exige
+       * que los clientes publicados ya sepan usar la cola.
+       */
+      if (assignment.originationMode === 'queue') throw new OriginationQueuedError();
       if (command.intent === undefined) {
         // La traza que pide el ticket: mide cuántos clientes siguen sin declarar la intención, y
         // por tanto cuándo se puede retirar este camino.

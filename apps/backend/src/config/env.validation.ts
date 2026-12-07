@@ -62,6 +62,8 @@ export const CYCLE_PAYMENTS_ADAPTERS = ['fake'] as const;
 export type CyclePaymentsAdapter = (typeof CYCLE_PAYMENTS_ADAPTERS)[number];
 export const LOG_LEVELS = ['debug', 'info', 'warn', 'error', 'fatal'] as const;
 export const CIRCLE_ASSIGNMENT_STRATEGIES = ['fill_oldest', 'always_new'] as const;
+/** Cómo se abre una junta nueva (COPAYNI-157): al instante, o cuando la cola está completa. */
+export const CIRCLE_ORIGINATION_MODES = ['immediate', 'queue'] as const;
 /** Igual que `ADMIN_FEE_MODES` del dominio de círculos (pending-scope R4). */
 export const ADMIN_FEE_MODES = ['added_to_installments', 'deducted_from_payout'] as const;
 /** Igual que `PAYOUT_METHOD_TYPES` del dominio de payouts (COPAYNI-95). */
@@ -309,6 +311,22 @@ export class EnvironmentVariables {
   @Min(0)
   @Max(2000)
   CIRCLE_MATCH_PAYOUT_TOLERANCE_BPS: number = 0;
+
+  /**
+   * Cómo nace una junta nueva (COPAYNI-157).
+   *
+   * - `immediate`: nace con una sola persona y queda abierta hasta llenarse. Es lo que hace el
+   *   producto desde el principio.
+   * - `queue`: quien quiere abrirla espera en la cola de su cesta, y la junta **nace con todos
+   *   sus integrantes** cuando hay una persona por turno.
+   *
+   * Nace en `immediate`, así que desplegar esto no cambia ningún flujo: la cola existe, su
+   * endpoint responde que está deshabilitada y nadie llega a ella. Los dos modos son
+   * **excluyentes** a propósito: con los dos vivos a la vez, la gente de una misma cesta se
+   * repartiría entre una junta abierta a medias y una cola, y ninguna de las dos se completaría.
+   */
+  @IsIn(CIRCLE_ORIGINATION_MODES)
+  CIRCLE_ORIGINATION_MODE: (typeof CIRCLE_ORIGINATION_MODES)[number] = 'immediate';
 
   /** Meses entre el mes actual y el inicio de un círculo nuevo. */
   @IsInt()

@@ -45,6 +45,16 @@ export interface JoinConfigView {
    * es el mensual de siempre.
    */
   cadences: CadenceOption[];
+  /**
+   * Cómo nace una junta nueva (COPAYNI-157): `immediate` la abre al instante, `queue` hace que la
+   * persona espere en la cola de su cesta hasta que esté completa.
+   *
+   * Va en la configuración de la unión porque la app tiene que saber **qué botón dibujar** antes
+   * de pulsarlo. Sin esto, el único modo de enterarse sería intentar abrir una junta y recibir un
+   * conflicto, y entonces el usuario ya habría elegido pozo, duración y turno para nada. Sale de
+   * la misma lectura que las cadencias, así que no cuesta una consulta más.
+   */
+  originationMode: 'immediate' | 'queue';
 }
 
 /**
@@ -69,7 +79,7 @@ export class GetJoinConfigUseCase {
   ): Promise<JoinConfigView> {
     // Las dos lecturas **vigentes** a la vez: el rango que se puede pedir y las cadencias que se
     // pueden crear salen del mismo puerto y de la misma consulta cacheada (COPAYNI-133).
-    const [config, { cadences }] = await Promise.all([
+    const [config, { cadences, originationMode }] = await Promise.all([
       this.joinConfigs.getForUser(principal.userId, currency),
       this.assignment.current(),
     ]);
@@ -91,6 +101,7 @@ export class GetJoinConfigUseCase {
           turnDays: cadence.approximateTurnDays(),
           default: cadence.equals(Cadence.default),
         })),
+      originationMode,
     };
   }
 }
