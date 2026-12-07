@@ -369,6 +369,15 @@ export class TypeOrmCircleRepository implements CircleRepositoryPort {
         })),
       running,
       originatedBy: row.originatedBy ?? null,
+      // El `CHECK` de la migración garantiza que las tres estén o falten juntas; basta mirar una.
+      frozenDelinquency:
+        row.delinquencyGraceDays === null
+          ? null
+          : {
+              graceDays: row.delinquencyGraceDays,
+              lateFeeBps: row.delinquencyLateFeeBps!,
+              refundPenaltyBps: row.delinquencyRefundPenaltyBps!,
+            },
     });
   }
 }

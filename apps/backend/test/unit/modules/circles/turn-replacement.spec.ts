@@ -1,6 +1,10 @@
 import { Logger } from '@nestjs/common';
 
 import { GetAvailableSlotsUseCase } from '@src/modules/circles/application/use-cases/get-available-slots.use-case';
+import {
+  type AgreementTerms,
+  type MembershipAgreementsPort,
+} from '@src/modules/circles/application/ports/membership-agreements.port';
 import { type JoinCircleCommand } from '@src/modules/circles/application/use-cases/join-circle.use-case';
 import { ListRecommendedCirclesUseCase } from '@src/modules/circles/application/use-cases/list-recommended-circles.use-case';
 import { Circle, type Membership } from '@src/modules/circles/domain/entities/circle';
@@ -21,6 +25,8 @@ import {
   pricingResolver,
   recommendationsResolver,
   TEST_CURRENCIES,
+  NO_AGREEMENTS,
+  TEST_DELINQUENCY,
   TEST_DUE_DAY,
   TEST_JOIN_CONFIG,
   TEST_PRICING,
@@ -196,6 +202,99 @@ describe('Unirse a una vacante', () => {
     const useCase = createJoinCircleUseCase(circles, { now: at('2027-04-04') });
     await expect(useCase.execute(COMMAND)).rejects.toMatchObject({
       code: 'CIRCLE_ALREADY_STARTED',
+    });
+  });
+});
+
+/**
+ * Lo que el pagaré **dice** sobre la mora (COPAYNI-165).
+ *
+ * El motor aplica a una junta que ya aporta la morosidad que esa junta congeló (COPAYNI-130).
+ * Hasta COPAYNI-133 el documento declaraba la del arranque y la diferencia era cero, porque las
+ * dos salían del mismo despliegue; con los parámetros resueltos por vigencia dejan de coincidir en
+ * cuanto se publique una versión, y entonces quien toma una vacante firma una cosa y recibe otra.
+ */
+describe('La mora que declara el pagaré de una vacante (COPAYNI-165)', () => {
+  const COMMAND: JoinCircleCommand = {
+    userId: 'nuevo',
+    circleId: 'c-1',
+    payoutAmount: 3_000_000,
+    months: 10,
+    position: 7,
+    idempotencyKey: 'key-nuevo-00000002',
+    termsVersion: TEST_TERMS_VERSION,
+  };
+
+  /** La que la junta congeló: distinta de la vigente en los dos números que el documento lleva. */
+  const CONGELADA = { graceDays: 10, lateFeeBps: 50, refundPenaltyBps: 100 };
+
+  /** Captura lo que se estampa en cada documento abierto. */
+  function setup(frozen: typeof CONGELADA | null) {
+    const circles = new InMemoryCircleRepository();
+    circles.add(runningCircle());
+    if (frozen) circles.freeze('c-1', frozen);
+    const opened: AgreementTerms[] = [];
+    const agreements: MembershipAgreementsPort = {
+      ...NO_AGREEMENTS,
+      openFor: ({ terms }) => {
+        opened.push(terms);
+        return Promise.resolve();
+      },
+    };
+    return {
+      opened,
+      useCase: createJoinCircleUseCase(circles, {
+        now: at('2027-04-04'),
+        applicant: ELIGIBLE,
+        agreements,
+      }),
+    };
+  }
+
+  beforeEach(() => jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined));
+  afterEach(() => jest.restoreAllMocks());
+
+  it('declara la congelada, que es la que el motor le va a aplicar', async () => {
+    const { opened, useCase } = setup(CONGELADA);
+
+    await useCase.execute(COMMAND);
+
+    expect(opened).toHaveLength(1);
+    expect(opened[0]).toMatchObject({ graceDays: 10, lateFeeBps: 50 });
+    // Y no la vigente, que es la que declaraba antes del arreglo.
+    expect(opened[0]?.graceDays).not.toBe(TEST_DELINQUENCY.graceDays);
+    expect(opened[0]?.lateFeeBps).not.toBe(TEST_DELINQUENCY.lateFeeBps);
+  });
+
+  it('el reintento con la misma clave declara exactamente lo mismo que el original', async () => {
+    /*
+     * Es la razón por la que esto no se arregló antes solo en el camino principal: el reintento
+     * pasa por `findByMembershipKey`, y un pagaré reabierto que dijera otra cosa que el original
+     * sería peor que uno que siempre dice lo mismo. Los dos caminos leen el círculo por
+     * `findById`, así que los dos ven lo congelado.
+     */
+    const { opened, useCase } = setup(CONGELADA);
+
+    const first = await useCase.execute(COMMAND);
+    const retry = await useCase.execute(COMMAND);
+
+    expect(retry.created).toBe(false);
+    expect(retry.circleId).toBe(first.circleId);
+    expect(opened).toHaveLength(2);
+    expect(opened[1]).toEqual(opened[0]);
+    // Y los dos dicen la congelada: que coincidan no basta si los dos dicen la de hoy.
+    expect(opened[1]).toMatchObject({ graceDays: 10, lateFeeBps: 50 });
+  });
+
+  it('una junta que todavía no congeló nada declara la vigente, como siempre', async () => {
+    // La prueba de equivalencia: sin versiones publicadas no hay nada congelado y nada cambia.
+    const { opened, useCase } = setup(null);
+
+    await useCase.execute(COMMAND);
+
+    expect(opened[0]).toMatchObject({
+      graceDays: TEST_DELINQUENCY.graceDays,
+      lateFeeBps: TEST_DELINQUENCY.lateFeeBps,
     });
   });
 });

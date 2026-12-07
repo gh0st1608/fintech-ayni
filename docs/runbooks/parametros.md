@@ -103,11 +103,16 @@ Qué se deshace y qué no, por grupo:
 
 ### Antes de cambiar la mora, lea esto
 
-Las tres claves de mora —`DELINQUENCY_GRACE_DAYS`, `LATE_FEE_BPS` y `EXPULSION_REFUND_PENALTY_BPS`— tienen un **requisito previo abierto**.
+Las tres claves de mora —`DELINQUENCY_GRACE_DAYS`, `LATE_FEE_BPS` y `EXPULSION_REFUND_PENALTY_BPS`— **ya se pueden publicar**. Tenían un requisito previo abierto y COPAYNI-165 lo cerró.
 
-Quien toma una vacante de una junta **en curso** firma un pagaré que declara la morosidad **vigente**, mientras el motor le aplica la que **esa junta congeló**. Hasta ahora las dos salían del mismo despliegue y coincidían siempre, así que la diferencia era cero. **Publicar una de las tres la hace real:** esa persona firmaría un documento que dice una cosa y recibiría otra.
+Lo que ocurría: quien tomaba una vacante de una junta **en curso** firmaba un pagaré que declaraba la morosidad **vigente**, mientras el motor le aplicaba la que **esa junta congeló**. Mientras las dos salían del mismo despliegue coincidían siempre y la diferencia era cero; publicar una de las tres la habría hecho real.
 
-**No publique ninguna de las tres hasta que desarrollo cierre ese hueco.** Está anotado en el código y en [`docs/api/admin.md`](../api/admin.md). Cambiar la mora de las juntas **nuevas** no tiene este problema; el problema es la vacante de una junta ya en marcha.
+Ahora el documento declara **la que rige**: la congelada si la junta la congeló, y la vigente si todavía no empezó a aportar. El reintento de una unión reabre el mismo documento con los mismos números.
+
+Lo que sigue siendo cierto, y conviene recordar al publicar una de las tres:
+
+- **Una junta que ya aporta no cambia.** Fijó su política en su primera corrida y ningún cambio posterior la alcanza, así que el valor nuevo solo rige para las que arranquen después.
+- **Eso vale también para sus vacantes.** Quien entre a ocupar el turno de un expulsado se rige por la política de esa junta, no por la del día en que entra, y su documento lo dice.
 
 ---
 

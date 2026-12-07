@@ -1,4 +1,5 @@
 import { ConflictError, DomainError } from '../../../../shared/errors/app-error';
+import { type DelinquencyPolicy } from './circle-cycle';
 import { SlotOutOfRangeError, type SlotPrice } from '../services/slot-pricing';
 import { type CircleTerms } from '../value-objects/circle-terms';
 
@@ -94,6 +95,17 @@ export class Circle {
      * turno 1: con `fill_oldest` ese turno lo toma quien lo eligió, no quien abrió la junta.
      */
     readonly originatedBy: string | null,
+    /**
+     * La morosidad que esta junta fijó al empezar a aportar (COPAYNI-130), o `null` si todavía no
+     * la fijó.
+     *
+     * Vive aquí, y no solo en el ciclo, porque es lo que el pagaré tiene que declarar
+     * (COPAYNI-165): quien toma una vacante de una junta en curso recibe la congelada, y el
+     * documento que firma tiene que decir esa. Ponerla en el agregado hace que los dos caminos que
+     * abren un pagaré —la unión y su reintento idempotente— la lean del mismo sitio, que es la
+     * única forma de que el reintento no abra un documento distinto del original.
+     */
+    private readonly frozenDelinquency: DelinquencyPolicy | null,
   ) {}
 
   /** Abre una junta. `originatedBy` es quien la originó; `null` solo por compatibilidad. */
@@ -108,6 +120,8 @@ export class Circle {
     memberships: readonly Membership[];
     running?: RunningCircle | null;
     originatedBy?: string | null;
+    /** La morosidad que la junta fijó al empezar a aportar; ausente si no la fijó. */
+    frozenDelinquency?: DelinquencyPolicy | null;
   }): Circle {
     const { id, terms, memberships } = props;
     const running = props.running ?? null;
@@ -134,6 +148,7 @@ export class Circle {
       memberships.map((membership) => ({ ...membership })),
       running && { vacancies: [...running.vacancies] },
       props.originatedBy ?? null,
+      props.frozenDelinquency ?? null,
     );
   }
 
@@ -166,6 +181,19 @@ export class Circle {
 
   isRunning(): boolean {
     return this.runningState !== null;
+  }
+
+  /**
+   * La morosidad que **rige** a esta junta: la que congeló si la congeló, y si no la vigente que
+   * se le pase (COPAYNI-165).
+   *
+   * Es la que el pagaré tiene que declarar, y por eso la decide el agregado y no cada caso de uso:
+   * una junta que todavía no aporta se rige por la de hoy —puede arrancar con la que esté vigente
+   * ese día—, y una que ya aporta por la suya, que ningún cambio posterior alcanza. Quien abre un
+   * documento no tiene por qué saber en qué estado está la junta para preguntarlo bien.
+   */
+  delinquencyUnder(vigente: DelinquencyPolicy): DelinquencyPolicy {
+    return this.frozenDelinquency ?? vigente;
   }
 
   isMember(userId: string): boolean {

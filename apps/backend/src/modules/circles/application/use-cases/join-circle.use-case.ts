@@ -130,6 +130,12 @@ export interface JoinCircleCommand {
   termsVersion: string;
 }
 
+/** Una unión ya hecha, con la junta donde está: el reintento necesita las dos. */
+interface PreviousJoin {
+  circle: Circle;
+  result: JoinCircleResult;
+}
+
 export interface JoinCircleResult {
   circleId: string;
   terms: CircleTerms;
@@ -225,13 +231,12 @@ export class JoinCircleUseCase {
     if (previous) {
       await this.openAgreements(
         command.userId,
-        previous.circleId,
-        previous.terms,
-        previous.membership.position,
-        previous.quote,
+        previous.circle,
+        previous.result.membership.position,
+        previous.result.quote,
         settings,
       );
-      return previous;
+      return previous.result;
     }
     // Unos términos que no son los vigentes no valen: la app debe mostrar los nuevos.
     if (command.termsVersion !== terms.version) {
@@ -339,11 +344,11 @@ export class JoinCircleUseCase {
       // Ganó otra solicitud con la misma clave: se responde esa unión, o se rechaza si la
       // clave se usó con otros datos (o, en el mismo círculo, la usó otro usuario).
       const raced = await this.previousJoin(command);
-      if (raced) return raced;
+      if (raced) return raced.result;
       throw new IdempotencyKeyReusedError();
     }
 
-    await this.openAgreements(userId, circle.id, circle.terms, position, quote, settings);
+    await this.openAgreements(userId, circle, position, quote, settings);
 
     this.logger.log({
       event: 'circles.joined',
@@ -367,37 +372,33 @@ export class JoinCircleUseCase {
    */
   private openAgreements(
     userId: string,
-    circleId: string,
-    terms: CircleTerms,
+    circle: Circle,
     position: number,
     quote: SlotQuote,
     /** Resueltos por `execute`: el documento declara lo mismo que se cotizó (COPAYNI-133). */
     settings: CircleCycleSettings,
   ): Promise<void> {
+    const { terms } = circle;
     return this.agreements.openFor({
       userId,
-      circleId,
+      circleId: circle.id,
       position,
       terms: agreementTermsFor({
         terms,
         position,
         quote,
         dueDay: settings.dueDay,
-        // La vigente, y no la que la junta tenga congelada (COPAYNI-130). Es un hueco conocido
-        // para quien toma una vacante de una junta en curso: el motor le aplicará la congelada y
-        // el pagaré declara la de hoy. No se arregla aquí porque `findByMembershipKey`, por donde
-        // pasa el reintento con la misma clave, no lee el estado en curso: el reintento abriría
-        // un pagaré distinto del original, que es peor que decir siempre lo mismo. Hace falta
-        // llevar la política congelada por todos los caminos que abren un pagaré, y la congelada
-        // no está en `Circle`: vive en `circles.delinquency_*` y solo la lee `StoredCycle`.
-        //
-        // **Esto deja de tener diferencia cero** (COPAYNI-133): antes la configuración del
-        // arranque y lo congelado coincidían siempre, así que el hueco era teórico. Ahora, en
-        // cuanto se publique una versión de `DELINQUENCY_GRACE_DAYS`, `LATE_FEE_BPS` o
-        // `EXPULSION_REFUND_PENALTY_BPS`, quien tome una vacante de una junta en curso firmará un
-        // pagaré que declara la nueva y el motor le aplicará la congelada. Es el requisito previo
-        // a publicar cualquiera de esas tres, y va al runbook de COPAYNI-139.
-        delinquency: delinquencyFor(settings, terms.cadence),
+        /*
+         * La que **rige**, que es la congelada si la junta la congeló y la vigente si no
+         * (COPAYNI-165). Quien toma una vacante de una junta en curso recibe la congelada, así
+         * que su pagaré declara esa; quien abre una junta o se une a una que no arrancó recibe la
+         * de hoy, y la declara igual que antes.
+         *
+         * Lo decide el agregado, no este caso de uso, y por eso el reintento con la misma clave
+         * dice lo mismo que el original: los dos leen el círculo por `findById`, que trae las
+         * columnas congeladas, y los dos preguntan igual.
+         */
+        delinquency: circle.delinquencyUnder(delinquencyFor(settings, terms.cadence)),
       }),
     });
   }
@@ -422,7 +423,15 @@ export class JoinCircleUseCase {
     throw new MemberBlockedError(amountDue);
   }
 
-  private async previousJoin(command: JoinCircleCommand): Promise<JoinCircleResult | null> {
+  /**
+   * La unión ya hecha con esa clave, **con su junta** (COPAYNI-165).
+   *
+   * El círculo viaja con el resultado porque el reintento vuelve a abrir el pagaré, y para
+   * declarar la morosidad que rige hace falta la junta, no solo sus condiciones. Devolverlo aquí
+   * es lo que hace que el reintento lea exactamente lo mismo que leyó el original: los dos pasan
+   * por `findById`, que trae las columnas congeladas.
+   */
+  private async previousJoin(command: JoinCircleCommand): Promise<PreviousJoin | null> {
     const { userId, idempotencyKey } = command;
     const circle = await this.circles.findByMembershipKey(userId, idempotencyKey);
     const membership = circle?.memberships.find(
@@ -440,11 +449,14 @@ export class JoinCircleUseCase {
       throw new IdempotencyKeyReusedError();
     }
     return {
-      circleId: circle.id,
-      terms: circle.terms,
-      membership,
-      quote: quoteOf(circle.terms, membership.position, membership.price),
-      created: false,
+      circle,
+      result: {
+        circleId: circle.id,
+        terms: circle.terms,
+        membership,
+        quote: quoteOf(circle.terms, membership.position, membership.price),
+        created: false,
+      },
     };
   }
 
