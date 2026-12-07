@@ -58,6 +58,7 @@ export class CircleAssignmentResolver implements CircleAssignmentResolverPort {
       startOffsetMonths,
       matchPayoutToleranceBps,
       originationMode,
+      maxOpenOriginatedPerBasket,
       timeZone,
     ] = await Promise.all([
       this.parameters.valueOf('CIRCLE_ASSIGNMENT_STRATEGY'),
@@ -65,6 +66,7 @@ export class CircleAssignmentResolver implements CircleAssignmentResolverPort {
       this.parameters.integerOf('CIRCLE_START_OFFSET_MONTHS'),
       this.parameters.integerOf('CIRCLE_MATCH_PAYOUT_TOLERANCE_BPS'),
       this.parameters.valueOf('CIRCLE_ORIGINATION_MODE'),
+      this.parameters.integerOf('CIRCLE_ORIGINATE_MAX_OPEN_PER_BASKET'),
       this.parameters.valueOf('BUSINESS_TIME_ZONE'),
     ]);
     return {
@@ -77,6 +79,7 @@ export class CircleAssignmentResolver implements CircleAssignmentResolverPort {
       // El catálogo declara los dos únicos modos y la validación de entorno los impone, igual
       // que con la estrategia: cualquier otro texto se comporta como el modo de siempre.
       originationMode: originationMode === 'queue' ? 'queue' : 'immediate',
+      maxOpenOriginatedPerBasket,
       timeZone,
     };
   }

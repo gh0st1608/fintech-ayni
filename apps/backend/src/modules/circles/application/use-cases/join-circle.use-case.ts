@@ -33,6 +33,7 @@ import {
   clientCadences,
 } from '../../domain/services/client-capability';
 import { applicantIn, assertCanJoin } from '../../domain/services/join-eligibility';
+import { assertBasketRoom } from '../../domain/services/basket-limit';
 import { assertCanOriginate } from '../../domain/services/originator-policy';
 import { assertSlotAllowed } from '../../domain/services/trust-policy';
 import { originatorProfileOf } from './originator';
@@ -139,6 +140,26 @@ export interface JoinCircleResult {
 }
 
 /**
+ * Lo que la intención declarada permite pedir (COPAYNI-152).
+ *
+ * Unirse ya no puede crear una junta por omisión: antes, un `circleId` nulo la creaba fuera cual
+ * fuera la intención; ahora quien declara `join` y no dice a cuál recibe un error en lugar de una
+ * junta que no pidió. Y originar es un acto propio, que no se declara junto a una junta existente.
+ */
+function assertIntentShape(command: JoinCircleCommand): void {
+  if (command.intent === 'join' && command.circleId === null) {
+    throw new ValidationError('Unirse necesita el círculo al que unirse', {
+      circleId: 'required_to_join',
+    });
+  }
+  if (command.intent === 'originate' && command.circleId !== null) {
+    throw new ValidationError('Originar abre una junta nueva, no se une a una existente', {
+      circleId: 'not_allowed_when_originating',
+    });
+  }
+}
+
+/**
  * Confirma la unión a un Game'ya (COPAYNI-31): reserva el slot de forma atómica e idempotente.
  * - Un reintento con la misma clave responde la unión ya hecha, antes de volver a validar: la
  *   elegibilidad pudo cambiar desde entonces, pero la unión ya existe.
@@ -219,6 +240,14 @@ export class JoinCircleUseCase {
       });
     }
     await this.assertNotBlocked(command.userId);
+    /*
+     * Qué pide la solicitud, antes de preguntar si quien la hace puede (COPAYNI-152). Son dos
+     * comprobaciones sobre el propio comando, sin leer nada, y van aquí y no dentro de `target`
+     * porque las puertas de originar —el permiso y el tope— responden 422 y las adelantarían: una
+     * solicitud mal formada acabaría contestada con «ya abriste una junta con esas condiciones»,
+     * que es cierto y no es el problema que tiene.
+     */
+    assertIntentShape(command);
 
     const joinConfig = await this.joinConfigs.getForUser(command.userId, command.currency);
     const payout = offeredPayout(joinConfig, command.payoutAmount, command.months);
@@ -238,6 +267,28 @@ export class JoinCircleUseCase {
       assertCanOriginate(
         await originatorProfileOf(command.userId, this.history, settings, today),
         await this.originator.current(),
+      );
+      /*
+       * Y el tope de juntas abiertas en la misma cesta (COPAYNI-156). Va junto al permiso y por la
+       * misma razón: antes de cotizar y de escribir. Se cuenta por `originated_by`, así que solo
+       * cuentan las juntas que esta persona declaró abrir.
+       *
+       * **Hueco conocido:** no cuenta las juntas de esa cesta en las que la persona es miembro sin
+       * haberlas abierto. Es, de hecho, el camino por el que alguien llega a crear una segunda
+       * junta de su cesta: `fill_oldest` no le puede ofrecer la que ya tiene, porque un usuario
+       * ocupa un solo turno. Contar membresías en lugar de originaciones cerraría ese hueco y
+       * cambiaría lo que el tope significa —«en cuántas juntas iguales participas» en vez de
+       * «cuántas abriste»—, y eso es una decisión del PO, anotada en docs/api/circles.md.
+       */
+      assertBasketRoom(
+        await this.circles.countOpenOriginated({
+          payout,
+          months: command.months,
+          cadence: this.assertCadenceEnabled(command, assignment),
+          startsAfter: today,
+          userId: command.userId,
+        }),
+        assignment.maxOpenOriginatedPerBasket,
       );
     }
     const { circle, isNew } = await this.target(command, payout, assignment);
@@ -422,20 +473,6 @@ export class JoinCircleUseCase {
   ): Promise<{ circle: Circle; isNew: boolean }> {
     const today = LocalDate.fromDate(this.clock.now(), assignment.timeZone);
     const currentPeriod = today.period;
-    // Unirse ya no puede crear una junta por omisión (COPAYNI-152). Antes, un `circleId` nulo la
-    // creaba fuera cual fuera la intención; ahora quien declara `join` y no dice a cuál recibe un
-    // error, en lugar de una junta que no pidió.
-    if (command.intent === 'join' && command.circleId === null) {
-      throw new ValidationError('Unirse necesita el círculo al que unirse', {
-        circleId: 'required_to_join',
-      });
-    }
-    // Originar es un acto propio: no se declara junto a una junta existente.
-    if (command.intent === 'originate' && command.circleId !== null) {
-      throw new ValidationError('Originar abre una junta nueva, no se une a una existente', {
-        circleId: 'not_allowed_when_originating',
-      });
-    }
     if (command.circleId === null) {
       /*
        * Con la cola encendida, una junta no se abre al instante (COPAYNI-157): nace con todos sus

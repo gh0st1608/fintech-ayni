@@ -213,7 +213,7 @@ Mientras ningún parámetro tenga versión publicada, toda lectura devuelve el v
 
 Publicar una versión solo sirve si alguien la lee. Los grupos **A** (`frozen_on_accept`) y **B** (`read_at_runtime`) se resuelven ya por el puerto, las 20 claves: el precio del turno, la retención, el cashback, el beneficio de referidos, el día de cobro, el plazo de aprobación de inicio, el plazo de firma, la parte de las Admin Fees que va al fondo, la morosidad por cadencia y la versión de condiciones. Antes se construían al arrancar, así que un cambio aprobado no se notaba hasta el despliegue siguiente.
 
-Del grupo **C** (`entry_gate`) quedan **6 de 36 claves** leyéndose del arranque, en 11 sitios, y ninguna de las seis es simple deuda pendiente:
+Del grupo **C** (`entry_gate`) quedan **6 de 37 claves** leyéndose del arranque, en 11 sitios, y ninguna de las seis es simple deuda pendiente:
 
 | Clave | Por qué sigue leyéndose al arrancar |
 | --- | --- |
@@ -222,7 +222,7 @@ Del grupo **C** (`entry_gate`) quedan **6 de 36 claves** leyéndose del arranque
 | `SUPPORTED_CURRENCIES`, `EXCHANGE_RATES` | Las construye un proveedor `@Global()` sincrónico que se inyecta en cinco casos de uso. Volverlo asíncrono es su propio trabajo |
 | `JOIN_IDENTITY_CHECK` | **Requiere una decisión de producto antes de migrarla**: con `assume_verified` da por verificada la identidad y por declarado el ingreso, así que resolverla por vigencia permitiría apagar el KYC en caliente desde el back-office. Lo que corresponde discutir es si debería ser `editable: false` |
 
-Las dos claves que añadió COPAYNI-153 —`ORIGINATE_MIN_PAID_INSTALLMENTS` y `ORIGINATE_MIN_COMPLETED_CIRCLES`— nacen resueltas por vigencia, así que suben el grupo de 32 a 34 claves sin tocar las 6 pendientes. La que añadió COPAYNI-155 —`CIRCLE_MATCH_PAYOUT_TOLERANCE_BPS`— hace lo mismo y lo sube a 35, y la de COPAYNI-157 —`CIRCLE_ORIGINATION_MODE`— a 36.
+Las dos claves que añadió COPAYNI-153 —`ORIGINATE_MIN_PAID_INSTALLMENTS` y `ORIGINATE_MIN_COMPLETED_CIRCLES`— nacen resueltas por vigencia, así que suben el grupo de 32 a 34 claves sin tocar las 6 pendientes. La que añadió COPAYNI-155 —`CIRCLE_MATCH_PAYOUT_TOLERANCE_BPS`— hace lo mismo y lo sube a 35, y la de COPAYNI-157 —`CIRCLE_ORIGINATION_MODE`— a 36. La de COPAYNI-156 —`CIRCLE_ORIGINATE_MAX_OPEN_PER_BASKET`— lo deja en 37.
 
 El recuento lo fija `test/unit/modules/parameters/read-points.spec.ts`, que falla si sube.
 

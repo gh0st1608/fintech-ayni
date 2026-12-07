@@ -632,4 +632,122 @@ describe('JoinCircleUseCase', () => {
       await expect(useCase.execute(ORIGINATE)).resolves.toMatchObject({ created: true });
     });
   });
+
+  /**
+   * El tope de juntas abiertas en la misma cesta (COPAYNI-156).
+   *
+   * Nada lo impedía: se podían abrir cinco juntas de 30.000 en 10 meses y quedarse esperando a que
+   * se llenaran las cinco. No resuelve la densidad —limitar no junta gente— pero evita que una
+   * persona fragmente su propia cesta mientras COPAYNI-155 y COPAYNI-157 la concentran.
+   */
+  describe('tope de juntas abiertas por cesta (COPAYNI-156)', () => {
+    const ORIGINATE: JoinCircleCommand = { ...NEW_CIRCLE, intent: 'originate' };
+    const OTRA_CLAVE = { ...ORIGINATE, idempotencyKey: 'key-ana-0000000002' };
+
+    /** Un caso de uso con el tope que la prueba quiera; 1 es el valor de producción. */
+    const limited = (maxOpenOriginatedPerBasket = 1) => {
+      const circles = new InMemoryCircleRepository();
+      return {
+        circles,
+        useCase: createJoinCircleUseCase(circles, {
+          assignment: { maxOpenOriginatedPerBasket },
+        }),
+      };
+    };
+
+    it('la segunda junta de la misma cesta se rechaza, y dice el tope', async () => {
+      const { circles, useCase } = limited();
+      await useCase.execute(ORIGINATE);
+
+      await expect(useCase.execute(OTRA_CLAVE)).rejects.toMatchObject({
+        code: 'OPEN_CIRCLE_LIMIT_REACHED',
+        details: { limit: '1', current: '1' },
+      });
+      // Y corta antes de escribir: sigue habiendo una sola junta.
+      expect(circles.size).toBe(1);
+    });
+
+    it('con el tope en cero no hay tope', async () => {
+      const { circles, useCase } = limited(0);
+      await useCase.execute(ORIGINATE);
+
+      await expect(useCase.execute(OTRA_CLAVE)).resolves.toMatchObject({ created: true });
+      expect(circles.size).toBe(2);
+    });
+
+    it('una junta de otra cesta no cuenta', async () => {
+      const { circles, useCase } = limited();
+      await useCase.execute(ORIGINATE);
+
+      // Misma persona y mismo pozo, otra duración: es otra cesta, y su cola es otra.
+      await expect(useCase.execute({ ...OTRA_CLAVE, months: 12 })).resolves.toMatchObject({
+        created: true,
+      });
+      expect(circles.size).toBe(2);
+    });
+
+    it('una junta que ya arrancó no cuenta', async () => {
+      const { circles, useCase } = limited();
+      // Originada por ella, de la misma cesta, pero su primer cobro ya pasó: no compite por
+      // miembros, así que no debería impedirle abrir la siguiente.
+      circles.add(
+        Circle.open({
+          id: 'arrancada',
+          terms: CircleTerms.create({
+            payout: pen(30_000),
+            months: 10,
+            startsOn: Period.of(2026, 10),
+          }),
+          originatedBy: 'ana',
+        }),
+      );
+
+      await expect(useCase.execute(ORIGINATE)).resolves.toMatchObject({ created: true });
+    });
+
+    it('una junta llena tampoco cuenta', async () => {
+      const { circles, useCase } = limited();
+      // Llena: diez turnos, diez personas. Ya no espera a nadie, así que no debería impedirle
+      // abrir la siguiente de esa cesta.
+      addFullCircle(circles, 'ana');
+
+      await expect(useCase.execute(ORIGINATE)).resolves.toMatchObject({ created: true });
+      expect(circles.size).toBe(2);
+    });
+
+    it('el camino de compatibilidad no pasa por el tope', async () => {
+      const { circles, useCase } = limited();
+      await useCase.execute(ORIGINATE);
+
+      // Sin `intent`, igual que la puerta del perfil (COPAYNI-153): los clientes publicados no
+      // saben pedir `originate` ni mostrar este error, y cerrarles la creación dejaría sin poder
+      // entrar a quien abre la app cuando no hay ninguna junta disponible.
+      await expect(
+        useCase.execute({ ...NEW_CIRCLE, intent: undefined, idempotencyKey: 'key-ana-0000000003' }),
+      ).resolves.toMatchObject({ created: true });
+      expect(circles.size).toBe(2);
+    });
+
+    /** Siembra una junta llena de la cesta de `NEW_CIRCLE`, originada por `originator`. */
+    function addFullCircle(circles: InMemoryCircleRepository, originator: string): void {
+      const terms = CircleTerms.create({
+        payout: pen(30_000),
+        months: 10,
+        startsOn: Period.of(2026, 12),
+      });
+      circles.add(
+        Circle.restore({
+          id: 'llena',
+          terms,
+          originatedBy: originator,
+          memberships: Array.from({ length: terms.months }, (_, index) => ({
+            userId: `miembro-${index + 1}`,
+            position: index + 1,
+            idempotencyKey: `key-llena-${index + 1}`,
+            price: priceOf(TEST_PRICING.quote(terms, index + 1)),
+          })),
+        }),
+      );
+    }
+  });
 });

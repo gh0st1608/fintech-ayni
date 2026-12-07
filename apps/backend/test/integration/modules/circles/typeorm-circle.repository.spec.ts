@@ -700,4 +700,95 @@ describe('TypeOrmCircleRepository', () => {
       await expect(list('user-1', 'active')).resolves.toEqual({ items: [], nextCursor: null });
     });
   });
+
+  /**
+   * El recuento del tope por cesta (COPAYNI-156), contra SQL.
+   *
+   * Es donde se ve si «abierta» significa lo mismo que en `joinable()`: ni arrancada ni llena. Un
+   * doble más laxo dejaría pasar pruebas de unidad verdes mientras el tope de producción contara
+   * juntas que ya no esperan a nadie y bloqueara a quien sí puede abrir otra.
+   *
+   * No hace falta limpiar nada entre pruebas: el recuento filtra por `originated_by`, y cada
+   * prueba usa una cuenta recién creada.
+   */
+  describe('countOpenOriginated (COPAYNI-156)', () => {
+    /** Dos turnos, para poder llenar una junta con dos membresías. */
+    const TURNS = 2;
+    const PAYOUT = 4_440_000;
+    const TERMS = CircleTerms.create({
+      payout: Money.of(PAYOUT, 'PEN'),
+      turns: TURNS,
+      startsOn: Period.of(2027, 6),
+    });
+
+    const basketOf = (userId: string) => ({
+      payout: Money.of(PAYOUT, 'PEN'),
+      months: TURNS,
+      cadence: Cadence.monthly,
+      startsAfter: LocalDate.parse('2027-01-01'),
+      userId,
+    });
+
+    /** Una junta de esa cesta, con los términos y el originador que se le digan. */
+    const openCircle = async (
+      originatedBy: string | null,
+      terms: CircleTerms = TERMS,
+    ): Promise<string> => {
+      const id = randomUUID();
+      await repository.create(Circle.open({ id, terms, originatedBy }));
+      return id;
+    };
+
+    it('cuenta las juntas abiertas de esa cesta que originó la persona', async () => {
+      const ana = await user();
+      expect(await repository.countOpenOriginated(basketOf(ana))).toBe(0);
+
+      await openCircle(ana);
+      expect(await repository.countOpenOriginated(basketOf(ana))).toBe(1);
+
+      await openCircle(ana);
+      expect(await repository.countOpenOriginated(basketOf(ana))).toBe(2);
+    });
+
+    it('no cuenta las de otra persona, las de otra cesta, las arrancadas ni las llenas', async () => {
+      const ana = await user();
+      const beto = await user();
+
+      // De otra persona.
+      await openCircle(beto);
+      // De otra cesta: mismo pozo, otra duración.
+      await openCircle(
+        ana,
+        CircleTerms.create({
+          payout: Money.of(PAYOUT, 'PEN'),
+          turns: 4,
+          startsOn: Period.of(2027, 6),
+        }),
+      );
+      // Sin originador declarado: las juntas anteriores a COPAYNI-152 y el camino de
+      // compatibilidad no cuentan para nadie.
+      await openCircle(null);
+      // Arrancada: su primer cobro es anterior a la fecha que se pregunta.
+      await openCircle(
+        ana,
+        CircleTerms.create({
+          payout: Money.of(PAYOUT, 'PEN'),
+          turns: TURNS,
+          startsOn: Period.of(2026, 11),
+        }),
+      );
+      // Llena: dos turnos, dos personas.
+      const llena = await openCircle(ana);
+      for (let position = 1; position <= TURNS; position += 1) {
+        await repository.addMembership(llena, {
+          userId: await user(),
+          position,
+          idempotencyKey: randomUUID(),
+          price: frozen(position, TURNS, PAYOUT),
+        });
+      }
+
+      expect(await repository.countOpenOriginated(basketOf(ana))).toBe(0);
+    });
+  });
 });

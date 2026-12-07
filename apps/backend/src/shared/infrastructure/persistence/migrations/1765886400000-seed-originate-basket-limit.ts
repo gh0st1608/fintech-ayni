@@ -1,0 +1,50 @@
+import { type MigrationInterface, type QueryRunner } from 'typeorm';
+
+/**
+ * El tope de juntas abiertas por persona y cesta (COPAYNI-156), en el catálogo.
+ *
+ * El catálogo se siembra por migración y **no** se importa del dominio, para que la cadena siga
+ * siendo replayable (COPAYNI-132). Añadir un parámetro al código obliga a añadirlo también aquí:
+ * una prueba de integración comprueba que las dos listas no se separen.
+ *
+ * Solo el metadato, ningún valor. Sin versión publicada el puerto resuelve al entorno, donde el
+ * tope nace en 1, así que esta migración no cambia ninguna junta ya abierta: el tope se comprueba
+ * al abrir la siguiente.
+ *
+ * Es `entry_gate` porque se consulta al **abrir** una junta y nada en curso lo consulta. Bajarlo
+ * no cierra ninguna junta abierta ni deshace la de nadie; solo decide quién puede abrir otra.
+ */
+export class SeedOriginateBasketLimit1765886400000 implements MigrationInterface {
+  name = 'SeedOriginateBasketLimit1765886400000';
+
+  private static readonly KEY = 'CIRCLE_ORIGINATE_MAX_OPEN_PER_BASKET';
+
+  async up(queryRunner: QueryRunner): Promise<void> {
+    // Idempotente: la cadena puede correr sobre una base que ya la tenga.
+    await queryRunner.query(
+      `INSERT INTO business_parameters (key, retroactivity_group, value_type, unit, editable, note)
+       VALUES ($1, 'entry_gate', 'integer', 'juntas', true, $2)
+       ON CONFLICT (key) DO NOTHING`,
+      [
+        SeedOriginateBasketLimit1765886400000.KEY,
+        'Juntas abiertas a la vez por persona y cesta (COPAYNI-156); 0 = sin tope',
+      ],
+    );
+  }
+
+  async down(queryRunner: QueryRunner): Promise<void> {
+    /*
+     * Solo el metadato, y solo si nadie publicó una versión: borrar una clave con historial
+     * destruiría el registro de una decisión aprobada, y la referencia es `RESTRICT` para que no
+     * se pueda hacer por descuido.
+     */
+    await queryRunner.query(
+      `DELETE FROM business_parameters p
+        WHERE p.key = $1
+          AND NOT EXISTS (
+            SELECT 1 FROM business_parameter_versions v WHERE v.parameter_key = p.key
+          )`,
+      [SeedOriginateBasketLimit1765886400000.KEY],
+    );
+  }
+}

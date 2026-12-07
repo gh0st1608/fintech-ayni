@@ -184,6 +184,10 @@ export const TEST_ASSIGNMENT: CircleAssignmentSettings = {
   // Y el modo de siempre (COPAYNI-157): las pruebas que no hablan de la cola ven la junta que
   // nace con una persona, que es lo que hace el producto desplegado.
   originationMode: 'immediate',
+  // Y el tope por cesta en su valor de producción (COPAYNI-156): una junta abierta por persona y
+  // cesta. Se deja el real y no «sin tope» porque es la regla con la que corre el producto, y una
+  // prueba que necesite abrir dos juntas iguales tiene que decirlo.
+  maxOpenOriginatedPerBasket: 1,
   timeZone: 'America/Lima',
 };
 

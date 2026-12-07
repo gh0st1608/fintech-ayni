@@ -19,6 +19,7 @@ import {
   type MembershipPage,
   type MembershipsQuery,
   type OpenCirclesCriteria,
+  type OriginatedCirclesCriteria,
 } from '../../../application/ports/circle-repository.port';
 import {
   AlreadyMemberError,
@@ -251,6 +252,33 @@ export class TypeOrmCircleRepository implements CircleRepositoryPort {
       )
       .orderBy('circle.created_at', 'ASC')
       .addOrderBy('circle.id', 'ASC');
+  }
+
+  /**
+   * Cuántas juntas de esa cesta originó el usuario y siguen abiertas (COPAYNI-156).
+   *
+   * Las mismas dos condiciones de «abierta» que `joinable()`: no arrancó y no está llena. Lo que
+   * cambia es de quién son —`originated_by`, y no quién es miembro— y que la cesta se exige
+   * completa, porque el tope es por cesta y no por pozo parecido: un margen de emparejamiento
+   * (COPAYNI-155) decide a qué junta se dirige a alguien, no cuántas puede abrir.
+   *
+   * `originated_by::text` por lo mismo que en `joinable()`: la columna es `uuid` y los
+   * identificadores de las pruebas no lo son.
+   */
+  async countOpenOriginated(criteria: OriginatedCirclesCriteria): Promise<number> {
+    const { payout, months, cadence, startsAfter, userId } = criteria;
+    return this.circles
+      .createQueryBuilder('circle')
+      .where('circle.originated_by::text = :userId', { userId })
+      .andWhere('circle.payout_amount = :amount', { amount: payout.amount })
+      .andWhere('circle.currency = :currency', { currency: payout.currency })
+      .andWhere('circle.turns = :turns', { turns: months })
+      .andWhere('circle.cadence = :cadence', { cadence: cadence.id })
+      .andWhere('circle.starts_on > :firstAllowed', { firstAllowed: startsAfter.toString() })
+      .andWhere(
+        '(SELECT count(*) FROM circle_memberships m WHERE m.circle_id = circle.id) < circle.turns',
+      )
+      .getCount();
   }
 
   async create(circle: Circle): Promise<void> {
