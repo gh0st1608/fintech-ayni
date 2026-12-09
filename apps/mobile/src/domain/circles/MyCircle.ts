@@ -1,5 +1,6 @@
 import type { Money } from '@/domain/shared/value-objects/Money';
 
+import type { Cadence } from './MyCircleDetail';
 import type { SlotType } from './value-objects/Slot';
 
 /** `active` incluye los círculos que todavía no empezaron; `finished`, las membresías expulsadas. */
@@ -11,7 +12,10 @@ export interface MyCircle {
   circleId: string;
   status: MyCircleStatus;
   payout: Money;
+  /** Turnos de la junta, que son sus puestos y sus cuotas. No son meses fuera de la mensual. */
   months: number;
+  /** Frecuencia de los turnos (COPAYNI-120); la mensual si el backend todavía no la envía. */
+  cadence?: Cadence;
   /** Primer y último mes del círculo (YYYY-MM). */
   startsOn: string;
   endsOn: string;

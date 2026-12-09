@@ -228,10 +228,10 @@ describe('Pagar una cuota (COPAYNI-63)', () => {
         createTestContainer({ payments, cards }),
       );
 
-    it('resume la cuota: mes, junta, vencimiento y turno', async () => {
+    it('resume la cuota: junta, vencimiento y turno', async () => {
       await renderPay();
       const summary = await screen.findByTestId('pay-summary');
-      expect(summary).toHaveTextContent(/Cuota de diciembre · Junta de .*56\.?000/);
+      expect(summary).toHaveTextContent(/Junta de .*56\.?000/);
       expect(summary).toHaveTextContent(/Vence el 5 dic/);
       expect(screen.getByTestId('pay-slot')).toHaveTextContent('Turno 6 de 10');
     });

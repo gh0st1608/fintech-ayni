@@ -73,7 +73,7 @@ describe('LockScreen (COPAYNI-22)', () => {
     await renderLock(setup);
 
     await fireEvent.changeText(await screen.findByTestId('lock-passcode'), '123456');
-    await fireEvent.press(screen.getByRole('button', { name: 'Desbloquear con passcode' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Desbloquear con la clave' }));
     await waitFor(() =>
       expect(screen.getByRole('button', { name: 'Ingresar con código' })).toBeDisabled(),
     );

@@ -82,13 +82,14 @@ function DueSummary({ due }: { due: DuePayment }) {
   const { t } = useTranslation();
   const formatMoney = useFormatMoney();
   const formatDate = useFormatDate();
-  const month = formatDate(`${due.period}-01T12:00:00`, 'month');
   const date = formatDate(`${due.dueOn}T12:00:00`, 'date');
   return (
     <Card testID="pay-summary">
       <View style={styles.summary}>
         <AppText variant="caption" color={colors.neutral500}>
-          {t('payment.pay.summary', { month, payout: formatMoney(due.payout) })}
+          {/* La cuota no se nombra por su mes: la cadencia de la junta no viaja aquí y
+              el vencimiento y «Turno X de Y» ya la sitúan (COPAYNI-120). */}
+          {t('payment.pay.summary', { payout: formatMoney(due.payout) })}
         </AppText>
         <AppText variant="display" weight="semibold" testID="pay-amount">
           {formatMoney(due.amount)}

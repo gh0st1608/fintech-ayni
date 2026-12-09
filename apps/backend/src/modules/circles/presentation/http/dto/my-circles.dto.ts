@@ -4,6 +4,7 @@ import { IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-va
 
 import { type MyCirclesPage } from '../../../application/use-cases/list-my-circles.use-case';
 import { SLOT_TYPES, type SlotType } from '../../../domain/services/slot-pricing';
+import { CADENCE_IDS, type CadenceId } from '../../../domain/value-objects/cadence';
 import { MoneyResponse } from './join-config.response';
 
 const STATUSES = ['active', 'finished'] as const;
@@ -40,6 +41,14 @@ export class MyCircleResponse {
 
   @ApiProperty({ example: 10 })
   months!: number;
+
+  @ApiProperty({
+    enum: CADENCE_IDS,
+    description:
+      'Frecuencia de los turnos. Sin ella la lista no puede nombrar la cuota ni la duración: ' +
+      '`months` son turnos, no meses calendario (COPAYNI-120)',
+  })
+  cadence!: CadenceId;
 
   @ApiProperty({ example: '2026-11', description: 'Primer mes (YYYY-MM)' })
   startsOn!: string;
@@ -95,6 +104,7 @@ export class MyCirclesResponse {
         status,
         payout: MoneyResponse.from(terms.payout),
         months: terms.months,
+        cadence: terms.cadence.id,
         startsOn: terms.startsOnPeriod.toString(),
         startsOnDate: terms.startsOn.toString(),
         endsOn: terms.endsOn.toString(),

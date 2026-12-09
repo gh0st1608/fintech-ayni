@@ -67,7 +67,7 @@ describe('PayoutMethodScreen', () => {
     expect(screen.getByLabelText('Paso 4 de 4')).toBeTruthy();
     expect(await method('wallet')).toHaveAccessibleName(/Yape o Plin.*Sin costo/);
     expect(screen.queryByTestId('payout-method-prepaidCard')).toBeNull();
-    expect(screen.getByText('Puedes cambiarlo hasta antes de tu mes de cobro.')).toBeTruthy();
+    expect(screen.getByText('Puedes cambiarlo hasta antes de tu turno de cobro.')).toBeTruthy();
     expect(cta()).toBeDisabled();
   });
 
@@ -93,7 +93,7 @@ describe('PayoutMethodScreen', () => {
     expect(screen.getByTestId('draft')).toHaveTextContent('wallet');
   });
 
-  it('en el mes de payout explica que no puede cambiarlo', async () => {
+  it('en el turno de cobro explica que no puede cambiarlo', async () => {
     const { onNext } = await renderMethods({
       payoutMethods: new InMemoryPayoutMethodRepository('PEN', {
         latencyMs: 0,
@@ -105,7 +105,7 @@ describe('PayoutMethodScreen', () => {
     await fireEvent.press(cta());
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Estás en tu mes de cobro: ya no puedes cambiar el método de cobro.',
+      'Estás en tu turno de cobro: ya no puedes cambiar el método de cobro.',
     );
     expect(onNext).not.toHaveBeenCalled();
     // Elegir otro método borra el aviso.

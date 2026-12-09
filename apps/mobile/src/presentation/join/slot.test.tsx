@@ -125,12 +125,12 @@ describe('SlotScreen', () => {
     );
     expect(
       screen.getByText(
-        'Los gastos de administración se reparten en partes iguales entre tus cuotas hasta tu mes de cobro.',
+        'Los gastos de administración se reparten en partes iguales entre tus cuotas hasta tu turno de cobro.',
       ),
     ).toBeTruthy();
 
     await fireEvent.press(screen.getByRole('button', { name: 'Editar el monto a recibir' }));
-    await fireEvent.press(screen.getByRole('button', { name: 'Editar la cuota mensual' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Editar la cuota' }));
     expect(onEditPayout).toHaveBeenCalledTimes(1);
     expect(onEditInstallment).toHaveBeenCalledTimes(1);
   });
@@ -195,7 +195,7 @@ describe('SlotScreen', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Continuar con diciembre' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Ese turno acaba de ocuparse. Elige otro mes.',
+      'Ese turno acaba de ocuparse. Elige otro.',
     );
     await waitFor(async () => expect(await slot(2)).toBeDisabled());
     expect(screen.getByRole('button', { name: 'Siguiente' })).toBeDisabled();
@@ -224,9 +224,7 @@ describe('SlotScreen', () => {
 
   it('sin los pasos anteriores pide volver al paso 1', async () => {
     const { onEditPayout } = await renderSlot({ complete: false });
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      'Primero elige el monto y la cuota mensual.',
-    );
+    expect(screen.getByRole('alert')).toHaveTextContent('Primero elige el monto y la cuota.');
     await fireEvent.press(screen.getByRole('button', { name: 'Elegir el monto' }));
     expect(onEditPayout).toHaveBeenCalled();
   });

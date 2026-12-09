@@ -175,7 +175,7 @@ El flujo de unión pedía monto, duración en meses de una lista cerrada y turno
 
 Si la persona cambia la frecuencia o el monto después de elegir turnos, las opciones dependientes se recalculan: `installment-options` y `slots` se vuelven a pedir con los valores nuevos.
 
-**Pendiente de COPAYNI-119:** el contrato y el pagaré que se firman todavía no distinguen la cadencia ni llevan las fechas reales de cada vencimiento. Hasta que legal cierre las plantillas, habilitar una cadencia no mensual en producción no es posible.
+**Estado de COPAYNI-119:** el contrato y el pagaré ya distinguen la cadencia y llevan las fechas reales de cada vencimiento, y las tres cadencias están registradas en [`template-approvals.ts`](../../apps/backend/src/modules/agreements/domain/template-approvals.ts), así que habilitar una no mensual **sí es posible**. Lo que sigue pendiente es el visto bueno de Legal: las tres filas están con `basis: 'provisional-po'`, no con `'legal'` ([registro](../legal/plantillas-aprobadas.md)). Sin ninguna aprobación registrada para una cadencia, la API no arranca con ella habilitada.
 
 ### Qué círculo se ofrece (regla provisional, pending-scope R2)
 

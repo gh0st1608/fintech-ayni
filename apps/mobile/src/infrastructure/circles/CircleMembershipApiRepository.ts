@@ -116,6 +116,8 @@ const myCirclesDto = z.object({
       status: z.enum(['active', 'finished']),
       payout: moneyDto,
       months: z.number().int().positive(),
+      /** COPAYNI-120; un backend anterior no la envía y se asume mensual. */
+      cadence: z.enum(['monthly', 'biweekly', 'weekly']).optional(),
       startsOn: z.string().regex(PERIOD),
       endsOn: z.string().regex(PERIOD),
       position: z.number().int().positive(),

@@ -38,7 +38,7 @@
   "home": {
     "empty": {
       "title": "There are no open circles for you yet",
-      "description": "Choose your amount and payout month: we'll open a new circle for you.",
+      "description": "Choose your amount and payout turn: we'll open a new circle for you.",
       "join": "Join a circle"
     },
     "streak": {
@@ -85,7 +85,7 @@
       "sliderLabel": "Payout amount",
       "userLimit": "Your monthly limit allows a payout of up to {{amount}}. Upload more documents to increase it.",
       "belowMinimum": "Your monthly limit doesn't reach the minimum payout yet. Upload more documents to increase it.",
-      "info": "Your monthly pay-in is deducted automatically.",
+      "info": "Your pay-in is deducted automatically {{every}}.",
       "carousel": {
         "position": "Card {{current}} of {{total}}",
         "noInterest": {
@@ -106,12 +106,12 @@
         "title": "How does a Game’ya work?",
         "close": "Close",
         "steps": {
-          "contribute": "Every month, all members pay their installment.",
+          "contribute": "All members pay their installment {{every}}.",
           "receive": "Those installments make up the pot, which one member receives on their turn.",
-          "repeat": "It repeats every month until everyone has been paid once."
+          "repeat": "It repeats {{every}} until everyone has been paid once."
         },
         "exampleTitle": "Example",
-        "example": "In a circle of {{months}} members with a {{payout}} pot, each one pays about {{installment}} a month, plus the Admin Fees, and receives {{payout}} on their turn."
+        "example": "In a circle of {{members}} members with a {{payout}} pot, each one pays about {{installment}} {{per}}, plus the Admin Fees, and receives {{payout}} on their turn."
       }
     },
     "monthlyPayIn": {
@@ -126,13 +126,11 @@
       "editA11y": "Edit the payout amount",
       "optionsLabel": "Available pay-ins",
       "option": "{{amount}} {{per}}",
-      "optionMonths": "for {{months}} months",
       "exceedsLimit": "Exceeds your monthly pay-in limit.",
       "info": "Your installment may vary depending on your slot fees or discounts.",
       "empty": "There are no pay-ins available for this amount. Try another payout amount.",
       "missingPayout": "Choose the payout amount first.",
       "choosePayout": "Choose the amount",
-      "perMonth": "/Monthly",
       "duration": "Lasts {{days}} days",
       "endsOn": "Ends on {{date}}",
       "emptyTitle": "That amount doesn't split into exact installments",
@@ -149,7 +147,7 @@
       "question": "When do you want to receive your pot?",
       "installmentSummaryLabel": "Your installment",
       "installmentSummary": "{{amount}} {{per}} · {{turns}}",
-      "editInstallmentA11y": "Edit the monthly pay-in",
+      "editInstallmentA11y": "Edit the pay-in",
       "types": {
         "fastestPayout": "Fastest Payout",
         "lowestFees": "Lowest Fees",
@@ -162,16 +160,16 @@
         "highestReturn": "Pay-ins discount."
       },
       "typeEmpty": "There are no slots of this type in this circle.",
-      "slotsLabel": "Available months",
+      "slotsLabel": "Available turns",
       "position": "Slot {{position}}",
       "fee": "{{amount}} in fees",
       "zeroFees": "Zero Fees",
       "discount": "{{amount}} discount",
       "taken": "Taken",
-      "adminFeesInfo": "Admin Fees are split equally across your pay-ins until your payout month.",
+      "adminFeesInfo": "Admin Fees are split equally across your pay-ins until your payout turn.",
       "continueWith": "Continue with {{month}}",
-      "noLongerAvailable": "That slot was just taken. Choose another month.",
-      "missingSteps": "Choose the payout amount and the monthly pay-in first.",
+      "noLongerAvailable": "That slot was just taken. Choose another one.",
+      "missingSteps": "Choose the payout amount and the pay-in first.",
       "catchUp": "Includes {{amount}} catch-up",
       "retention": "{{amount}} withheld from the payout",
       "notAllowed": {
@@ -201,8 +199,8 @@
       "noCharge": "No Charge",
       "limit": "Limit of {{amount}} per payout",
       "notAvailable": "Not available",
-      "changeRule": "You can change it until your payout month.",
-      "changeNotAllowed": "You are in your payout month: you can no longer change the payout method.",
+      "changeRule": "You can change it until your payout turn.",
+      "changeNotAllowed": "You are in your payout turn: you can no longer change the payout method.",
       "continue": "Continue",
       "missingSteps": "Choose the amount, the monthly pay-in and your slot first.",
       "startOver": "Choose the amount",
@@ -244,7 +242,7 @@
         "payout": "You'll receive {{amount}} in {{month}} (slot {{position}} of {{months}}).",
         "firstInstallment": "Your first installment is {{amount}} in {{month}}.",
         "viewCircles": "View my circles",
-        "catchUp": "Your installments include {{amount}} to catch up on past months, until {{month}}.",
+        "catchUp": "Your installments include {{amount}} to catch up on past turns, until {{month}}.",
         "pendingSignature": "You still need to sign the contract and the promissory note. If you do not sign in time, your slot is released and offered again.",
         "sign": "Sign documents"
       },
@@ -272,9 +270,7 @@
       "finished": "Finished"
     },
     "card": {
-      "perMonth": " /month",
       "yourTurn": "Your Turn · {{month}}",
-      "duration": "{{months}} Months",
       "adminFees": "Admin Fees:",
       "joined": "Joined",
       "expelled": "Removed",
@@ -282,12 +278,12 @@
     },
     "empty": {
       "active": "Your active circles will appear here!",
-      "activeDescription": "Join a circle to start saving and choose your payout month.",
+      "activeDescription": "Join a circle to start saving and choose your payout turn.",
       "join": "Join a circle",
       "finished": "You don't have finished circles yet."
     },
     "stale": "We couldn't update your circles: {{reason}} Showing the last ones we loaded.",
-    "priceInfo": "The installment shown is this month's. It varies with your slot fees, discounts and Admin Fees.",
+    "priceInfo": "The installment shown is the current turn's. It varies with your slot fees, discounts and Admin Fees.",
     "recommended": {
       "title": "Recommended for you",
       "joinNow": "Join now",
@@ -318,19 +314,25 @@
         "turn": "Month",
         "per": "per month",
         "turns_one": "{{count}} month",
-        "turns_other": "{{count}} months"
+        "turns_other": "{{count}} months",
+        "every": "every month",
+        "perShort": "/month"
       },
       "biweekly": {
         "turn": "Fortnight",
         "per": "per fortnight",
         "turns_one": "{{count}} fortnight",
-        "turns_other": "{{count}} fortnights"
+        "turns_other": "{{count}} fortnights",
+        "every": "every fortnight",
+        "perShort": "/fortnight"
       },
       "weekly": {
         "turn": "Week",
         "per": "per week",
         "turns_one": "{{count}} week",
-        "turns_other": "{{count}} weeks"
+        "turns_other": "{{count}} weeks",
+        "every": "every week",
+        "perShort": "/week"
       }
     },
     "detail": {
@@ -587,20 +589,19 @@
       "emptyPayments": "You don't have any payment history yet.",
       "emptyPayouts": "You don't have any payouts yet.",
       "explore": "Explore Circles",
-      "forMonth": "{{month}} circle",
       "stale": "Couldn't refresh: {{reason}}",
       "kind": {
-        "installment": "Monthly installment",
+        "installment": "Installment",
         "debtSettlement": "Debt settled",
         "payout": "Payout received",
         "refund": "Refund"
       },
       "emptyDescription": "Transactions will appear here whenever you pay an installment or receive a payout.",
       "description": {
-        "installment": "You have paid for circle for the month of <month>{{month}}</month>.",
-        "debtSettlement": "You settled the debt for the month of <month>{{month}}</month>.",
-        "payout": "You received the payout for the month of <month>{{month}}</month>.",
-        "refund": "You were refunded for the month of <month>{{month}}</month>."
+        "installment": "You paid your installment for <month>{{month}}</month>.",
+        "debtSettlement": "You settled your debt for <month>{{month}}</month>.",
+        "payout": "You received your payout for <month>{{month}}</month>.",
+        "refund": "You were refunded your payment for <month>{{month}}</month>."
       }
     },
     "eligibility": {
@@ -630,12 +631,12 @@
     "settings": {
       "title": "Payment Settings",
       "deduct": "Deduct pay-in from payout",
-      "deductDescription": "In your payout month, that month's pay-in is deducted from your payout instead of being charged.",
+      "deductDescription": "In your payout turn, that turn's pay-in is deducted from your payout instead of being charged.",
       "saveError": "Couldn't save the change: {{reason}}",
       "changePayoutMethod": "Change Payout Method",
       "savedCards": "Saved Cards",
       "save": "Save",
-      "changePayoutMethodDescription": "You can change the payout method before your payout month.",
+      "changePayoutMethodDescription": "You can change the payout method before your payout turn.",
       "savedCardsDescription": "Manage your pay-in cards.",
       "payoutAccount": {
         "title": "Payout account",
@@ -698,7 +699,7 @@
       "done": "Back to payments",
       "notDue": "This installment is no longer due.",
       "back": "Back",
-      "summary": "{{month}} installment · {{payout}} circle",
+      "summary": "{{payout}} circle",
       "dueOn": "Due on {{date}}",
       "overdueOn": "In grace period · was due on {{date}}",
       "slot": "Turn {{position}} of {{slots}}",
