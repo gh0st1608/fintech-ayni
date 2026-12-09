@@ -295,7 +295,7 @@
       "description_one": "No se completaron los {{count}} turnos del pozo de {{pot}}. Estas son las condiciones nuevas.",
       "description_other": "No se completaron los {{count}} turnos del pozo de {{pot}}. Estas son las condiciones nuevas.",
       "pot": "Pozo",
-      "members": "Integrantes",
+      "members": "Miembros",
       "turn": "Tu turno",
       "installment": "Tu cuota",
       "receive": "Recibes",
