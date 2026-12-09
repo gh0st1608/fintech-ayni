@@ -1,0 +1,448 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>D16 · Elegir servicio, carrusel e ilustraciones — propuesta de diseño</title>
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600&family=Inter:wght@400;500;600&display=swap"
+    />
+    <link rel="stylesheet" href="propuestas.css" />
+  </head>
+  <body>
+    <main class="page">
+      <h1>D16 · Elegir servicio, carrusel e ilustraciones</h1>
+      <p class="lede">
+        Propuesta de diseño para <strong>D16</strong> de
+        <a href="../pending-scope.md">pending-scope</a> (COPAYNI-27, 28 y 87). El carrusel y la hoja
+        «¿Cómo funciona?» ya están construidos; lo que sigue abierto son las
+        <strong>ilustraciones</strong>, los <strong>textos finales</strong>, el destino de
+        «Learn More» y el porcentaje de <strong>cashback</strong> (R6). Tokens de
+        <code>tokens.ts</code>, tipografía <strong>Outfit</strong>. Los dibujos de aquí son SVG
+        hechos con la paleta: no son arte final, son la dirección y el sistema.
+      </p>
+
+      <div class="flag">
+        <strong>Lo primero, porque se está publicando hoy.</strong> «Elige un servicio» usa dos
+        imágenes heredadas del Figma de Marruecos:
+        <code>assets/images/join/gameya.png</code> es un <em>clipart</em> de un botón amarillo con
+        la palabra <strong>JOIN</strong> en inglés y un cursor de ratón. En una app en español,
+        para Perú, en un teléfono. No es un detalle estético: es la primera pantalla del flujo que
+        lleva al dinero.
+      </div>
+
+      <h2>1 · El sistema de ilustración</h2>
+      <p>
+        Antes de dibujar nada hace falta una regla, porque las ilustraciones van a aparecer en seis
+        sitios (este flujo, los estados vacíos de <a href="d10-estados.html">D10</a>, las ofertas y
+        metas de Home) y hoy conviven tres estilos distintos: clipart con contorno negro
+        (<code>gameya.png</code>), ilustración plana con sombras (<code>rocket.png</code>) e iconos
+        de Ionicons.
+      </p>
+      <table>
+        <thead><tr><th>Regla</th><th>Valor</th></tr></thead>
+        <tbody>
+          <tr><td>Formato</td><td><strong>SVG</strong> en el repositorio, no PNG. Escala sin peso y permite recolorear en modo oscuro.</td></tr>
+          <tr><td>Paleta</td><td>Solo tokens: <code>primary</code>, <code>primary300</code>, <code>primary100</code>, <code>success</code>, <code>streak</code> y blanco. <strong>Ningún color fuera del sistema.</strong></td></tr>
+          <tr><td>Construcción</td><td>Geométrica: círculos, rectángulos redondeados (radio ≥ 6) y arcos. Sin degradados, sin sombras, sin contorno negro.</td></tr>
+          <tr><td>Trazo</td><td>4 px sobre lienzo de 160, con extremos redondeados. Un único grosor en todo el sistema.</td></tr>
+          <tr><td>Fondo</td><td>Círculo de color suave (<code>primary100</code> o <code>success100</code>) que ancla la figura y la separa del fondo de pantalla.</td></tr>
+          <tr><td>Tamaños</td><td>160 (tarjeta de servicio y estado vacío), 120 (hoja), 56 (fila de lista). Mismo dibujo, sin detalle que se pierda al reducir.</td></tr>
+          <tr><td>Sin texto</td><td>Ninguna ilustración lleva palabras: se traducen las cadenas, no los dibujos. Es exactamente lo que rompe <code>gameya.png</code>.</td></tr>
+          <tr><td>Sin personas realistas</td><td>Figuras abstractas. Evita representar etnia, género o edad en un producto financiero comunitario.</td></tr>
+        </tbody>
+      </table>
+
+      <h3>Las dos primeras, dibujadas</h3>
+      <div class="split">
+        <figure style="flex: 0 0 auto; display: flex; gap: 24px">
+          <div style="text-align: center">
+            <svg width="176" height="176" viewBox="0 0 160 160" role="img" aria-label="Ilustración de una junta">
+              <circle cx="80" cy="80" r="66" fill="#E0E5F7" />
+              <path d="M80 26a54 54 0 1 1-38.2 15.8" fill="none" stroke="#3051BB" stroke-width="4" stroke-linecap="round" stroke-dasharray="4 12" />
+              <circle cx="80" cy="26" r="11" fill="#F05A28" />
+              <circle cx="126.8" cy="53" r="11" fill="#3051BB" />
+              <circle cx="126.8" cy="107" r="11" fill="#3051BB" />
+              <circle cx="80" cy="134" r="11" fill="#3051BB" />
+              <circle cx="33.2" cy="107" r="11" fill="#3051BB" />
+              <circle cx="33.2" cy="53" r="11" fill="#3051BB" />
+              <circle cx="80" cy="80" r="28" fill="#FFFFFF" stroke="#3051BB" stroke-width="4" />
+              <path d="M74 70h10a6 6 0 0 1 0 12h-8m-2 8v-8m0 0h12" fill="none" stroke="#3051BB" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <p style="font-size: 12px; color: #55606e; margin: 6px 0 0">junta.svg</p>
+          </div>
+          <div style="text-align: center">
+            <svg width="176" height="176" viewBox="0 0 160 160" role="img" aria-label="Ilustración de ahorro">
+              <circle cx="80" cy="80" r="66" fill="#E3F6F2" />
+              <rect x="34" y="94" width="24" height="34" rx="8" fill="#A1B2E7" />
+              <rect x="68" y="74" width="24" height="54" rx="8" fill="#3051BB" />
+              <rect x="102" y="54" width="24" height="74" rx="8" fill="#15B097" />
+              <path d="M40 58l30-10 30-14" fill="none" stroke="#15B097" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+              <circle cx="104" cy="32" r="13" fill="#FFFFFF" stroke="#15B097" stroke-width="4" />
+              <path d="M100 36l8-8M101 29v.01M107 35v.01" stroke="#15B097" stroke-width="3" stroke-linecap="round" />
+            </svg>
+            <p style="font-size: 12px; color: #55606e; margin: 6px 0 0">ahorro.svg</p>
+          </div>
+        </figure>
+        <div class="notes">
+          <h3>Qué dice cada una</h3>
+          <p>
+            <strong>junta.svg</strong>: seis puestos en círculo, uno destacado en
+            <code>streak</code> —«tu turno»—, el pozo al centro y una línea punteada que gira. En
+            un dibujo: rotación, turno propio y fondo común. Nada que traducir.
+          </p>
+          <p>
+            <strong>ahorro.svg</strong>: tres aportes que crecen y un porcentaje encima. Dice
+            acumulación y premio, que es exactamente el programa de ahorro.
+          </p>
+          <p>
+            El resto del catálogo que hace falta, con la misma regla: <code>vacio-juntas.svg</code>,
+            <code>vacio-pagos.svg</code>, <code>documento.svg</code>, <code>cobro.svg</code>,
+            <code>racha.svg</code>, <code>sin-conexion.svg</code>. Seis dibujos más, misma
+            construcción.
+          </p>
+        </div>
+      </div>
+
+      <h2>2 · «Elige un servicio» y el paso 1</h2>
+      <div class="gallery">
+        <figure>
+          <div class="phone">
+            <div class="nav"><span class="title">Elige un servicio</span></div>
+            <div class="body" style="gap: 16px">
+              <h5 class="q" style="margin-top: 6px">¿Qué te gustaría hacer?</h5>
+              <div class="card-s" style="display: flex; gap: 14px; align-items: center">
+                <svg width="72" height="72" viewBox="0 0 160 160" aria-hidden="true">
+                  <circle cx="80" cy="80" r="66" fill="#E0E5F7" />
+                  <path d="M80 26a54 54 0 1 1-38.2 15.8" fill="none" stroke="#3051BB" stroke-width="5" stroke-linecap="round" stroke-dasharray="4 12" />
+                  <circle cx="80" cy="26" r="11" fill="#F05A28" /><circle cx="126.8" cy="53" r="11" fill="#3051BB" />
+                  <circle cx="126.8" cy="107" r="11" fill="#3051BB" /><circle cx="80" cy="134" r="11" fill="#3051BB" />
+                  <circle cx="33.2" cy="107" r="11" fill="#3051BB" /><circle cx="33.2" cy="53" r="11" fill="#3051BB" />
+                  <circle cx="80" cy="80" r="28" fill="#FFF" stroke="#3051BB" stroke-width="5" />
+                </svg>
+                <div class="stack sm" style="flex: 1">
+                  <span class="t-high sb">Unirme a una junta</span>
+                  <span class="t-cap muted">
+                    Elige tu turno y recibe hasta S/ 6,000 cuando te toque.
+                  </span>
+                </div>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#726C6C" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+              </div>
+              <div class="card-s" style="display: flex; gap: 14px; align-items: center">
+                <svg width="72" height="72" viewBox="0 0 160 160" aria-hidden="true">
+                  <circle cx="80" cy="80" r="66" fill="#E3F6F2" />
+                  <rect x="34" y="94" width="24" height="34" rx="8" fill="#A1B2E7" />
+                  <rect x="68" y="74" width="24" height="54" rx="8" fill="#3051BB" />
+                  <rect x="102" y="54" width="24" height="74" rx="8" fill="#15B097" />
+                  <circle cx="104" cy="32" r="13" fill="#FFF" stroke="#15B097" stroke-width="5" />
+                </svg>
+                <div class="stack sm" style="flex: 1">
+                  <span class="t-high sb">Empezar a ahorrar</span>
+                  <span class="t-cap muted">
+                    Ahorra en cuotas hasta S/ 100,000 y recibe hasta 20 % extra al final.
+                  </span>
+                </div>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#726C6C" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+              </div>
+              <span class="foot" style="margin-top: auto">
+                ¿No sabes cuál te conviene? <strong style="color: var(--primary)">Compara los dos</strong>
+              </span>
+            </div>
+          </div>
+          <figcaption>
+            2a · Las ilustraciones reemplazan el clipart. «Empezar a ahorrar» sustituye a «Unirme a
+            un programa de ahorro»: dice la acción, no el nombre interno.
+          </figcaption>
+        </figure>
+
+        <figure>
+          <div class="phone">
+            <div class="nav">
+              <button class="back" aria-label="Volver"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0E0E0F" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg></button>
+              <span class="title">Monto a recibir</span>
+            </div>
+            <div class="stepper" role="img" aria-label="Paso 1 de 4"><span class="on"></span><span></span><span></span><span></span></div>
+            <div class="body tight">
+              <h5 class="q">¿Cuánto quieres recibir en tu turno?</h5>
+              <div class="stack sm" style="align-items: center; margin: 6px 0">
+                <span class="t-hero sb" style="color: var(--primary)">S/ 6,000</span>
+                <span class="t-cap muted">Pagarías alrededor de S/ 620 al mes</span>
+              </div>
+              <div style="height: 6px; border-radius: 999px; background: var(--secondary-200); position: relative">
+                <span style="position: absolute; left: 0; top: 0; bottom: 0; width: 72%; border-radius: 999px; background: var(--primary)"></span>
+                <span style="position: absolute; left: calc(72% - 14px); top: -11px; width: 28px; height: 28px; border-radius: 999px; background: #fff; border: 3px solid var(--primary)"></span>
+              </div>
+              <div style="display: flex; justify-content: space-between">
+                <span class="t-foot muted">S/ 500</span><span class="t-foot muted">S/ 6,000</span>
+              </div>
+              <div class="card-s" style="margin-top: 10px">
+                <div style="display: flex; gap: 10px; align-items: center">
+                  <div style="width: 36px; height: 36px; border-radius: 999px; background: var(--primary-100); display: grid; place-items: center">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#3051BB" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 8v5" /><path d="M12 16.5v.01" /><circle cx="12" cy="12" r="9" /></svg>
+                  </div>
+                  <span class="t-cap" style="flex: 1">Sin intereses</span>
+                  <span class="t-cap sb" style="color: var(--primary)">2 de 3</span>
+                </div>
+                <p class="t-cap muted" style="margin: 10px 0 0">
+                  Recibes el pozo completo. Solo pagas la comisión de administración, repartida en
+                  tus cuotas.
+                </p>
+                <div style="display: flex; gap: 6px; margin-top: 12px">
+                  <span style="width: 18px; height: 4px; border-radius: 999px; background: var(--secondary-300)"></span>
+                  <span style="width: 18px; height: 4px; border-radius: 999px; background: var(--primary)"></span>
+                  <span style="width: 18px; height: 4px; border-radius: 999px; background: var(--secondary-300)"></span>
+                </div>
+              </div>
+              <button class="btn quiet" style="height: 44px">¿Cómo funciona una junta?</button>
+              <button class="btn" style="margin-top: auto">Continuar</button>
+            </div>
+          </div>
+          <figcaption>
+            2b · Paso 1. El carrusel ya existe (COPAYNI-87): cambian los textos y se le pone la
+            cuota estimada bajo el monto, que es lo que la gente quiere saber.
+          </figcaption>
+        </figure>
+
+        <figure>
+          <div class="phone">
+            <div class="body" style="padding: 0">
+              <div style="flex: 1"></div>
+              <div class="sheet-wrap" style="flex: 0 0 auto">
+                <div class="sheet" style="max-height: 660px">
+                  <span class="grab"></span>
+                  <h5 class="t-title sb" style="margin: 0">¿Cómo funciona una junta?</h5>
+                  <div class="stack">
+                    <div style="display: flex; gap: 12px; align-items: flex-start">
+                      <span style="width: 28px; height: 28px; border-radius: 999px; background: var(--primary); color: #fff; display: grid; place-items: center; flex: 0 0 auto" class="t-cap sb">1</span>
+                      <div class="stack sm"><span class="t-body sb">Todos aportan</span><span class="t-cap muted">Cada mes, los miembros pagan su cuota.</span></div>
+                    </div>
+                    <div style="display: flex; gap: 12px; align-items: flex-start">
+                      <span style="width: 28px; height: 28px; border-radius: 999px; background: var(--primary); color: #fff; display: grid; place-items: center; flex: 0 0 auto" class="t-cap sb">2</span>
+                      <div class="stack sm"><span class="t-body sb">Uno recibe</span><span class="t-cap muted">Con esas cuotas se arma el pozo, que recibe quien tiene ese turno.</span></div>
+                    </div>
+                    <div style="display: flex; gap: 12px; align-items: flex-start">
+                      <span style="width: 28px; height: 28px; border-radius: 999px; background: var(--primary); color: #fff; display: grid; place-items: center; flex: 0 0 auto" class="t-cap sb">3</span>
+                      <div class="stack sm"><span class="t-body sb">Se repite</span><span class="t-cap muted">Hasta que todos cobran una vez. Nadie cobra dos.</span></div>
+                    </div>
+                  </div>
+                  <div class="card-s" style="background: var(--bg)">
+                    <span class="t-cap sb">Ejemplo</span>
+                    <p class="t-cap muted" style="margin: 6px 0 0">
+                      En una junta de 10 personas con un pozo de S/ 6,000, cada una aporta alrededor
+                      de S/ 620 al mes —comisión incluida— y recibe S/ 6,000 en su turno.
+                    </p>
+                  </div>
+                  <div style="display: flex; gap: 10px; align-items: center; padding: 12px 14px; border-radius: 12px; background: var(--success-100)">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#15B097" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6z" /><path d="M9 12l2 2 4-4" /></svg>
+                    <span class="t-cap" style="flex: 1">
+                      Si alguien deja de pagar, el fondo de garantía cubre su cuota y tu pozo no
+                      cambia.
+                    </span>
+                  </div>
+                  <button class="btn ghost">Leer más en la Ayuda</button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <figcaption>
+            2c · La hoja <em>es</em> el destino de «Learn More». Al final enlaza a la Ayuda (A9),
+            que es donde vive el texto largo.
+          </figcaption>
+        </figure>
+      </div>
+
+      <h2>3 · Las decisiones que faltaban</h2>
+      <table>
+        <thead><tr><th>Pendiente</th><th>Propuesta</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><strong>Destino de «Learn More»</strong></td>
+            <td>
+              La hoja «¿Cómo funciona una junta?», que ya está construida. Y dentro de la hoja, un
+              enlace a la Ayuda cuando exista (A9 / COPAYNI-83). Sin pantalla intermedia: el
+              usuario está eligiendo un monto, no leyendo documentación.
+            </td>
+          </tr>
+          <tr>
+            <td><strong>Contenido del carrusel</strong></td>
+            <td>
+              Las tres tarjetas actuales son las correctas —sin intereses, turno a tu medida, fondo
+              de garantía— porque responden a las tres dudas reales: qué me cuesta, qué elijo, qué
+              pasa si otro falla. Lo que cambia es el texto (§4).
+            </td>
+          </tr>
+          <tr>
+            <td><strong>Ilustraciones de «Elige un servicio»</strong></td>
+            <td>Las dos de §1, en SVG, con el sistema descrito. Fuera el clipart.</td>
+          </tr>
+          <tr>
+            <td><strong>Cashback (R6)</strong></td>
+            <td>
+              Se mantiene fuera del flujo de la junta —ya se quitó— y se muestra en el del ahorro
+              como una escala, no como un número suelto: <strong>5 % a 6 meses, 10 % a 12 y 20 % a
+              24</strong>, que es lo implementado. El «hasta 20 %» de la tarjeta 2a es honesto solo
+              si se dice «al final»; así está escrito.
+            </td>
+          </tr>
+          <tr>
+            <td><strong>Textos del paso 1</strong></td>
+            <td>
+              Se añade la cuota estimada bajo el monto. Hoy el usuario elige cuánto recibe sin ver
+              cuánto paga hasta el paso siguiente, y es la cifra que decide si sigue.
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="flag">
+        <strong>Dos nombres para la misma cosa.</strong> La app dice <em>junta</em> 48 veces en
+        <code>es.json</code> y <em>Game'ya</em> dos: justo en el enlace y el título de esta hoja. Es
+        el nombre marroquí del producto, heredado del Figma. La propuesta se queda con
+        <strong>junta</strong>, que es la palabra peruana y la que ya usa el resto de la app. Las
+        dos claves afectadas son <code>join.payout.howItWorks.link</code> y
+        <code>.title</code>.
+      </div>
+
+      <h2>4 · Textos finales</h2>
+      <table>
+        <thead><tr><th>Clave</th><th>Hoy</th><th>Propuesta</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><code>join.saving.title</code></td>
+            <td>Unirme a un programa de ahorro</td>
+            <td><strong>Empezar a ahorrar</strong></td>
+          </tr>
+          <tr>
+            <td><code>join.gameya.descriptionWithMax</code></td>
+            <td>Elige tu turno preferido y cualquier monto a recibir de hasta {{amount}} por junta.</td>
+            <td><strong>Elige tu turno y recibe hasta {{amount}} cuando te toque.</strong></td>
+          </tr>
+          <tr>
+            <td><code>join.saving.descriptionWithMax</code></td>
+            <td>Ahorra en cuotas hasta {{amount}} y recíbelo al final del plazo elegido, con cashback.</td>
+            <td><strong>Ahorra en cuotas hasta {{amount}} y recibe hasta 20 % extra al final.</strong></td>
+          </tr>
+          <tr>
+            <td><code>join.payout.carousel.noInterest.description</code></td>
+            <td>Recibes el pozo completo: solo pagas las Admin Fees, repartidas en tus cuotas.</td>
+            <td><strong>Recibes el pozo completo. Solo pagas la comisión de administración, repartida en tus cuotas.</strong></td>
+          </tr>
+          <tr>
+            <td><code>join.payout.carousel.guarantee.description</code></td>
+            <td>Si alguien deja de pagar, el fondo cubre su cuota y tu payout no cambia.</td>
+            <td><strong>Si alguien deja de pagar, el fondo de garantía cubre su cuota y tu pozo no cambia.</strong></td>
+          </tr>
+          <tr>
+            <td><code>join.payout.howItWorks.link</code> y <code>.title</code></td>
+            <td>¿Cómo funciona un Game'ya?</td>
+            <td><strong>¿Cómo funciona una junta?</strong></td>
+          </tr>
+          <tr>
+            <td><code>join.payout.howItWorks.steps.*</code></td>
+            <td>Tres frases sueltas</td>
+            <td><strong>Con título: «Todos aportan», «Uno recibe», «Se repite»</strong>, y la frase debajo</td>
+          </tr>
+          <tr>
+            <td><code>join.payout.estimatedInstallment</code></td>
+            <td>— (no existe)</td>
+            <td><strong>Pagarías alrededor de {{amount}} al {{period}}</strong></td>
+          </tr>
+          <tr>
+            <td><code>join.payout.howItWorks.more</code></td>
+            <td>— (no existe)</td>
+            <td><strong>Leer más en la Ayuda</strong></td>
+          </tr>
+          <tr>
+            <td><code>join.compare</code></td>
+            <td>— (no existe)</td>
+            <td><strong>¿No sabes cuál te conviene? Compara los dos</strong></td>
+          </tr>
+        </tbody>
+      </table>
+      <p style="font-size: 13px; color: #55606e">
+        «Comisión de administración» y «pozo» son parte de la revisión de tono general (M4): aquí
+        se aplican solo a las claves de D16.
+      </p>
+
+      <h2>5 · Accesibilidad</h2>
+      <ul>
+        <li>
+          Las ilustraciones son <strong>decorativas</strong>: <code>aria-hidden</code>. Lo que
+          dicen ya está en el título y la descripción de la tarjeta.
+        </li>
+        <li>
+          El carrusel no avanza solo —ya es así— y anuncia la posición («Tarjeta 2 de 3»), que ya
+          existe como <code>join.payout.carousel.position</code>.
+        </li>
+        <li>
+          Los puntos del carrusel no son botones diminutos: la navegación es el gesto, y el
+          indicador es decorativo con la posición en texto al lado.
+        </li>
+        <li>
+          El monto del slider se anuncia al soltar, no en cada paso de 500: el <code>Slider</code>
+          ya tiene <code>accessibilityValue</code>.
+        </li>
+        <li>
+          La cuota estimada va en <code>caption</code> con <code>neutral600</code>; es información,
+          no decoración, y tiene que pasar el AA.
+        </li>
+      </ul>
+
+      <h2>6 · Preguntas abiertas</h2>
+      <table>
+        <thead><tr><th>#</th><th>Pregunta</th><th>Para</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><s>D16-1</s></td>
+            <td>
+              <strong>Aprobada (PO, 2026-12-08):</strong> el sistema de ilustración de §1 queda
+              aprobado y se encargan las ocho piezas. Las dos de este documento
+              (<code>junta.svg</code> y <code>ahorro.svg</code>) sirven de patrón. Desbloquea los
+              estados vacíos de <a href="d10-estados.html">D10</a> y las metas de Home, que hoy
+              usan iconos prestados —y permite retirar
+              <code>assets/images/join/gameya.png</code>, el clipart en inglés que hoy abre el
+              flujo del dinero.
+            </td>
+            <td>PO ✓</td>
+          </tr>
+          <tr>
+            <td>D16-2</td>
+            <td>
+              ¿«Junta» como único nombre del producto, también en inglés? En <code>en.json</code>
+              habrá que decidir entre <em>junta</em> (sin traducir, como <em>tanda</em> o
+              <em>susu</em>) y <em>savings circle</em>.
+            </td>
+            <td>PO</td>
+          </tr>
+          <tr>
+            <td>D16-3</td>
+            <td>
+              La cuota estimada del paso 1 depende del turno, que todavía no se eligió. ¿Se muestra
+              la del turno medio, la más barata o un rango? La maqueta usa «alrededor de», con el
+              valor del turno medio.
+            </td>
+            <td>PO</td>
+          </tr>
+          <tr>
+            <td>R6</td>
+            <td>
+              Confirmar la escala de cashback (5 / 10 / 20 % según 6, 12 y 24 meses) y los nombres
+              de los planes, que siguen marcados como supuesto en
+              <a href="../api/savings.md">savings.md</a>.
+            </td>
+            <td>PO</td>
+          </tr>
+          <tr>
+            <td>D16-4</td>
+            <td>
+              ¿Existe la pantalla «Compara los dos»? El enlace de 2a la supone; si no se construye,
+              se quita el enlace en lugar de llevar a una hoja a medias.
+            </td>
+            <td>PO / UX</td>
+          </tr>
+        </tbody>
+      </table>
+    </main>
+  </body>
+</html>

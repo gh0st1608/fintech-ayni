@@ -1,0 +1,527 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>D10 · Estados de carga, error y vacío — propuesta de diseño</title>
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600&family=Inter:wght@400;500;600&display=swap"
+    />
+    <link rel="stylesheet" href="propuestas.css" />
+  </head>
+  <body>
+    <main class="page">
+      <h1>D10 · Estados de carga, error y vacío</h1>
+      <p class="lede">
+        Propuesta de diseño para el pendiente <strong>D10</strong> de
+        <a href="../pending-scope.md">pending-scope</a>. No es una pantalla: es el
+        <strong>sistema de estados</strong> que hoy está implementado con supuestos y resuelto
+        pantalla por pantalla —34 archivos usan <code>ActivityIndicator</code> y 33 repiten el par
+        «mensaje + Reintentar»— sin que nadie haya decidido cómo debe verse. Tokens de
+        <code>tokens.ts</code>, tipografía <strong>Outfit</strong>. Las maquetas son HTML medible.
+      </p>
+
+      <div class="flag">
+        <strong>El problema no es que falten estados: es que cada pantalla inventó el suyo.</strong>
+        Un <code>ActivityIndicator</code> centrado sobre fondo vacío en una, un texto de error a la
+        izquierda en otra, un <code>EmptyState</code> con ilustración en una tercera. Mientras el
+        Figma no los defina, cada historia nueva vuelve a decidirlo. Esta propuesta fija
+        <strong>cinco patrones</strong> y una tabla de qué pantalla usa cuál.
+      </div>
+
+      <h2>1 · Los cinco patrones</h2>
+      <table>
+        <thead>
+          <tr><th>Patrón</th><th>Cuándo</th><th>Forma</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>A · Esqueleto</strong></td>
+            <td>Primera carga de una pantalla con estructura previsible: listas, detalles, Home.</td>
+            <td>Bloques grises con la forma del contenido real. Nunca más de 1,2 s de animación.</td>
+          </tr>
+          <tr>
+            <td><strong>B · Spinner</strong></td>
+            <td>
+              Dentro de un botón o de un área menor a dos líneas: pagar, guardar, verificar un OTP.
+            </td>
+            <td>
+              <code>ActivityIndicator</code> dentro del propio control, que queda deshabilitado. El
+              <code>Button</code> ya lo soporta con <code>loading</code>.
+            </td>
+          </tr>
+          <tr>
+            <td><strong>C · Error de pantalla</strong></td>
+            <td>La carga inicial falló y no hay nada que mostrar.</td>
+            <td>Icono, causa en una frase, «Reintentar» y una salida secundaria.</td>
+          </tr>
+          <tr>
+            <td><strong>D · Error sobre datos</strong></td>
+            <td>
+              Ya había datos en pantalla y la recarga falló. <strong>Es el caso más frecuente y el
+              peor resuelto hoy.</strong>
+            </td>
+            <td>Franja sobre el contenido. Los datos viejos se quedan, marcados como no actuales.</td>
+          </tr>
+          <tr>
+            <td><strong>E · Vacío</strong></td>
+            <td>La carga fue bien y no hay nada. Se distingue «todavía no» de «no hay resultados».</td>
+            <td><code>EmptyState</code>, con acción cuando hay algo que hacer y sin ella cuando no.</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h3>La regla que ordena todo</h3>
+      <p>
+        <strong>Un error nunca borra lo que ya se veía.</strong> Si la pantalla tenía datos, el
+        fallo es una franja (D); si no los tenía, es la pantalla entera (C). Hoy varias pantallas
+        reemplazan contenido cargado por un mensaje de error, y el usuario pierde de vista su cuota
+        o su saldo por un problema de red de dos segundos.
+      </p>
+
+      <h2>2 · A · Esqueleto</h2>
+      <p>
+        Un spinner centrado dice «espera»; un esqueleto dice «espera, y esto es lo que va a
+        aparecer». En listas financieras la diferencia importa porque reduce el salto de layout
+        cuando llegan los datos.
+      </p>
+      <div class="gallery">
+        <figure>
+          <div class="phone">
+            <div class="nav"><span class="title">Mis juntas</span></div>
+            <div class="body" style="gap: 14px">
+              <div style="display: flex; gap: 8px">
+                <span class="sk" style="height: 34px; width: 92px; border-radius: 999px"></span>
+                <span class="sk" style="height: 34px; width: 92px; border-radius: 999px"></span>
+              </div>
+              <div class="card-s" style="display: flex; gap: 12px; align-items: center">
+                <span class="sk circle" style="width: 44px; height: 44px"></span>
+                <span style="flex: 1; display: flex; flex-direction: column; gap: 8px">
+                  <span class="sk title" style="width: 62%"></span>
+                  <span class="sk line" style="width: 40%"></span>
+                </span>
+              </div>
+              <div class="card-s" style="display: flex; gap: 12px; align-items: center">
+                <span class="sk circle" style="width: 44px; height: 44px"></span>
+                <span style="flex: 1; display: flex; flex-direction: column; gap: 8px">
+                  <span class="sk title" style="width: 70%"></span>
+                  <span class="sk line" style="width: 34%"></span>
+                </span>
+              </div>
+              <div class="card-s" style="display: flex; gap: 12px; align-items: center; opacity: 0.6">
+                <span class="sk circle" style="width: 44px; height: 44px"></span>
+                <span style="flex: 1; display: flex; flex-direction: column; gap: 8px">
+                  <span class="sk title" style="width: 55%"></span>
+                  <span class="sk line" style="width: 44%"></span>
+                </span>
+              </div>
+              <span class="foot" style="margin-top: auto">
+                Tres tarjetas, la tercera al 60 % de opacidad: sugiere que hay más sin prometer
+                cuántas.
+              </span>
+            </div>
+          </div>
+          <figcaption>2a · Lista. La misma altura de fila que el contenido real: cero salto.</figcaption>
+        </figure>
+
+        <figure>
+          <div class="phone">
+            <div class="nav">
+              <button class="back" aria-label="Volver"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0E0E0F" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg></button>
+              <span class="title">Detalle de la junta</span>
+            </div>
+            <div class="body" style="gap: 16px">
+              <div class="card-s" style="display: flex; flex-direction: column; gap: 10px">
+                <span class="sk line" style="width: 38%"></span>
+                <span class="sk" style="height: 30px; width: 58%; border-radius: 8px"></span>
+                <span class="sk" style="height: 8px; width: 100%; border-radius: 999px"></span>
+                <span class="sk line" style="width: 45%"></span>
+              </div>
+              <span class="sk title" style="width: 40%"></span>
+              <div class="stack sm">
+                <span class="sk block"></span>
+                <span class="sk block"></span>
+                <span class="sk block" style="opacity: 0.6"></span>
+              </div>
+            </div>
+          </div>
+          <figcaption>2b · Detalle. El bloque del pozo arriba, los turnos abajo.</figcaption>
+        </figure>
+      </div>
+
+      <h3>Reglas del esqueleto</h3>
+      <ul>
+        <li>
+          <strong>Color único:</strong> <code>neutral100</code> (<code>#E3E3E3</code>) sobre
+          <code>background</code>. Sin degradados ni brillos de barrido: un pulso de opacidad de
+          1 s, y ninguno si el sistema pide reducir movimiento.
+        </li>
+        <li>
+          <strong>Nunca por debajo de 300 ms.</strong> Si la respuesta llega antes, no se muestra:
+          un destello es peor que nada. Si pasa de 10 s, se cambia al patrón C con el texto de
+          <code>errors.timeout</code>.
+        </li>
+        <li>
+          <strong>Un solo nodo accesible</strong> por pantalla, con «Cargando…»
+          (<code>common.loading</code>, que ya existe) y <code>accessibilityLiveRegion</code>
+          educada. No se anuncia cada bloque.
+        </li>
+        <li>
+          <strong>No se usa en refrescos.</strong> Volver a una pantalla con datos en caché no borra
+          nada: se refresca por debajo (<em>stale-while-revalidate</em>, que es como ya está
+          configurado TanStack Query).
+        </li>
+      </ul>
+
+      <h2>3 · C · Error de pantalla, y D · error sobre datos</h2>
+      <p>
+        La causa se dice en una frase, en el idioma del usuario, con los mensajes que ya están en
+        <code>es.json</code> (<code>errors.network</code>, <code>timeout</code>,
+        <code>server</code>, <code>forbidden</code>, <code>not_found</code>…). Lo que se añade es
+        una forma común y, sobre todo, la distinción entre los dos casos.
+      </p>
+      <div class="gallery">
+        <figure>
+          <div class="phone">
+            <div class="nav">
+              <button class="back" aria-label="Volver"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0E0E0F" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg></button>
+              <span class="title">Detalle de la junta</span>
+            </div>
+            <div class="body" style="justify-content: center; align-items: center; text-align: center; gap: 16px">
+              <div style="width: 88px; height: 88px; border-radius: 999px; background: var(--secondary-100); display: grid; place-items: center">
+                <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#726C6C" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+                  <path d="M3 8.5a16 16 0 0 1 18 0" /><path d="M6.5 12a11 11 0 0 1 11 0" />
+                  <path d="M10 15.2a6 6 0 0 1 4 0" /><path d="M12 19v.01" /><path d="M3 3l18 18" />
+                </svg>
+              </div>
+              <div class="stack sm" style="align-items: center">
+                <h5 class="t-high sb" style="margin: 0">No pudimos cargar esta pantalla</h5>
+                <span class="t-cap muted" style="max-width: 280px">
+                  No hay conexión. Revisa tu internet e inténtalo de nuevo.
+                </span>
+              </div>
+              <div class="stack" style="align-self: stretch; margin-top: 10px">
+                <button class="btn">Reintentar</button>
+                <button class="btn quiet" style="height: 48px">Volver a mis juntas</button>
+              </div>
+            </div>
+          </div>
+          <figcaption>
+            3a · C. Título fijo + causa variable. La salida secundaria evita el callejón sin salida.
+          </figcaption>
+        </figure>
+
+        <figure>
+          <div class="phone">
+            <div style="background: var(--text); color: #fff; padding: 10px 20px; display: flex; align-items: center; gap: 10px">
+              <span class="t-cap" style="flex: 1; color: var(--bg)">Sin conexión. Lo que ves puede no estar al día.</span>
+              <span class="t-cap sb" style="color: var(--bg)">Reintentar</span>
+            </div>
+            <div class="nav"><span class="title">Mis juntas</span></div>
+            <div class="body" style="gap: 14px">
+              <div class="card-s" style="display: flex; gap: 12px; align-items: center">
+                <div style="width: 44px; height: 44px; border-radius: 999px; background: var(--primary-100); display: grid; place-items: center">
+                  <span class="t-cap sb" style="color: var(--primary)">3/10</span>
+                </div>
+                <div style="flex: 1" class="stack sm">
+                  <span class="t-body sb">Junta de S/ 6,000</span>
+                  <span class="t-foot muted">Tu turno: 7 · Cuota S/ 620</span>
+                </div>
+                <span class="chip now">Al día</span>
+              </div>
+              <div class="card-s" style="display: flex; gap: 12px; align-items: center">
+                <div style="width: 44px; height: 44px; border-radius: 999px; background: var(--primary-100); display: grid; place-items: center">
+                  <span class="t-cap sb" style="color: var(--primary)">9/12</span>
+                </div>
+                <div style="flex: 1" class="stack sm">
+                  <span class="t-body sb">Junta semanal de S/ 3,000</span>
+                  <span class="t-foot muted">Tu turno: 2 · Cobrado</span>
+                </div>
+                <span class="chip ok">Cobrado</span>
+              </div>
+              <span class="foot" style="margin-top: auto">
+                Actualizado hace 6 minutos. Los datos siguen en pantalla: el fallo es de la recarga,
+                no del contenido.
+              </span>
+            </div>
+          </div>
+          <figcaption>
+            3b · D. La franja negra ya existe (<code>OfflineBanner</code>); lo que se fija es que el
+            contenido no se borra y que se diga desde cuándo.
+          </figcaption>
+        </figure>
+      </div>
+
+      <h3>Qué cambia respecto de hoy</h3>
+      <table>
+        <thead><tr><th>Hoy</th><th>Propuesta</th></tr></thead>
+        <tbody>
+          <tr>
+            <td>El error es un <code>AppText</code> suelto más un botón «Reintentar», alineado a la izquierda y con tamaños distintos según la pantalla.</td>
+            <td>Componente <code>ErrorState</code> único: icono 88 px, título fijo, causa traducida, acción primaria y salida secundaria.</td>
+          </tr>
+          <tr>
+            <td>El icono no existe; el error de red y el del servidor se ven igual.</td>
+            <td>Tres iconos: sin señal (red y timeout), servidor (5xx), candado (403 y sesión).</td>
+          </tr>
+          <tr>
+            <td>Un fallo de recarga puede vaciar la pantalla.</td>
+            <td>Prohibido: si hay datos en caché, el fallo es franja y se muestra la antigüedad.</td>
+          </tr>
+          <tr>
+            <td>«Reintentar» reintenta solo esa consulta.</td>
+            <td>Igual, pero el de la franja reintenta <em>todas</em> las activas, como ya hace <code>OfflineBanner</code>.</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h2>4 · E · Vacío</h2>
+      <p>
+        <code>EmptyState</code> ya existe y acepta ilustración, descripción y acción. Lo que falta
+        es la decisión de producto: <strong>cuándo lleva acción y cuándo no</strong>. La regla
+        propuesta: lleva acción si el usuario puede hacer algo <em>ahora</em>; si está esperando a
+        otra cosa, no se le ofrece un botón que no resuelve nada.
+      </p>
+      <div class="gallery">
+        <figure>
+          <div class="phone short">
+            <div class="nav"><span class="title">Mis juntas</span></div>
+            <div class="body" style="justify-content: center; align-items: center; text-align: center; gap: 10px">
+              <div style="width: 120px; height: 120px; border-radius: 24px; background: var(--primary-100); display: grid; place-items: center">
+                <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="#3051BB" stroke-width="1.4" stroke-linecap="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="3" />
+                  <path d="M12 4v2" /><path d="M12 18v2" /><path d="M4 12h2" /><path d="M18 12h2" />
+                </svg>
+              </div>
+              <h5 class="t-high sb" style="margin: 10px 0 0">Todavía no estás en ninguna junta</h5>
+              <span class="t-cap muted" style="max-width: 260px">
+                Elige cuánto quieres recibir y en qué turno cobrarlo.
+              </span>
+              <button class="btn" style="margin-top: 14px">Unirme a una junta</button>
+            </div>
+          </div>
+          <figcaption>4a · «Todavía no». Hay algo que hacer: la acción es primaria.</figcaption>
+        </figure>
+
+        <figure>
+          <div class="phone short">
+            <div class="nav"><span class="title">Pagos</span></div>
+            <div class="body" style="gap: 14px">
+              <div style="display: flex; gap: 6px">
+                <span class="chip now" style="padding: 8px 14px">Cuotas</span>
+                <span class="chip free" style="padding: 8px 14px">Cobros</span>
+              </div>
+              <div style="flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; gap: 8px">
+                <div style="width: 96px; height: 96px; border-radius: 999px; background: var(--success-100); display: grid; place-items: center">
+                  <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#15B097" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+                </div>
+                <h5 class="t-high sb" style="margin: 8px 0 0">No tienes cuotas pendientes</h5>
+                <span class="t-cap muted" style="max-width: 250px">
+                  Tu próxima cuota vence el 1 de enero.
+                </span>
+              </div>
+            </div>
+          </div>
+          <figcaption>
+            4b · «Nada que hacer». Sin botón: el vacío es una buena noticia, no una tarea.
+          </figcaption>
+        </figure>
+
+        <figure>
+          <div class="phone short">
+            <div class="nav">
+              <button class="back" aria-label="Volver"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0E0E0F" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg></button>
+              <span class="title">Ayuda</span>
+            </div>
+            <div class="body" style="gap: 14px">
+              <div class="field">
+                <span class="input"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#726C6C" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg><span class="muted">retención del pozo</span></span>
+              </div>
+              <div style="flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; gap: 8px">
+                <h5 class="t-high sb" style="margin: 0">Sin resultados para «retención del pozo»</h5>
+                <span class="t-cap muted" style="max-width: 250px">
+                  Prueba con menos palabras, o escríbenos y te respondemos.
+                </span>
+                <button class="btn ghost" style="margin-top: 12px">Escribir a soporte</button>
+              </div>
+            </div>
+          </div>
+          <figcaption>
+            4c · «Sin resultados». Distinto de 4a: el filtro se nombra, y la salida es humana.
+          </figcaption>
+        </figure>
+      </div>
+
+      <h2>5 · Los dos estados transversales</h2>
+      <div class="gallery">
+        <figure>
+          <div class="phone short">
+            <div class="sheet-wrap" style="align-items: center; padding: 20px">
+              <div class="sheet" style="border-radius: 16px; max-height: none">
+                <div class="stack sm">
+                  <h5 class="t-high sb" style="margin: 0">Tu sesión expiró</h5>
+                  <span class="t-body muted">
+                    Por seguridad cerramos las sesiones inactivas. Vuelve a ingresar para continuar;
+                    nada de lo que hiciste se perdió.
+                  </span>
+                </div>
+                <button class="btn">Ingresar de nuevo</button>
+              </div>
+            </div>
+          </div>
+          <figcaption>
+            5a · Sesión expirada. Hoy el aviso aparece en la bienvenida, después de expulsar al
+            usuario; la propuesta lo dice <em>donde estaba</em> y lo devuelve ahí al volver.
+          </figcaption>
+        </figure>
+
+        <figure>
+          <div class="phone short">
+            <div class="nav">
+              <button class="back" aria-label="Volver"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0E0E0F" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg></button>
+              <span class="title">Mis documentos</span>
+            </div>
+            <div class="body" style="gap: 12px">
+              <div class="card-s" style="border: 1px solid #eec4c1; background: #fdf4f4">
+                <div style="display: flex; gap: 10px; align-items: flex-start">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#C03744" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="margin-top: 2px"><path d="M12 8v5" /><path d="M12 16.5v.01" /><circle cx="12" cy="12" r="9" /></svg>
+                  <div class="stack sm" style="flex: 1">
+                    <span class="t-body sb">DNI · Rechazado</span>
+                    <span class="t-cap" style="color: #8d2832">
+                      Faltan páginas o partes del documento: vuelve a subirlo completo.
+                    </span>
+                    <span class="t-foot muted">Revisado el 3 de diciembre</span>
+                  </div>
+                </div>
+                <button class="btn" style="margin-top: 14px; height: 48px">Volver a subirlo</button>
+              </div>
+              <div class="card-s" style="display: flex; align-items: center; gap: 10px">
+                <span class="chip warn">En revisión</span>
+                <span class="t-body" style="flex: 1">Comprobante de ingresos</span>
+                <span class="t-foot muted">1–2 días</span>
+              </div>
+              <div class="card-s" style="display: flex; align-items: center; gap: 10px">
+                <span class="chip ok">Aprobado</span>
+                <span class="t-body" style="flex: 1">Selfie</span>
+              </div>
+            </div>
+          </div>
+          <figcaption>
+            5b · Documento rechazado. El motivo viene del catálogo del back-office, no de un texto
+            libre, y la acción está en la misma tarjeta.
+          </figcaption>
+        </figure>
+      </div>
+
+      <h2>6 · Qué patrón usa cada pantalla</h2>
+      <p>
+        Inventario de lo que hay construido hoy. Sirve como lista de trabajo cuando el diseño se
+        apruebe: la columna «hoy» dice qué hay que cambiar.
+      </p>
+      <table>
+        <thead>
+          <tr><th>Pantalla</th><th>Carga</th><th>Error inicial</th><th>Vacío</th><th>Hoy</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Home</td><td>A (esqueleto de secciones)</td><td>C</td><td>E con acción</td><td>Spinner</td></tr>
+          <tr><td>Mis juntas (lista)</td><td>A</td><td>C</td><td>E con acción (4a)</td><td>Spinner + <code>EmptyState</code></td></tr>
+          <tr><td>Detalle de junta</td><td>A</td><td>C con «Volver»</td><td>—</td><td>Spinner</td></tr>
+          <tr><td>Pagos · cuotas</td><td>A</td><td>C</td><td>E sin acción (4b)</td><td>Spinner</td></tr>
+          <tr><td>Historial</td><td>A</td><td>C</td><td>E sin acción</td><td>Spinner</td></tr>
+          <tr><td>Detalle de transacción</td><td>A</td><td>C con «Volver»</td><td>—</td><td>Spinner</td></tr>
+          <tr><td>Pagar cuota</td><td>B (en el botón)</td><td>C</td><td>—</td><td>Correcto ya</td></tr>
+          <tr><td>Unirse (4 pasos)</td><td>A en el paso, B al confirmar</td><td>C con «Volver»</td><td>—</td><td>Spinner centrado</td></tr>
+          <tr><td>Documentos</td><td>A</td><td>C</td><td>E con acción</td><td>Spinner</td></tr>
+          <tr><td>Notificaciones</td><td>A</td><td>C</td><td>E sin acción</td><td>Spinner</td></tr>
+          <tr><td>Ayuda / FAQ</td><td>A</td><td>C</td><td>E «sin resultados» (4c)</td><td>Pendiente (A9)</td></tr>
+          <tr><td>Perfil</td><td>A</td><td>D (los datos de sesión ya están)</td><td>—</td><td>Spinner</td></tr>
+          <tr><td>Passcode / Seguridad</td><td>B</td><td>C</td><td>—</td><td>Spinner + texto suelto</td></tr>
+        </tbody>
+      </table>
+
+      <h2>7 · Textos</h2>
+      <p>
+        Los mensajes de causa ya existen en <code>errors.*</code> y no se tocan. Lo nuevo son los
+        títulos y las acciones, que hoy no existen o están repetidos a mano.
+      </p>
+      <table>
+        <thead><tr><th>Clave</th><th>Español</th></tr></thead>
+        <tbody>
+          <tr><td><code>states.error.title</code></td><td>No pudimos cargar esta pantalla</td></tr>
+          <tr><td><code>states.error.back</code></td><td>Volver</td></tr>
+          <tr><td><code>states.stale</code></td><td>Actualizado hace {{time}}</td></tr>
+          <tr><td><code>states.session.title</code></td><td>Tu sesión expiró</td></tr>
+          <tr><td><code>states.session.body</code></td><td>Por seguridad cerramos las sesiones inactivas. Vuelve a ingresar para continuar; nada de lo que hiciste se perdió.</td></tr>
+          <tr><td><code>states.session.action</code></td><td>Ingresar de nuevo</td></tr>
+          <tr><td><code>states.empty.circles.title</code></td><td>Todavía no estás en ninguna junta</td></tr>
+          <tr><td><code>states.empty.circles.body</code></td><td>Elige cuánto quieres recibir y en qué turno cobrarlo.</td></tr>
+          <tr><td><code>states.empty.installments.title</code></td><td>No tienes cuotas pendientes</td></tr>
+          <tr><td><code>states.empty.installments.body</code></td><td>Tu próxima cuota vence el {{date}}.</td></tr>
+          <tr><td><code>states.empty.search.title</code></td><td>Sin resultados para «{{query}}»</td></tr>
+          <tr><td><code>states.empty.search.body</code></td><td>Prueba con menos palabras, o escríbenos y te respondemos.</td></tr>
+          <tr><td><code>states.documents.rejectedAt</code></td><td>Revisado el {{date}}</td></tr>
+          <tr><td><code>states.documents.reupload</code></td><td>Volver a subirlo</td></tr>
+        </tbody>
+      </table>
+
+      <h2>8 · Accesibilidad</h2>
+      <ul>
+        <li>
+          El esqueleto es <strong>un</strong> nodo con «Cargando…». Los bloques quedan ocultos a
+          lectores de pantalla (<code>accessibilityElementsHidden</code>).
+        </li>
+        <li>
+          Los estados de error llevan <code>accessibilityRole="alert"</code> y el foco se mueve al
+          título al aparecer, para que no haya que buscarlo.
+        </li>
+        <li>
+          La franja de «sin conexión» es <code>accessibilityLiveRegion="polite"</code>: avisa sin
+          interrumpir lo que se esté leyendo. Ya está así en el código.
+        </li>
+        <li>
+          El pulso del esqueleto se desactiva con «reducir movimiento», como el carrusel de D16.
+        </li>
+        <li>
+          Los iconos de estado son decorativos: toda la información está en el texto. Ninguno es la
+          única señal de nada.
+        </li>
+      </ul>
+
+      <h2>9 · Preguntas abiertas</h2>
+      <table>
+        <thead><tr><th>#</th><th>Pregunta</th><th>Para</th></tr></thead>
+        <tbody>
+          <tr>
+            <td>Q12</td>
+            <td>
+              ¿Las ilustraciones de los estados vacíos son <strong>iconos del sistema</strong>
+              (como en estas maquetas) o ilustraciones de marca? Hoy conviven las dos cosas:
+              <code>empty-sign.png</code> y <code>rocket.png</code> son clipart heredado del Figma
+              de Marruecos. Se decide junto con D16.
+            </td>
+            <td>UX</td>
+          </tr>
+          <tr>
+            <td>Q13</td>
+            <td>
+              ¿Se muestra la antigüedad del dato («actualizado hace 6 minutos») en todas las
+              pantallas con dinero, o solo cuando hay un fallo de recarga? Mostrarlo siempre es más
+              honesto y más ruidoso.
+            </td>
+            <td>PO / UX</td>
+          </tr>
+          <tr>
+            <td>Q14</td>
+            <td>
+              Con la sesión expirada en mitad de un pago, ¿se vuelve al pago o al inicio? La
+              propuesta vuelve al pago, pero el cobro puede haber quedado en curso: hay que
+              contrastarlo con la idempotencia de D1.
+            </td>
+            <td>PO / TL</td>
+          </tr>
+        </tbody>
+      </table>
+    </main>
+  </body>
+</html>
