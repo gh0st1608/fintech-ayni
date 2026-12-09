@@ -46,7 +46,7 @@ describe('CirclesScreen', () => {
     expect(card).toHaveTextContent(/Unido/);
     expect(card).toHaveTextContent(/Tu turno · mar\.? 2090/i);
     expect(card).toHaveTextContent(/ene\.? 2090.*6 meses.*jun\.? 2090/i);
-    expect(card).toHaveTextContent(/Gastos de administración: .*1\.?800/);
+    expect(card).toHaveTextContent(/Comisión de administración: .*1\.?800/);
     // La línea de meses es decorativa (oculta al lector de pantalla): el turno 3 es el tercer mes.
     expect(
       screen.getByTestId('my-circle-c-1-month-2', { includeHiddenElements: true }),

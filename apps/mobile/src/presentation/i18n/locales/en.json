@@ -102,8 +102,8 @@
         }
       },
       "howItWorks": {
-        "link": "How does a Game’ya work?",
-        "title": "How does a Game’ya work?",
+        "link": "How does a circle work?",
+        "title": "How does a circle work?",
         "close": "Close",
         "steps": {
           "contribute": "All members pay their installment {{every}}.",

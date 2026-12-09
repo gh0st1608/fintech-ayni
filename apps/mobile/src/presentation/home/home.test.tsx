@@ -57,7 +57,7 @@ describe('HomeScreen', () => {
     expect(card).toHaveTextContent(/30\.?000/);
     expect(card).toHaveTextContent(/3\.?000.* \/mes/);
     expect(card).toHaveTextContent(/nov\.? 2026.*10 meses.*ago\.? 2027/i);
-    expect(card).toHaveTextContent(/Gastos de administración: .*3\.?600/);
+    expect(card).toHaveTextContent(/Comisión de administración: .*3\.?600/);
     expect(screen.getByTestId('recommended-r-2')).toBeTruthy();
   });
 

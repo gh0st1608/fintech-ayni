@@ -141,7 +141,7 @@ describe('PayoutAmountScreen', () => {
 
     it('"¿Cómo funciona?" abre la hoja con un ejemplo con el monto elegido', async () => {
       await renderPayout();
-      await fireEvent.press(screen.getByRole('link', { name: /Cómo funciona un Game/ }));
+      await fireEvent.press(screen.getByRole('link', { name: /Cómo funciona una junta/ }));
       const example = await screen.findByTestId('gameya-example');
       expect(example).toHaveTextContent(new RegExp(`pozo de ${text`${3_000}`.source}`));
       expect(example).toHaveTextContent(new RegExp(`alrededor de ${text`${300}`.source}`));
@@ -268,7 +268,7 @@ describe('PayoutAmountScreen', () => {
       await renderPayout({ repository: withDollars() });
       await fireEvent.press(screen.getByRole('tab', { name: 'Dólares estadounidenses' }));
       await waitFor(() => expect(amount()).toHaveTextContent(usd(800)));
-      await fireEvent.press(screen.getByRole('link', { name: /Cómo funciona un Game/ }));
+      await fireEvent.press(screen.getByRole('link', { name: /Cómo funciona una junta/ }));
       const example = await screen.findByTestId('gameya-example');
       const loose = (value: string) => new RegExp(escapeRegExp(value).replace(/\s/g, '\\s'));
       expect(example).toHaveTextContent(loose(`pozo de ${usd(800)}`));

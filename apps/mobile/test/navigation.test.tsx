@@ -120,7 +120,7 @@ describe('shell de navegación', () => {
 
     // Aceptar los términos (COPAYNI-86) y confirmar une al usuario y lleva a Mis círculos con el
     // flujo reiniciado.
-    const terms = await screen.findByRole('checkbox', { name: /Acepto los Términos del círculo/ });
+    const terms = await screen.findByRole('checkbox', { name: /Acepto los Términos de la junta/ });
     await waitFor(() => expect(terms).toBeEnabled());
     await fireEvent.press(terms);
     await fireEvent.press(await screen.findByRole('button', { name: 'Confirmar y unirme' }));

@@ -156,7 +156,7 @@ describe('NotificationsScreen', () => {
     expect(screen.getByText('¡Este mes cobras!')).toBeOnTheScreen();
     expect(screen.getByText('Verificamos tu DNI.')).toBeOnTheScreen();
 
-    fireEvent.press(screen.getByRole('tab', { name: 'Círculos' }));
+    fireEvent.press(screen.getByRole('tab', { name: 'Juntas' }));
     await waitFor(() => expect(screen.queryByText('Tu cuota vence pronto')).toBeNull());
     expect(screen.getByText('Nuevo miembro en tu junta')).toBeOnTheScreen();
   });

@@ -75,7 +75,7 @@ async function renderConfirm({
   return { ...view, ...handlers, circleMembership, ids: test.adapters.ids };
 }
 
-const TERMS = 'Acepto los Términos del círculo, la política de pagos y la política de mora.';
+const TERMS = 'Acepto los Términos de la junta, la política de pagos y la política de mora.';
 
 /** Acepta los términos (si no lo están) y devuelve el botón de confirmar. */
 async function submit() {
@@ -115,7 +115,7 @@ describe('JoinConfirmScreen', () => {
         }),
       );
       await fireEvent.press(await submit());
-      expect(await screen.findByText(/Los términos del círculo cambiaron/)).toBeTruthy();
+      expect(await screen.findByText(/Los términos de la junta cambiaron/)).toBeTruthy();
     });
   });
 
