@@ -54,7 +54,9 @@ La columna «no se dice» no es estilo: cada una de esas palabras aparece hoy en
 
 ## 3. Cambios propuestos
 
-### 3.1 Terminología inconsistente
+### 3.1 Terminología inconsistente — **hecho** (2026-12-09)
+
+Las seis están aplicadas en `es.json`. Cinco se hicieron en el PR #83 del 9/12; «Integrantes» → «Miembros» se quedó fuera de ese PR y se aplicó al cerrar el diseño, con sus dos pruebas.
 
 | Clave                                | Hoy                                                                          | Propuesta                                                                   |
 | ------------------------------------ | ---------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
@@ -65,7 +67,9 @@ La columna «no se dice» no es estilo: cada una de esas palabras aparece hoy en
 | `join.slot.adminFeesInfo`            | Los **gastos de administración** se reparten…                                | La **comisión de administración** se reparte…                               |
 | `circles.priceInfo`                  | …los descuentos y los **gastos de administración**                           | …los descuentos y la **comisión de administración**                         |
 
-### 3.2 Anglicismos visibles
+### 3.2 Anglicismos visibles — **hecho**, menos «cashback»
+
+Aplicadas todas salvo las cinco de `cashback`, que dependen de **M4-1** (§6). Dos salvedades de lo aplicado: `join.payout.carousel.guarantee.description` quedó en «el fondo cubre su cuota», sin el «de garantía» que proponía la tabla; y el PR arrastró además `join.confirm.info` y `join.confirm.adminFees` («Gastos de administración:» → «Comisión de administración:»), que no estaban aquí pero decían lo mismo mal.
 
 | Clave                                              | Hoy                                                                  | Propuesta                                                                        |
 | -------------------------------------------------- | -------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
@@ -174,7 +178,7 @@ a pulso.
 
 ## Siguiente paso
 
-1. ~~Cerrar M4-2~~ **hecha**; §3.3 **hecha**. Queda **M4-1** (cashback) y **M4-3** («junta» en inglés), que se solapa con D16-2.
-2. Aplicar §3.1 y §3.2 (14 cadenas, sin dependencias): son correcciones, no decisiones. Las de `howItWorks` y el carrusel van con D16, ya aprobado.
+1. ~~Cerrar M4-2~~ **hecha**; §3.3 **hecha**; ~~§3.1 y §3.2~~ **hechas** (2026-12-09). Queda **M4-1** (cashback) y **M4-3** («junta» en inglés), que se solapa con D16-2.
+2. **Reflejarlo en el Figma cuando cambie un texto.** Al cerrar el diseño, el archivo decía todavía «passcode» en cinco sitios porque M4-2 se aplicó solo a la app. El archivo copia de `es.json` (F6-4), así que un cambio de texto no está terminado hasta que pasa por los dos sitios.
 3. Añadir el test del glosario y el de paridad (§5). La paridad ya se comprobó a mano en este cambio; el test la deja fija.
 4. Si algún día el historial de movimientos tiene que nombrar la frecuencia de cada cuota, añadir `cadence` a `Transaction` y a `DuePayment` en el backend. No es urgente: hoy ninguna pantalla miente sin él.

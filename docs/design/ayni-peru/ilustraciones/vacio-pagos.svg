@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160" role="img" aria-label="Todavía no tienes movimientos">
+  <circle cx="80" cy="80" r="66" fill="#E0E5F7" />
+  <rect x="36" y="42" width="88" height="76" rx="14" fill="#FFFFFF" stroke="#A1B2E7" stroke-width="4" stroke-linecap="round" stroke-dasharray="4 12" />
+  <circle cx="58" cy="66" r="7" fill="#A1B2E7" />
+  <rect x="72" y="63" width="34" height="6" rx="3" fill="#A1B2E7" />
+  <circle cx="58" cy="90" r="7" fill="#E0E5F7" />
+  <rect x="72" y="87" width="22" height="6" rx="3" fill="#E0E5F7" />
+</svg>

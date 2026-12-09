@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160" role="img" aria-label="Todavía no estás en ninguna junta">
+  <circle cx="80" cy="80" r="66" fill="#E0E5F7" />
+  <circle cx="80" cy="80" r="54" fill="none" stroke="#A1B2E7" stroke-width="4" stroke-linecap="round" stroke-dasharray="4 12" />
+  <circle cx="80" cy="26" r="11" fill="#FFFFFF" stroke="#A1B2E7" stroke-width="4" />
+  <circle cx="126.8" cy="53" r="11" fill="#FFFFFF" stroke="#A1B2E7" stroke-width="4" />
+  <circle cx="126.8" cy="107" r="11" fill="#FFFFFF" stroke="#A1B2E7" stroke-width="4" />
+  <circle cx="80" cy="134" r="11" fill="#FFFFFF" stroke="#A1B2E7" stroke-width="4" />
+  <circle cx="33.2" cy="107" r="11" fill="#FFFFFF" stroke="#A1B2E7" stroke-width="4" />
+  <circle cx="33.2" cy="53" r="11" fill="#FFFFFF" stroke="#A1B2E7" stroke-width="4" />
+  <circle cx="80" cy="80" r="28" fill="#FFFFFF" stroke="#3051BB" stroke-width="4" />
+  <path d="M80 68v24M68 80h24" fill="none" stroke="#3051BB" stroke-width="4" stroke-linecap="round" />
+</svg>
