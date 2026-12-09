@@ -25,6 +25,12 @@ export const colors = {
   streak: '#F05A28',
   streak100: '#FFEDE5',
   error: '#C03744',
+  /** Superficie de una tarjeta en estado rechazado (D4 · 6, D10 · 5b). */
+  errorSurface: '#FDF4F4',
+  /** Borde de esa misma tarjeta. */
+  errorBorder: '#EEC4C1',
+  /** Texto sobre `errorSurface`: 7,9:1, frente a 5,0:1 de `error`. */
+  onErrorSurface: '#8D2832',
   textPrimary: '#0E0E0F',
   black: '#0A0A0B',
   /** Fondo oscuro del onboarding (55:10710). */
@@ -32,6 +38,15 @@ export const colors = {
   background: '#FAFAFA',
   surface: '#FFFFFF',
   onPrimary: '#FFFFFF',
+  /**
+   * Texto sobre las superficies suaves. `success` sobre `success100` da 2,45:1 y `streak` sobre
+   * `streak100`, 2,99:1: ninguno llega al AA de 4,5:1, así que las etiquetas necesitan su propio
+   * tono. `primary` sobre `primary100` ya pasa (5,5:1); `onPrimary100` existe para que las tres
+   * sigan la misma regla.
+   */
+  onPrimary100: '#253F93',
+  onSuccess100: '#0B6B5D',
+  onStreak100: '#9C3608',
   /** Fondo detrás de hojas inferiores y diálogos (negro base al 40%). */
   overlay: 'rgba(10, 10, 11, 0.4)',
   /** Aviso de error sobre fondo oscuro (color de error al 20%). */
