@@ -224,9 +224,14 @@ function PayoutPicker({
             {t('join.payout.userLimit', { amount: format(range.max.amount) })}
           </AppText>
         )}
-        <InfoBanner message={t('join.payout.info')} illustration={ROCKET} />
+        <InfoBanner
+          message={t('join.payout.info', {
+            every: t(`circles.cadences.${draft.cadence}.every`),
+          })}
+          illustration={ROCKET}
+        />
         {/* Diseño D16 aprobado (COPAYNI-87): qué es un Game'ya, con el monto elegido. */}
-        <GameyaIntro payout={amount} />
+        <GameyaIntro payout={amount} cadence={draft.cadence} />
       </ScrollView>
       <Button
         label={t('join.next')}

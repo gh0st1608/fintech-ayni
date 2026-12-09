@@ -235,5 +235,12 @@ describe('Unión por cadencia (COPAYNI-116)', () => {
     const turns = detail.body.data.turns as { turn: number; payoutOn: string }[];
     expect(turns).toHaveLength(4);
     expect(new Set(turns.map(({ payoutOn }) => payoutOn)).size).toBe(4);
+
+    // La lista la lleva también: sin la cadencia la app nombra la cuota y la duración en meses,
+    // y `months` son turnos (COPAYNI-120).
+    const mine = await get(token, '/v1/me/circles?status=active', 'weekly').expect(200);
+    expect(mine.body.data.items).toEqual(
+      expect.arrayContaining([expect.objectContaining({ circleId, cadence: 'weekly', months: 4 })]),
+    );
   });
 });

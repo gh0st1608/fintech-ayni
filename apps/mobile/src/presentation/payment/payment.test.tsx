@@ -98,21 +98,17 @@ describe('PaymentHistoryScreen (COPAYNI-41)', () => {
     return { onExploreCircles };
   }
 
-  it('lista los pagos con monto y mes del círculo, y los cobros en su pestaña', async () => {
+  it('lista los pagos con su monto y su fecha, y los cobros en su pestaña', async () => {
     await renderHistory(
       new InMemoryPaymentRepository('PEN', { latencyMs: 0, withDuePayments: true }),
     );
     const installment = await screen.findByTestId('transaction-t-2');
     expect(installment).toHaveTextContent(/5\.?600/);
-    expect(installment).toHaveTextContent(/Pagaste la junta del mes de nov\.? 2026/i);
-    expect(screen.getByTestId('transaction-t-1')).toHaveTextContent(
-      /Saldaste la deuda|Deuda saldada/,
-    );
+    expect(installment).toHaveTextContent(/Pagaste tu cuota de nov\.? 2026/i);
+    expect(screen.getByTestId('transaction-t-1')).toHaveTextContent(/Saldaste tu deuda/);
 
     await fireEvent.press(screen.getByRole('tab', { name: 'Cobros' }));
-    expect(await screen.findByTestId('transaction-t-3')).toHaveTextContent(
-      /Recibiste el pozo|Pozo recibido/,
-    );
+    expect(await screen.findByTestId('transaction-t-3')).toHaveTextContent(/Recibiste tu pozo/);
     expect(screen.queryByTestId('transaction-t-2')).toBeNull();
   });
 

@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 
+import type { Cadence } from '@/domain/circles/MyCircleDetail';
 import { Money } from '@/domain/shared/value-objects/Money';
 import { useFormatMoney } from '@/presentation/formatters/formatMoney';
 import { AppText } from '@/presentation/shared/components/AppText';
@@ -24,8 +25,11 @@ const CARDS = [
   { key: 'guarantee', icon: 'shield-checkmark-outline' },
 ] as const;
 
-/** Duración del ejemplo de "¿Cómo funciona?": la del Figma (10 meses). */
-const EXAMPLE_MONTHS = 10;
+/**
+ * Turnos del ejemplo de "¿Cómo funciona?": los del Figma (10). Son turnos y no meses, porque son
+ * tantos como miembros tiene la junta, y fuera de la mensual no caen uno por mes (COPAYNI-120).
+ */
+const EXAMPLE_TURNS = 10;
 const CYCLE_STEPS = ['contribute', 'receive', 'repeat'] as const;
 
 /**
@@ -33,7 +37,7 @@ const CYCLE_STEPS = ['contribute', 'receive', 'repeat'] as const;
  * que se desliza a mano (nunca solo, así respeta "reducir movimiento") y la hoja "¿Cómo funciona
  * un Game'ya?" con un ejemplo en la moneda del círculo.
  */
-export function GameyaIntro({ payout }: { payout: Money }) {
+export function GameyaIntro({ payout, cadence }: { payout: Money; cadence: Cadence }) {
   const { t } = useTranslation();
   const [page, setPage] = useState(0);
   const [width, setWidth] = useState(0);
@@ -100,23 +104,32 @@ export function GameyaIntro({ payout }: { payout: Money }) {
         </AppText>
         <Ionicons name="chevron-forward" size={16} color={colors.primary} />
       </Pressable>
-      <HowItWorksSheet payout={payout} visible={open} onClose={() => setOpen(false)} />
+      <HowItWorksSheet
+        payout={payout}
+        cadence={cadence}
+        visible={open}
+        onClose={() => setOpen(false)}
+      />
     </View>
   );
 }
 
 function HowItWorksSheet({
   payout,
+  cadence,
   visible,
   onClose,
 }: {
   payout: Money;
+  cadence: Cadence;
   visible: boolean;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
   const formatMoney = useFormatMoney();
-  const installment = Money.of(Math.round(payout.amount / EXAMPLE_MONTHS), payout.currency);
+  const installment = Money.of(Math.round(payout.amount / EXAMPLE_TURNS), payout.currency);
+  // El ciclo se cuenta en la frecuencia de la junta que se está armando, no en meses.
+  const every = t(`circles.cadences.${cadence}.every`);
   return (
     <BottomSheet
       visible={visible}
@@ -133,7 +146,9 @@ function HowItWorksSheet({
                 {index + 1}
               </AppText>
             </View>
-            <AppText style={styles.stepText}>{t(`join.payout.howItWorks.steps.${step}`)}</AppText>
+            <AppText style={styles.stepText}>
+              {t(`join.payout.howItWorks.steps.${step}`, { every })}
+            </AppText>
           </View>
         ))}
         <View style={styles.example} testID="gameya-example">
@@ -142,7 +157,8 @@ function HowItWorksSheet({
             {t('join.payout.howItWorks.example', {
               payout: formatMoney(payout, { trimZeroDecimals: true }),
               installment: formatMoney(installment, { trimZeroDecimals: true }),
-              months: EXAMPLE_MONTHS,
+              per: t(`circles.cadences.${cadence}.per`),
+              members: EXAMPLE_TURNS,
             })}
           </AppText>
         </View>

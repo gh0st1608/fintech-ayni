@@ -204,18 +204,21 @@ function JoinedCircleCard({
   const formatDate = useFormatDate();
   const money = (amount: Money) => formatMoney(amount, { trimZeroDecimals: true });
   const monthYear = (period: string) => formatDate(periodDate(period), 'monthYear');
+  // Los turnos de la junta no son meses fuera de la mensual (COPAYNI-120): la tarjeta decía
+  // «/mes · 12 meses» también en una semanal. Un backend anterior no manda la cadencia.
+  const cadence = circle.cadence ?? 'monthly';
 
   return (
     <CircleCard
       totalAmount={money(circle.payout)}
       installmentAmount={money(installmentFor(circle, currentPeriod()))}
-      installmentPeriod={t('circles.card.perMonth')}
+      installmentPeriod={` ${t(`circles.cadences.${cadence}.perShort`)}`}
       months={circle.months}
       turnIndex={circle.position - 1}
       turnLabel={t('circles.card.yourTurn', { month: monthYear(circle.payoutPeriod) })}
       startLabel={monthYear(circle.startsOn)}
       endLabel={monthYear(circle.endsOn)}
-      durationLabel={t('circles.card.duration', { months: circle.months })}
+      durationLabel={t(`circles.cadences.${cadence}.turns`, { count: circle.months })}
       feesLabel={t('circles.card.adminFees')}
       feesAmount={money(circle.adminFee)}
       badge={t(circle.expelled ? 'circles.card.expelled' : 'circles.card.joined')}

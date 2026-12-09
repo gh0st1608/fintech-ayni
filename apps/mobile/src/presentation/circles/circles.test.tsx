@@ -54,6 +54,20 @@ describe('CirclesScreen', () => {
     expect(screen.queryByTestId('my-circle-terminado')).toBeNull();
   });
 
+  it('una junta semanal no dice «/mes» ni «meses» en su tarjeta (COPAYNI-120)', async () => {
+    await renderCircles(
+      new InMemoryCircleMembershipRepository({
+        latencyMs: 0,
+        circles: [myCircle({ ...future('c-semanal'), cadence: 'weekly' })],
+      }),
+    );
+
+    const card = await screen.findByTestId('my-circle-c-semanal');
+    expect(card).toHaveTextContent(/5\.?600.* \/semana/);
+    expect(card).toHaveTextContent(/6 semanas/);
+    expect(card).not.toHaveTextContent(/\/mes|6 meses/);
+  });
+
   it('Finished muestra los finalizados', async () => {
     await renderCircles(
       new InMemoryCircleMembershipRepository({ latencyMs: 0, circles: [future('c-1'), finished] }),

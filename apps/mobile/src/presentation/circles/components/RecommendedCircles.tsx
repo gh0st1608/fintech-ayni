@@ -109,16 +109,18 @@ function RecommendedCard({
   const monthYear = (period: string) => formatDate(periodDate(period), 'monthYear');
   // Una vacante de un círculo en curso (COPAYNI-59): se muestra su turno y se piden sus slots.
   const [vacancy] = circle.vacancies;
+  // La frecuencia la pone la junta, no el calendario (COPAYNI-120). Un backend anterior no la manda.
+  const cadence = circle.cadence ?? 'monthly';
 
   return (
     <CircleCard
       totalAmount={money(circle.payout)}
       installmentAmount={money(circle.baseInstallment)}
-      installmentPeriod={t('circles.card.perMonth')}
+      installmentPeriod={` ${t(`circles.cadences.${cadence}.perShort`)}`}
       months={circle.months}
       startLabel={monthYear(circle.startsOn)}
       endLabel={monthYear(circle.endsOn)}
-      durationLabel={t('circles.card.duration', { months: circle.months })}
+      durationLabel={t(`circles.cadences.${cadence}.turns`, { count: circle.months })}
       feesLabel={t('circles.card.adminFees')}
       feesAmount={money(circle.adminFee)}
       {...(vacancy && {

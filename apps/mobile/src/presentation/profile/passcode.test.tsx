@@ -44,14 +44,14 @@ describe('PasscodeScreen (COPAYNI-23)', () => {
     await fill('passcode-confirm', '123456');
     await fireEvent.press(screen.getByRole('button', { name: 'Guardar' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Passcode incorrecto. Te quedan 4 intentos.',
+      'Clave incorrecta. Te quedan 4 intentos.',
     );
     expect(passcodes.value).toBe('111111');
   });
 
   it.each([
-    ['123', '123', 'El passcode debe tener 6 dígitos.'],
-    ['123456', '654321', 'Los passcodes no coinciden.'],
+    ['123', '123', 'La clave debe tener 6 dígitos.'],
+    ['123456', '654321', 'Las claves no coinciden.'],
   ])('valida antes de enviar: %s / %s', async (next, confirmation, message) => {
     const passcodes = repository();
     await renderWithProviders(
@@ -90,15 +90,15 @@ describe('Passcode en la pantalla de bloqueo', () => {
   it('desbloquea con el passcode correcto', async () => {
     await renderWithProviders(<Gate />, lockedSetup(repository('123456')));
     await fill('lock-passcode', '123456');
-    await fireEvent.press(screen.getByRole('button', { name: 'Desbloquear con passcode' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Desbloquear con la clave' }));
     await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('authenticated'));
   });
 
   it('un passcode incorrecto no desbloquea', async () => {
     await renderWithProviders(<Gate />, lockedSetup(repository('123456')));
     await fill('lock-passcode', '000000');
-    await fireEvent.press(screen.getByRole('button', { name: 'Desbloquear con passcode' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent(/Passcode incorrecto/);
+    await fireEvent.press(screen.getByRole('button', { name: 'Desbloquear con la clave' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Clave incorrecta/);
     expect(screen.getByTestId('status')).toHaveTextContent('locked');
   });
 

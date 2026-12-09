@@ -26,7 +26,7 @@ describe('Detalle de un movimiento (D8, COPAYNI-78)', () => {
   it('un pago de cuota: monto en negativo, junta, turno, fecha y número de operación', async () => {
     await renderDetail('payment', 't-2');
     expect(await screen.findByTestId('transaction-amount')).toHaveTextContent(/^− .*5\.?600/);
-    expect(screen.getByText('Cuota mensual')).toBeTruthy();
+    expect(screen.getByText('Cuota')).toBeTruthy();
     const rows = screen.getByTestId('transaction-rows');
     expect(rows).toHaveTextContent(/Estado.*Completado/);
     expect(rows).toHaveTextContent(/Junta.*Junta de .*30\.?000/);

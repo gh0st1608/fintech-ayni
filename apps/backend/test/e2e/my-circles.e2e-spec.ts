@@ -68,6 +68,7 @@ describe('GET /v1/me/circles', () => {
       status: 'active',
       payout: { amount: 7_200_000, currency: 'PEN' },
       months: 6,
+      cadence: 'monthly',
       startsOn: startsOn.toString(),
       endsOn: startsOn.addMonths(5).toString(),
       position: 6,
