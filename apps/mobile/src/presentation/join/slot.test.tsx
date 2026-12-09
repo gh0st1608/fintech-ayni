@@ -125,7 +125,7 @@ describe('SlotScreen', () => {
     );
     expect(
       screen.getByText(
-        'Los gastos de administración se reparten en partes iguales entre tus cuotas hasta tu turno de cobro.',
+        'La comisión de administración se reparte en partes iguales entre tus cuotas hasta tu turno de cobro.',
       ),
     ).toBeTruthy();
 

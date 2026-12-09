@@ -125,7 +125,7 @@ describe('Permisos por dominio y por retroactividad (COPAYNI-141)', () => {
       expect(canProposeParameter(parameterDefinition('LATE_FEE_BPS')!, ['operations'])).toBe(false);
     });
 
-    it('los gastos de administración son de precio, no de catálogo', () => {
+    it('la comisión de administración es de precio, no de catálogo', () => {
       expect(domainOf('ADMIN_FEE_BPS')).toBe('pricing');
       expect(canProposeParameter(parameterDefinition('ADMIN_FEE_BPS')!, ['operations'])).toBe(
         false,

@@ -90,7 +90,7 @@
         "position": "Tarjeta {{current}} de {{total}}",
         "noInterest": {
           "title": "Sin intereses",
-          "description": "Recibes el pozo completo: solo pagas las Admin Fees, repartidas en tus cuotas."
+          "description": "Recibes el pozo completo: solo pagas la comisión de administración, repartida en tus cuotas."
         },
         "yourTurn": {
           "title": "Turno a tu medida",
@@ -98,12 +98,12 @@
         },
         "guarantee": {
           "title": "Fondo de garantía",
-          "description": "Si alguien deja de pagar, el fondo cubre su cuota y tu payout no cambia."
+          "description": "Si alguien deja de pagar, el fondo cubre su cuota y tu pozo no cambia."
         }
       },
       "howItWorks": {
-        "link": "¿Cómo funciona un Game’ya?",
-        "title": "¿Cómo funciona un Game’ya?",
+        "link": "¿Cómo funciona una junta?",
+        "title": "¿Cómo funciona una junta?",
         "close": "Cerrar",
         "steps": {
           "contribute": "Todos los miembros pagan su cuota {{every}}.",
@@ -111,7 +111,7 @@
           "repeat": "Se repite {{every}} hasta que todos cobran una vez."
         },
         "exampleTitle": "Ejemplo",
-        "example": "En una junta de {{members}} miembros con un pozo de {{payout}}, cada uno aporta alrededor de {{installment}} {{per}}, más las Admin Fees, y cobra {{payout}} en su turno."
+        "example": "En una junta de {{members}} miembros con un pozo de {{payout}}, cada uno aporta alrededor de {{installment}} {{per}}, más la comisión de administración, y cobra {{payout}} en su turno."
       }
     },
     "monthlyPayIn": {
@@ -166,7 +166,7 @@
       "zeroFees": "Sin costo adicional",
       "discount": "{{amount}} de descuento",
       "taken": "Ocupado",
-      "adminFeesInfo": "Los gastos de administración se reparten en partes iguales entre tus cuotas hasta tu turno de cobro.",
+      "adminFeesInfo": "La comisión de administración se reparte en partes iguales entre tus cuotas hasta tu turno de cobro.",
       "continueWith": "Continuar con {{month}}",
       "noLongerAvailable": "Ese turno acaba de ocuparse. Elige otro.",
       "missingSteps": "Primero elige el monto y la cuota.",
@@ -216,7 +216,7 @@
       "slotValue": "{{month}} · Turno {{position}} · {{type}}",
       "editSlotA11y": "Editar el turno de cobro",
       "editPayoutMethodA11y": "Editar el método de cobro",
-      "info": "Al confirmar reservas tu turno. Las cuotas finales incluyen el costo por turno, los descuentos y los gastos de administración.",
+      "info": "Al confirmar reservas tu turno. Las cuotas finales incluyen el costo por turno, los descuentos y la comisión de administración.",
       "submit": "Confirmar y unirme",
       "missingSteps": "Primero completa los cuatro pasos: monto, cuota, turno y método de cobro.",
       "errors": {
@@ -228,7 +228,7 @@
         "memberBlocked": "Fuiste expulsado de una junta por no pagar una cuota. Paga lo vencido más el cargo por mora ({{amount}}) para unirte a otra.",
         "memberBlockedNoAmount": "Fuiste expulsado de una junta por no pagar una cuota. Paga lo vencido más el cargo por mora para unirte a otra.",
         "slotNotAllowed": "Todavía no puedes tomar ese tipo de turno. Elige otro.",
-        "termsOutdated": "Los términos del círculo cambiaron. Revísalos y acéptalos de nuevo para unirte.",
+        "termsOutdated": "Los términos de la junta cambiaron. Revísalos y acéptalos de nuevo para unirte.",
         "monthlyLimitExceededDetail": "En {{month}} tus cuotas se pasan de tu límite mensual en {{amount}}."
       },
       "actions": {
@@ -247,7 +247,7 @@
         "sign": "Firmar documentos"
       },
       "retention": "Se retendrán {{amount}} de tu pozo para pagar automáticamente tus últimas {{count}} cuotas.",
-      "acceptTerms": "Acepto los Términos del círculo, la política de pagos y la política de mora.",
+      "acceptTerms": "Acepto los Términos de la junta, la política de pagos y la política de mora.",
       "netPayout": "Recibes en {{month}}"
     },
     "currency": {
@@ -271,7 +271,7 @@
     },
     "card": {
       "yourTurn": "Tu turno · {{month}}",
-      "adminFees": "Gastos de administración:",
+      "adminFees": "Comisión de administración:",
       "joined": "Unido",
       "expelled": "Expulsado",
       "viewDetailA11y": "Ver el detalle de la junta de {{amount}}"
@@ -283,7 +283,7 @@
       "finished": "Todavía no tienes juntas finalizadas."
     },
     "stale": "No pudimos actualizar tus juntas: {{reason}} Te mostramos lo último que cargamos.",
-    "priceInfo": "La cuota es la del turno en curso. Varía según el costo por turno, los descuentos y los gastos de administración.",
+    "priceInfo": "La cuota es la del turno en curso. Varía según el costo por turno, los descuentos y la comisión de administración.",
     "recommended": {
       "title": "Recomendados para ti",
       "joinNow": "Únete ahora",
@@ -352,7 +352,7 @@
       "yourTurn": "Tu turno",
       "turnValue": "{{unit}} {{turn}} · {{date}}",
       "yourInstallment": "Tu cuota",
-      "retention": "Retención de tu payout",
+      "retention": "Retención de tu pozo",
       "nextDue": "Próximo vencimiento",
       "nothingDue": "Estás al día",
       "pay": "Pagar {{amount}}",
@@ -952,7 +952,7 @@
     "tabs": {
       "all": "Todas",
       "payments": "Pagos",
-      "circles": "Círculos"
+      "circles": "Juntas"
     },
     "groups": {
       "today": "Hoy",
