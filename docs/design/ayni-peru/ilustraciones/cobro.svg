@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160" role="img" aria-label="Recibes tu pozo">
+  <circle cx="80" cy="80" r="66" fill="#E3F6F2" />
+  <circle cx="80" cy="42" r="16" fill="#FFFFFF" stroke="#15B097" stroke-width="4" />
+  <path d="M80 64v22" fill="none" stroke="#15B097" stroke-width="4" stroke-linecap="round" />
+  <path d="M70 76l10 10 10-10" fill="none" stroke="#15B097" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M42 94v20a12 12 0 0 0 12 12h52a12 12 0 0 0 12-12V94" fill="none" stroke="#3051BB" stroke-width="4" stroke-linecap="round" />
+</svg>

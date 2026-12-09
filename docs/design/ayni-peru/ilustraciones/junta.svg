@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160" role="img" aria-label="Una junta: seis turnos y el pozo al centro">
+  <circle cx="80" cy="80" r="66" fill="#E0E5F7" />
+  <path d="M80 26a54 54 0 1 1-38.2 15.8" fill="none" stroke="#3051BB" stroke-width="4" stroke-linecap="round" stroke-dasharray="4 12" />
+  <circle cx="80" cy="26" r="11" fill="#F05A28" />
+  <circle cx="126.8" cy="53" r="11" fill="#3051BB" />
+  <circle cx="126.8" cy="107" r="11" fill="#3051BB" />
+  <circle cx="80" cy="134" r="11" fill="#3051BB" />
+  <circle cx="33.2" cy="107" r="11" fill="#3051BB" />
+  <circle cx="33.2" cy="53" r="11" fill="#3051BB" />
+  <circle cx="80" cy="80" r="28" fill="#FFFFFF" stroke="#3051BB" stroke-width="4" />
+  <path d="M74 70h10a6 6 0 0 1 0 12h-8m-2 8v-8m0 0h12" fill="none" stroke="#3051BB" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+  </svg>

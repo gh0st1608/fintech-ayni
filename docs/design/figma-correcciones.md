@@ -41,11 +41,16 @@ Dos archivos, un solo nombre que se usa:
 | **Ayni · Perú** (nuevo)               | La única referencia de diseño. Lo que no esté aquí no es diseño de Ayni                                                                                                     |
 | `wu18eeCY4284Te2ITa8W5X` (el de hoy)  | Se renombra a **«Archivo histórico — Dart/Game'ya (Marruecos, 2024). No usar como referencia»**, se pasa a solo lectura para todo el equipo y se enlaza desde el nuevo. No se corrige nada en él, con la excepción de §3 |
 
+> **Estado al 9/12/2026: el plan está ejecutado.** El archivo existe —`5t4foJFcsN4l61zqHNfuOE`— con
+> las fundaciones, los 27 componentes, las 42 pantallas y una página por propuesta. Los cinco pasos
+> de abajo están hechos; lo que queda —publicar la biblioteca y congelar el heredado, que se hacen
+> en la cuenta de Figma y no desde aquí— está en [ayni-peru §6](ayni-peru/README.md#6--lo-que-sigue-abierto).
+
 Orden de trabajo, de más barato a más caro, cada paso útil por sí solo:
 
-1. **Fundaciones (horas, no días).** **Hecho:** [ayni-peru/tokens.json](ayni-peru/tokens.json), en formato DTCG, con los 25 colores, las 16 dimensiones, los 7 estilos de texto y las 3 familias que hay en [`tokens.ts`](../../apps/mobile/src/presentation/theme/tokens.ts). Se importa en Figma como variables y estilos. No se escribió a mano: lo genera `figmaTokens.test.ts`, que además **falla si alguien cambia `tokens.ts` y no lo regenera**.
-2. **Biblioteca de componentes** (§4.3 y F6-3), construida sobre esas variables y publicada desde el archivo nuevo. **Especificada:** los **27** componentes con sus variantes y medidas reales, extraídas del código, en [ayni-peru/componentes.md](ayni-peru/componentes.md). La fuente son los componentes, no una maqueta.
-3. **Las pantallas que la app ya tiene**, página por área. Son **42**: las 45 rutas de [`src/app/`](../../apps/mobile/src/app) menos tres que no tienen interfaz —la ruta ancla `index.tsx`, el botón central `join-action.tsx` y el enlace de invitación `invite.tsx`, que redirige—. El inventario completo, con la ruta de cada una y los grupos de `es.json` de donde se copia su texto, está en [ayni-peru/pantallas.md](ayni-peru/pantallas.md):
+1. **Fundaciones (horas, no días).** **Hecho e importado en Figma:** [ayni-peru/tokens.json](ayni-peru/tokens.json), en formato DTCG, con los 31 colores, las 16 dimensiones, los 7 estilos de texto y las 3 familias que hay en [`tokens.ts`](../../apps/mobile/src/presentation/theme/tokens.ts). Se importa en Figma como variables y estilos. No se escribió a mano: lo genera `figmaTokens.test.ts`, que además **falla si alguien cambia `tokens.ts` y no lo regenera**.
+2. **Biblioteca de componentes** (§4.3 y F6-3), construida sobre esas variables. **Hecha:** los **27** componentes con sus variantes y medidas reales, extraídas del código, en [ayni-peru/componentes.md](ayni-peru/componentes.md). La fuente son los componentes, no una maqueta.
+3. **Las pantallas que la app ya tiene**, página por área. **Dibujadas.** Son **42**: las 45 rutas de [`src/app/`](../../apps/mobile/src/app) menos tres que no tienen interfaz —la ruta ancla `index.tsx`, el botón central `join-action.tsx` y el enlace de invitación `invite.tsx`, que redirige—. El inventario completo, con la ruta de cada una y los grupos de `es.json` de donde se copia su texto, está en [ayni-peru/pantallas.md](ayni-peru/pantallas.md):
 
    | Página del archivo nuevo | Pantallas |
    | ------------------------ | --------- |
@@ -61,7 +66,7 @@ Orden de trabajo, de más barato a más caro, cada paso útil por sí solo:
 
    Cada pantalla se dibuja **mirando la app**, no el archivo viejo. Los textos se copian de [`es.json`](../../apps/mobile/src/presentation/i18n/locales/es.json) (F6-4), nunca se reescriben en Figma.
 4. **Las pantallas propuestas y aún no construidas**: [D9](d9-passcode-biometria.html), [D10](d10-estados.html), [D13/BO7](d13-bo7-backoffice.html), [D14](d14-selector-pais.html) —con la decisión D14-1 ya tomada, así que su hoja de países **no** se dibuja—, [D15](d15-marca.html) y [D16](d16-servicio-carrusel-ilustraciones.html). Las maquetas HTML de esas propuestas están hechas con los tokens reales y se pueden importar con un plugin de HTML a Figma como punto de partida medible.
-5. **Las ocho ilustraciones** de D16, ya aprobadas (D16-1).
+5. **Las ocho ilustraciones** de D16 (D16-1). **Hechas:** en [ayni-peru/ilustraciones/](ayni-peru/ilustraciones/) y en el archivo.
 
 Los pasos 1 a 3 son el «alinear todo a la app». El 4 y el 5 son diseño nuevo y pueden ir después, o en paralelo si hay dos manos.
 
@@ -88,13 +93,13 @@ Los nombres de los planes de ahorro **no son solo diseño**: son claves de conte
 
 Los montos siguen pendientes de confirmar con el PO (R6, M6): la tabla recoge los del adaptador, no una decisión.
 
-## 4. Lo que sí hace falta en Figma, y no está en §6
+## 4. Lo que sí hacía falta en Figma, y no estaba en §6 — **hecho**
 
-Si UX va a tocar el archivo, estas tres cosas valen más que las seis erratas:
+Las tres cosas que valían más que las seis erratas. Las tres están en el archivo nuevo desde el 9/12/2026:
 
-1. **Las pantallas que no existen y están propuestas aquí**: [D9](d9-passcode-biometria.html), [D10](d10-estados.html), [D14](d14-selector-pais.html) y el [back-office](d13-bo7-backoffice.html). Las maquetas HTML de estas propuestas están hechas con los tokens reales y se pueden importar con un plugin de HTML a Figma como punto de partida.
-2. **Las ilustraciones** del sistema de [D16](d16-servicio-carrusel-ilustraciones.html): ocho piezas, con la regla de construcción ya escrita. Es lo que destraba los estados vacíos y «Elige un servicio», que hoy usa un *clipart* con la palabra «JOIN» en inglés.
-3. **La biblioteca de componentes**, que en el archivo no existe como tal: los componentes de la app (`Button`, `TextField`, `Card`, `RadioCard`, `BottomSheet`, `Chip`, `EmptyState`…) están construidos y versionados en código, y en Figma no hay librería que los refleje. Sin eso, cada pantalla nueva se dibuja con medidas aproximadas y la implementación las corrige en silencio.
+1. **Las pantallas propuestas y no construidas**, una página por propuesta: [D9](d9-passcode-biometria.html), [D10](d10-estados.html), [D13/BO7](d13-bo7-backoffice.html), [D15](d15-marca.html), [D16](d16-servicio-carrusel-ilustraciones.html), las cadencias y **D4**, que no tiene maqueta HTML y vive solo en Figma. De [D14](d14-selector-pais.html) está la página, pero **no la hoja de países**: D14-1 la dejó fuera.
+2. **Las ilustraciones** de [D16](d16-servicio-carrusel-ilustraciones.html): las ocho piezas, en [ayni-peru/ilustraciones/](ayni-peru/ilustraciones/) y en el archivo. Queda el paso de app: retirar el *clipart* `gameya.png`, que dice «JOIN» en inglés (COPAYNI-87).
+3. **La biblioteca de componentes**: los **27** componentes de la app (`Button`, `TextField`, `Card`, `RadioCard`, `BottomSheet`, `Badge`, `EmptyState`…) están construidos en Figma sobre las variables, con sus variantes. Falta **publicarla**, que solo hace falta si otro archivo va a consumirlos (F6-7).
 
 ## 5. Preguntas abiertas
 
@@ -104,4 +109,6 @@ Si UX va a tocar el archivo, estas tres cosas valen más que las seis erratas:
 | ~~F6-2~~ | **Decidida (2026-12-08): desde lo que ya existe**, en este orden: tokens → biblioteca de componentes → las 42 pantallas de la app → las maquetas HTML de estas propuestas. Desde cero, nada | UX ✓ |
 | ~~F6-3~~ | **Decidida (2026-12-08): sí, y es el paso 2**, antes de dibujar pantallas: dibujar 42 pantallas sin biblioteca es hacer el trabajo dos veces                               | PO ✓ |
 | ~~F6-4~~ | **Decidida (2026-12-08): `es.json`.** Es lo que significa alinear el Figma a la app: el archivo muestra textos copiados de ahí, nunca al revés, y un cambio de texto se hace en la app y después se refleja | PO ✓ |
-| F6-5  | ¿Quién hace el trabajo y en qué sprint? Los pasos 1 y 2 de §2.1 son de horas; el 3, de días. Hoy no hay UX asignado                                                   | PO      |
+| ~~F6-5~~ | **Resuelta de hecho (2026-12-09): el trabajo está hecho** y el archivo construido. Lo que queda no es «quién dibuja», sino dos operaciones en la cuenta de Figma: publicar la biblioteca y congelar el heredado | UX ✓ |
+| F6-6  | **Congelar `wu18eeCY4284Te2ITa8W5X`**: renombrarlo y pasarlo a solo lectura. No se puede hacer ni comprobar desde el repositorio, y mientras no se haga sigue habiendo dos archivos que parecen válidos | UX      |
+| F6-7  | **Publicar la biblioteca** del archivo nuevo. Dentro del archivo los 27 componentes ya se usan; publicarla hace falta solo si otro archivo va a consumirlos | UX      |

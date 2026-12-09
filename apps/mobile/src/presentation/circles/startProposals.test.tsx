@@ -42,7 +42,7 @@ describe('StartProposals (COPAYNI-62)', () => {
     expect(await screen.findByText('Tu junta empezará reducida')).toBeOnTheScreen();
     const card = screen.getByTestId('start-proposal-c-1');
     expect(card).toHaveTextContent(/Pozo.*21.?000/);
-    expect(card).toHaveTextContent(/Integrantes.*7/);
+    expect(card).toHaveTextContent(/Miembros.*7/);
     expect(card).toHaveTextContent(/Tu turno.*3/);
     expect(card).toHaveTextContent(/Tu cuota.*3.?400/);
     expect(card).toHaveTextContent(/Responde hasta el 9/);
@@ -88,7 +88,7 @@ describe('StartProposals (COPAYNI-62)', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Aceptar' }));
     expect(await screen.findByText(/Las condiciones cambiaron/)).toBeOnTheScreen();
     await waitFor(() =>
-      expect(screen.getByTestId('start-proposal-c-1')).toHaveTextContent(/Integrantes.*6/),
+      expect(screen.getByTestId('start-proposal-c-1')).toHaveTextContent(/Miembros.*6/),
     );
     expect(container.circleMembership.startProposals[0]?.decision).toBeNull();
   });

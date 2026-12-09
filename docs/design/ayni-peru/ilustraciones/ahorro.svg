@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160" role="img" aria-label="Ahorro: aportes que crecen">
+  <circle cx="80" cy="80" r="66" fill="#E3F6F2" />
+  <rect x="34" y="94" width="24" height="34" rx="8" fill="#A1B2E7" />
+  <rect x="68" y="74" width="24" height="54" rx="8" fill="#3051BB" />
+  <rect x="102" y="54" width="24" height="74" rx="8" fill="#15B097" />
+  <path d="M40 58l30-10 30-14" fill="none" stroke="#15B097" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+  <circle cx="104" cy="32" r="13" fill="#FFFFFF" stroke="#15B097" stroke-width="4" />
+  <path d="M100 36l8-8M101 29v.01M107 35v.01" stroke="#15B097" stroke-width="3" stroke-linecap="round" />
+  </svg>

@@ -10,14 +10,15 @@ La hoja común es [propuestas.css](propuestas.css). Si los tokens cambian en el 
 | -------------------------------------------------------------------------- | ------------------------------------------------------ | -------------------------------- | ------------------------ |
 | [Cadencias](cadencias-propuestas.html)                                     | Elegir frecuencia, cuotas y avisos por cadencia        | COPAYNI-116, 117, 118, 120       | Propuesta                |
 | [D9 · Passcode y biometría](d9-passcode-biometria.html)                    | Bloqueo, crear y cambiar la clave de acceso, y **recuperarla** | COPAYNI-22, 23            | Propuesta · M4-2 aplicada |
-| [D10 · Estados](d10-estados.html)                                          | Carga, error, vacío, sin conexión, sesión expirada     | —                                | Propuesta                |
+| [D10 · Estados](d10-estados.html)                                          | Carga, error, vacío, sin conexión, sesión expirada     | —                                | Propuesta · dibujada en Figma |
+| [D4 · Cuenta de cobro](https://www.figma.com/design/5t4foJFcsN4l61zqHNfuOE/Ayni-%C2%B7-Per%C3%BA?node-id=89-2) | Alta y cambio de la cuenta donde se recibe el pozo | COPAYNI-81 | Propuesta · **solo en Figma** |
 | [D13 / BO7 · Back-office](d13-bo7-backoffice.html)                         | Marco, plantilla de página, mora (R20-1), 4 ojos, KYC  | COPAYNI-65 a 94                  | Propuesta · **BO3 confirmada** |
 | [D14 · Selector de país](d14-selector-pais.html)                           | Prefijo en el ingreso y en el Perfil; lista de países  | COPAYNI-19                       | **D14-1 decidida: solo Perú** |
 | [D15 · Marca](d15-marca.html)                                              | Wordmark, símbolo, icono, splash y paquete de entrega  | COPAYNI-18, 90                   | Especificación           |
 | [D16 · Servicio, carrusel e ilustraciones](d16-servicio-carrusel-ilustraciones.html) | Sistema de ilustración, paso 1 y textos finales | COPAYNI-27, 28, 87      | **D16-1 aprobada** |
-| [M4 · Tono y terminología](m4-tono-y-terminologia.md)                      | Glosario, reglas de tono y lista de cambios en `es.json` | COPAYNI-120                    | **§3.3 y M4-2 aplicadas** |
+| [M4 · Tono y terminología](m4-tono-y-terminologia.md)                      | Glosario, reglas de tono y lista de cambios en `es.json` | COPAYNI-120                    | **§3.1, §3.2, §3.3 y M4-2 aplicadas** |
 | [Figma §6 · Correcciones](figma-correcciones.md)                           | Triage de las seis erratas y qué hacer con el archivo  | —                                | **Decidida: archivo nuevo** |
-| [Ayni · Perú](ayni-peru/README.md)                                         | Semilla del archivo de Figma nuevo: tokens, biblioteca y las 42 pantallas | — | Pasos 1–3 preparados |
+| [Ayni · Perú](ayni-peru/README.md)                                         | El archivo de Figma: tokens, biblioteca, las 42 pantallas y las ilustraciones | — | **Construido** (`5t4foJFcsN4l61zqHNfuOE`) |
 
 ## Cómo se leen
 
@@ -43,6 +44,18 @@ Las propuestas **no están aprobadas en bloque**. Lo que fijan son supuestos exp
 | F6-1  | Archivo de Figma nuevo «Ayni · Perú»; el actual, histórico y de solo lectura                                | Plan por pasos en [figma-correcciones.md §2.1](figma-correcciones.md); queda F6-5 (quién y cuándo) |
 | M4-4  | Las cadenas que suponían cadencia mensual se corrigen ahora, no cuando se active una cadencia              | **Hecha**: 21 cadenas, `GET /v1/me/circles` devuelve `cadence` y una prueba lo fija (COPAYNI-120) |
 
+## El 9 de diciembre de 2026: el diseño queda cerrado
+
+El archivo [Ayni · Perú](https://www.figma.com/design/5t4foJFcsN4l61zqHNfuOE/Ayni-%C2%B7-Per%C3%BA) está construido —fundaciones, 27 componentes, las 42 pantallas de la app y una página por propuesta— y ese día se cerraron las tres cosas que le faltaban:
+
+- **Las ocho ilustraciones de D16-1**, en [`ayni-peru/ilustraciones/`](ayni-peru/README.md#21--las-ilustraciones) y en el archivo. Con ellas se puede retirar el *clipart* `gameya.png`, que está en inglés.
+- **Seis colores nuevos** en `tokens.ts` (31 en total). No son decoración: el texto sobre `success100` daba 2,45:1 y sobre `streak100`, 2,99:1, así que **no pasaban el AA**. Ahora hay `onPrimary100`, `onSuccess100`, `onStreak100`, `errorSurface`, `errorBorder` y `onErrorSurface`, y los literales que había sueltos en D4 y D10 están ligados a ellos.
+- **M4-2 en el archivo**: las pantallas decían todavía «passcode» mientras `es.json` decía «clave de acceso».
+
+Lo que queda abierto —publicar la biblioteca, congelar el archivo heredado y cuatro arreglos que son de app, no de diseño— está en [ayni-peru §6](ayni-peru/README.md#6--lo-que-sigue-abierto).
+
 ## Un hallazgo que se repite
 
 El texto secundario del sistema de diseño, `neutral500` (`#898384`), da ≈ 3,6:1 sobre blanco y **no alcanza el AA** de 4,5:1 para texto pequeño, que es justo donde más se usa. Todas estas propuestas usan `neutral600` (`#726C6C`, ≈ 4,8:1) en su lugar. Cambiarlo en `tokens.ts` es una decisión transversal que merece su propio ticket.
+
+El mismo problema, en otra forma, es el que resolvieron los tres tokens `on*100` del 9 de diciembre: ahí el remedio ya está en el sistema y falta aplicarlo en [`Badge.tsx`](../../apps/mobile/src/presentation/shared/components/Badge.tsx).
