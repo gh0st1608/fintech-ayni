@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>D15 · Marca Ayni — especificación</title>
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600&family=Inter:wght@400;500;600&display=swap"
+    />
+    <link rel="stylesheet" href="propuestas.css" />
+    <style>
+      .wm {
+        font-family: 'Outfit', sans-serif;
+        font-weight: 600;
+        line-height: 1;
+        letter-spacing: -0.02em;
+      }
+      .swatch {
+        display: flex;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      .swatch div {
+        border-radius: 8px;
+        padding: 12px 14px;
+        border: 1px solid #d5d9e0;
+        min-width: 150px;
+        font-size: 12px;
+      }
+      .dont {
+        border-left: 3px solid #b3261e;
+        background: #fbeceb;
+        padding: 10px 14px;
+        border-radius: 0 6px 6px 0;
+        margin: 8px 0;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="page">
+      <h1>D15 · Marca Ayni</h1>
+      <p class="lede">
+        Especificación de marca para <strong>D15</strong> de
+        <a href="../pending-scope.md">pending-scope</a> (COPAYNI-18 y COPAYNI-90). El wordmark y el
+        icono ya están en la app desde noviembre: lo que falta, según el plan, es el
+        <strong>arte final en 1024 px</strong>. Este documento es lo que hace falta para pedirlo
+        sin ambigüedad —construcción, variantes, zonas de respeto y el paquete de archivos— y de
+        paso corrige una cosa del icono actual. Tipografía <strong>Outfit</strong>, primario
+        <code>#3051BB</code>.
+      </p>
+
+      <h2>1 · Qué hay hoy</h2>
+      <table>
+        <thead><tr><th>Pieza</th><th>Estado</th></tr></thead>
+        <tbody>
+          <tr><td><code>Wordmark.tsx</code></td><td>Componente con la palabra «ayni» en Outfit SemiBold, <code>letterSpacing</code> de −2 % y color primario. Tres tamaños: title 22, display 28, hero 32.</td></tr>
+          <tr><td><code>assets/icon.png</code></td><td>1024 × 1024. La «a» del wordmark en blanco sobre <code>#3051BB</code>, centrada, ocupando ≈ 32 % del lienzo.</td></tr>
+          <tr><td><code>android-icon-foreground.png</code> y <code>-monochrome.png</code></td><td>Capas del icono adaptativo, con <code>backgroundColor: #3051BB</code> en <code>app.json</code>.</td></tr>
+          <tr><td><code>splash-icon.png</code></td><td>Splash nativo sobre <code>#3051BB</code>.</td></tr>
+          <tr><td><code>favicon.png</code></td><td>Para la build web.</td></tr>
+        </tbody>
+      </table>
+      <div class="flag">
+        <strong>Lo que hay que corregir.</strong> La «a» ocupa un 32 % del lienzo. Es la medida
+        correcta para la capa <em>foreground</em> de Android —que se recorta a una máscara y pide
+        dejar margen— pero queda pequeña para el icono de iOS, que se ve completo dentro de su
+        cuadrado redondeado. En la pantalla de inicio de un iPhone, junto a iconos que llenan su
+        caja, el de Ayni se lee como «más lejos». Hacen falta <strong>dos dibujos distintos</strong>
+        del mismo icono, no uno reutilizado.
+      </div>
+
+      <h2>2 · Wordmark</h2>
+      <div class="split">
+        <figure style="flex: 0 0 420px">
+          <div style="background: #fff; border: 1px solid #d5d9e0; border-radius: 10px; padding: 36px; display: grid; place-items: center">
+            <span class="wm" style="font-size: 64px; color: #3051bb">ayni</span>
+          </div>
+          <figcaption style="max-width: 420px">
+            2a · Outfit SemiBold (600), minúsculas, <code>letter-spacing</code> −2 % del cuerpo.
+          </figcaption>
+        </figure>
+        <div class="notes">
+          <h3>Reglas</h3>
+          <ul>
+            <li><strong>Siempre en minúsculas.</strong> «Ayni» con mayúscula es el nombre en un texto corrido; «ayni» en Outfit SemiBold es la marca. No se mezclan.</li>
+            <li><strong>Nunca se re-dibuja a mano.</strong> Es la tipografía, tal cual. En arte final se convierte a trazos para que no dependa de la fuente instalada.</li>
+            <li><strong>Zona de respeto:</strong> la altura de la «a» (altura de x) por los cuatro lados. Nada entra ahí, ni un icono ni el borde de una tarjeta.</li>
+            <li><strong>Tamaño mínimo:</strong> 20 px de alto en pantalla, 12 mm impreso. Por debajo, se usa solo el símbolo.</li>
+            <li><strong>Inclinación, sombra, contorno, degradado:</strong> ninguno.</li>
+          </ul>
+        </div>
+      </div>
+
+      <h3>Variantes de color</h3>
+      <div class="swatch" style="margin-top: 12px">
+        <div style="background: #fff">
+          <span class="wm" style="font-size: 28px; color: #3051bb">ayni</span>
+          <p style="margin: 10px 0 0">Primaria · <code>#3051BB</code> sobre blanco · ≈ 6,9:1</p>
+        </div>
+        <div style="background: #3051bb; border-color: #3051bb; color: #fff">
+          <span class="wm" style="font-size: 28px; color: #fff">ayni</span>
+          <p style="margin: 10px 0 0">Invertida · blanco sobre primario</p>
+        </div>
+        <div style="background: #151314; border-color: #151314; color: #fff">
+          <span class="wm" style="font-size: 28px; color: #fff">ayni</span>
+          <p style="margin: 10px 0 0">Sobre fondo oscuro (<code>inkBackground</code>)</p>
+        </div>
+        <div style="background: #fff">
+          <span class="wm" style="font-size: 28px; color: #0e0e0f">ayni</span>
+          <p style="margin: 10px 0 0">Monocroma · solo cuando no hay color (fax, sello, grabado)</p>
+        </div>
+      </div>
+      <div class="dont">
+        <strong>Usos indebidos:</strong> la marca sobre una foto sin caja de color; en
+        <code>neutral500</code> u otro gris del sistema; con la «a» en otro color que el resto;
+        dentro de una frase como si fuera una palabra normal; o acompañada de un eslogan fijo que
+        no existe.
+      </div>
+
+      <h2>3 · Símbolo e icono de la app</h2>
+      <p>
+        El símbolo es la <strong>«a» del wordmark</strong>, no un dibujo aparte. Es la decisión
+        aprobada y es buena: el símbolo y la palabra son la misma letra, y eso hace que el icono se
+        reconozca en cuanto alguien ha visto la app una vez.
+      </p>
+      <div class="gallery">
+        <figure>
+          <svg width="260" height="260" viewBox="0 0 1024 1024" role="img" aria-label="Rejilla de construcción del icono">
+            <rect width="1024" height="1024" fill="#3051BB" />
+            <circle cx="512" cy="512" r="338" fill="none" stroke="#ffffff" stroke-opacity="0.35" stroke-width="4" stroke-dasharray="14 14" />
+            <rect x="174" y="174" width="676" height="676" fill="none" stroke="#ffffff" stroke-opacity="0.25" stroke-width="4" />
+            <line x1="512" y1="0" x2="512" y2="1024" stroke="#fff" stroke-opacity="0.2" stroke-width="3" />
+            <line x1="0" y1="512" x2="1024" y2="512" stroke="#fff" stroke-opacity="0.2" stroke-width="3" />
+            <text x="512" y="512" text-anchor="middle" dominant-baseline="central" fill="#FAFAFA" style="font-family: Outfit, sans-serif; font-weight: 600; font-size: 620px; letter-spacing: -12px">a</text>
+          </svg>
+          <figcaption>
+            3a · Icono de iOS y de la tienda. La «a» ocupa el <strong>60 %</strong> de la altura del
+            lienzo, centrada ópticamente (no geométricamente: la «a» tiene el peso abajo).
+          </figcaption>
+        </figure>
+
+        <figure>
+          <svg width="260" height="260" viewBox="0 0 1024 1024" role="img" aria-label="Capa foreground del icono adaptativo">
+            <rect width="1024" height="1024" fill="#E0E5F7" />
+            <circle cx="512" cy="512" r="338" fill="#3051BB" fill-opacity="0.25" />
+            <circle cx="512" cy="512" r="338" fill="none" stroke="#3051BB" stroke-width="4" stroke-dasharray="14 14" />
+            <text x="512" y="512" text-anchor="middle" dominant-baseline="central" fill="#FFFFFF" style="font-family: Outfit, sans-serif; font-weight: 600; font-size: 430px; letter-spacing: -8px">a</text>
+            <text x="512" y="930" text-anchor="middle" fill="#3051BB" style="font-family: Inter, sans-serif; font-size: 46px">zona segura 66 %</text>
+          </svg>
+          <figcaption>
+            3b · Android adaptativo: la capa <em>foreground</em> es transparente y la «a» cabe
+            entera en el círculo seguro del 66 %. El fondo lo pone <code>app.json</code>.
+          </figcaption>
+        </figure>
+
+        <figure>
+          <div style="display: grid; grid-template-columns: repeat(2, 120px); gap: 20px; justify-content: center; padding: 20px 0">
+            <div style="text-align: center">
+              <div style="width: 120px; height: 120px; border-radius: 27px; background: #3051bb; display: grid; place-items: center; overflow: hidden">
+                <span class="wm" style="font-size: 76px; color: #fafafa">a</span>
+              </div>
+              <p style="font-size: 11.5px; color: #55606e; margin: 6px 0 0">iOS · esquina 22,4 %</p>
+            </div>
+            <div style="text-align: center">
+              <div style="width: 120px; height: 120px; border-radius: 999px; background: #3051bb; display: grid; place-items: center; overflow: hidden">
+                <span class="wm" style="font-size: 62px; color: #fafafa">a</span>
+              </div>
+              <p style="font-size: 11.5px; color: #55606e; margin: 6px 0 0">Android · máscara circular</p>
+            </div>
+            <div style="text-align: center">
+              <div style="width: 120px; height: 120px; border-radius: 27px; background: #151314; display: grid; place-items: center">
+                <span class="wm" style="font-size: 62px; color: #fff">a</span>
+              </div>
+              <p style="font-size: 11.5px; color: #55606e; margin: 6px 0 0">Monocromo (tema)</p>
+            </div>
+            <div style="text-align: center">
+              <div style="width: 120px; height: 120px; border-radius: 27px; background: #fff; border: 1px solid #d5d9e0; display: grid; place-items: center">
+                <span class="wm" style="font-size: 62px; color: #3051bb">a</span>
+              </div>
+              <p style="font-size: 11.5px; color: #55606e; margin: 6px 0 0">Favicon y fondo claro</p>
+            </div>
+          </div>
+          <figcaption>3c · El mismo símbolo bajo las cuatro máscaras que va a sufrir.</figcaption>
+        </figure>
+      </div>
+
+      <h3>Reglas del icono</h3>
+      <table>
+        <thead><tr><th>Regla</th><th>Valor</th></tr></thead>
+        <tbody>
+          <tr><td>Lienzo</td><td>1024 × 1024 px, sin transparencia en el de iOS, con transparencia en la capa <em>foreground</em> de Android.</td></tr>
+          <tr><td>Tamaño de la «a»</td><td><strong>60 %</strong> de la altura en el icono de iOS; <strong>42 %</strong> en el <em>foreground</em> de Android, para caber en la zona segura del 66 % bajo cualquier máscara.</td></tr>
+          <tr><td>Centrado</td><td>Óptico. La «a» de Outfit tiene más masa abajo: el centro geométrico la deja visualmente caída.</td></tr>
+          <tr><td>Esquinas</td><td>No se dibujan. iOS y Android aplican su máscara; un icono con esquinas redondeadas pintadas sale con doble borde.</td></tr>
+          <tr><td>Color</td><td>Fondo <code>#3051BB</code>, letra <code>#FAFAFA</code> (el <code>background</code> del sistema, no blanco puro: así casa con la app).</td></tr>
+          <tr><td>Monocromo</td><td>Silueta blanca sobre transparente, sin fondo. Android la tiñe con el color del tema del usuario.</td></tr>
+          <tr><td>Splash</td><td>Símbolo sobre <code>#3051BB</code>, a 288 px de ancho en el lienzo nativo, centrado. Sin wordmark: el splash dura menos de lo que tarda nadie en leerlo.</td></tr>
+        </tbody>
+      </table>
+
+      <h2>4 · Dónde aparece cada una</h2>
+      <table>
+        <thead><tr><th>Sitio</th><th>Pieza</th><th>Tamaño</th></tr></thead>
+        <tbody>
+          <tr><td>Bienvenida e ingreso</td><td>Wordmark primario</td><td>display 28</td></tr>
+          <tr><td>Cabecera de Home</td><td>Wordmark primario</td><td>title 22</td></tr>
+          <tr><td>Pantalla de bloqueo (D9)</td><td>Símbolo en cuadrado de 64 px, radio 18</td><td>letra a 28</td></tr>
+          <tr><td>Splash</td><td>Símbolo sobre primario</td><td>288 px</td></tr>
+          <tr><td>Back-office</td><td>Símbolo de 26 px + «Ayni · Back-office» en Inter</td><td>—</td></tr>
+          <tr><td>Documentos PDF (contrato, pagaré, comprobantes)</td><td>Wordmark monocromo</td><td>12 mm</td></tr>
+          <tr><td>Emails y SMS del OTP</td><td>Texto «Ayni», sin imagen</td><td>—</td></tr>
+        </tbody>
+      </table>
+
+      <h2>5 · Paquete de entrega</h2>
+      <p>Lo que UX tiene que entregar para cerrar D15. Un SVG maestro y las exportaciones:</p>
+      <table>
+        <thead><tr><th>Archivo</th><th>Formato</th><th>Notas</th></tr></thead>
+        <tbody>
+          <tr><td><code>marca/ayni-wordmark.svg</code></td><td>SVG, trazos</td><td>Texto convertido a curvas. Maestro de todas las variantes.</td></tr>
+          <tr><td><code>marca/ayni-simbolo.svg</code></td><td>SVG, trazos</td><td>Solo la «a».</td></tr>
+          <tr><td><code>assets/icon.png</code></td><td>PNG 1024², sin alfa</td><td>iOS y tienda. Símbolo al 60 %.</td></tr>
+          <tr><td><code>assets/android-icon-foreground.png</code></td><td>PNG 1024², con alfa</td><td>Símbolo al 42 %, resto transparente.</td></tr>
+          <tr><td><code>assets/android-icon-monochrome.png</code></td><td>PNG 1024², con alfa</td><td>Silueta blanca, mismas proporciones que el <em>foreground</em>.</td></tr>
+          <tr><td><code>assets/splash-icon.png</code></td><td>PNG 1024², con alfa</td><td>Símbolo centrado; el color de fondo va en <code>app.json</code>.</td></tr>
+          <tr><td><code>assets/favicon.png</code></td><td>PNG 48² y 96²</td><td>Símbolo primario sobre blanco.</td></tr>
+          <tr><td>Captura de tienda</td><td>PNG</td><td>Fuera de alcance de D15; va con el lanzamiento.</td></tr>
+        </tbody>
+      </table>
+      <div class="flag">
+        <strong>Nota de implementación.</strong> Cambiar cualquiera de estos archivos toca la
+        configuración nativa: hace falta un <em>development build</em> nuevo de EAS. Conviene
+        agruparlo con los otros dos cambios nativos pendientes —credenciales de push (B3) y login
+        social (B5)— en un solo build, como ya anota
+        <a href="../frontend-pending-plan.md">frontend-pending-plan §5</a>.
+      </div>
+
+      <h2>6 · Preguntas abiertas</h2>
+      <table>
+        <thead><tr><th>#</th><th>Pregunta</th><th>Para</th></tr></thead>
+        <tbody>
+          <tr>
+            <td>D15-1</td>
+            <td>
+              ¿Se aprueba que el símbolo sea la «a» tipográfica, sin isotipo propio? Es lo
+              implementado y lo que esta especificación consolida. Un símbolo dibujado (un nudo, un
+              círculo de personas, un <em>chakana</em>) es otro encargo y otro calendario.
+            </td>
+            <td>PO / UX</td>
+          </tr>
+          <tr>
+            <td>D15-2</td>
+            <td>
+              ¿Existe un color secundario de marca? Hoy el único es el primario; el naranja
+              <code>streak</code> (<code>#F05A28</code>) se usa solo para la racha. Si la marca lo
+              adopta, cambia el sistema entero.
+            </td>
+            <td>UX</td>
+          </tr>
+          <tr>
+            <td>D15-3</td>
+            <td>
+              ¿Hay eslogan? No hay ninguno en el producto. Si se quiere uno bajo el wordmark, hay
+              que fijar su tipografía y su zona de respeto aquí.
+            </td>
+            <td>PO</td>
+          </tr>
+          <tr>
+            <td>D15-4</td>
+            <td>
+              Licencia de Outfit: es SIL Open Font License y permite uso comercial e incrustación.
+              Conviene que Legal lo confirme antes de usarla en documentos contractuales
+              (contrato y pagaré en PDF).
+            </td>
+            <td>Legal</td>
+          </tr>
+        </tbody>
+      </table>
+    </main>
+  </body>
+</html>

@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>D14 · Selector de país del teléfono — propuesta de diseño</title>
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600&family=Inter:wght@400;500;600&display=swap"
+    />
+    <link rel="stylesheet" href="propuestas.css" />
+  </head>
+  <body>
+    <main class="page">
+      <h1>D14 · Selector de país del teléfono</h1>
+      <p class="lede">
+        Propuesta de diseño para <strong>D14</strong> de
+        <a href="../pending-scope.md">pending-scope</a> (COPAYNI-19). Está implementado con
+        supuestos: en el ingreso, un número local se completa con el país del dispositivo —Perú si
+        no está en la lista— y se puede cambiar; en el Perfil se usa el campo de teléfono del
+        sistema de diseño. Falta el diseño y la <strong>lista definitiva de países</strong>, que
+        resulta no ser una decisión de diseño sino de infraestructura. Tokens de
+        <code>tokens.ts</code>, tipografía <strong>Outfit</strong>.
+      </p>
+
+      <h2>1 · Qué hay hoy</h2>
+      <p>
+        En el ingreso, el campo es uno solo («Email o teléfono») y, cuando lo escrito parece un
+        número local, aparece <em>debajo</em> una línea de texto: «🇵🇪 Perú (+51)» y un enlace
+        «Cambiar». La hoja de selección es una lista de trece <code>RadioCard</code> sin buscador.
+        Funciona, pero tiene tres costuras: el país queda fuera del campo que modifica, la lista no
+        se puede filtrar, y nada dice qué número se va a enviar al final.
+      </p>
+
+      <h2>2 · Propuesta: el prefijo dentro del campo</h2>
+      <div class="gallery">
+        <figure>
+          <div class="phone">
+            <div class="body" style="gap: 18px">
+              <div class="stack sm" style="align-items: center; text-align: center; margin-top: 24px">
+                <span class="t-display sb" style="color: var(--primary); letter-spacing: -0.56px">ayni</span>
+                <h5 class="t-title sb" style="margin: 10px 0 0">Ingresa a tu cuenta</h5>
+                <span class="t-cap" style="color: var(--neutral-700)">
+                  Te enviaremos un código de 6 dígitos.
+                </span>
+              </div>
+              <div class="field" style="margin-top: 10px">
+                <span class="t-cap sb">Email o teléfono</span>
+                <span class="input focus" style="padding-left: 6px">
+                  <span style="display: flex; align-items: center; gap: 4px; padding: 6px 8px; border-radius: 6px; background: var(--secondary-100)">
+                    <span>🇵🇪</span><span class="t-body sb">+51</span>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#5A5555" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+                  </span>
+                  <span style="flex: 1" class="t-body">987 654 321</span>
+                </span>
+                <span class="t-foot muted">Enviaremos el código a +51 987 654 321.</span>
+              </div>
+              <button class="btn">Continuar</button>
+              <div style="display: flex; align-items: center; gap: 10px">
+                <span style="flex: 1; height: 1px; background: var(--secondary-200)"></span>
+                <span class="t-cap muted">o</span>
+                <span style="flex: 1; height: 1px; background: var(--secondary-200)"></span>
+              </div>
+              <div class="stack sm">
+                <button class="btn ghost" style="height: 48px">Continuar con Google</button>
+                <button class="btn ghost" style="height: 48px">Continuar con Apple</button>
+              </div>
+              <span class="foot" style="margin-top: auto; text-align: center">
+                Al continuar aceptas los Términos y la Política de privacidad de Ayni.
+              </span>
+            </div>
+          </div>
+          <figcaption>
+            2a · El prefijo es un control dentro del campo. Aparece solo cuando lo escrito parece un
+            número; con un email, el campo se ve como hoy.
+          </figcaption>
+        </figure>
+
+        <figure>
+          <div class="phone">
+            <div class="body" style="padding: 0">
+              <div style="flex: 1"></div>
+              <div class="sheet-wrap" style="flex: 0 0 auto">
+                <div class="sheet" style="max-height: 620px">
+                  <span class="grab"></span>
+                  <div style="display: flex; align-items: center; gap: 10px">
+                    <h5 class="t-high sb" style="margin: 0; flex: 1">Elige el país</h5>
+                    <button style="border: 0; background: transparent" aria-label="Cerrar">
+                      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0E0E0F" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12" /><path d="M18 6L6 18" /></svg>
+                    </button>
+                  </div>
+                  <span class="input">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#726C6C" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
+                    <span class="muted t-body">Busca un país o un prefijo</span>
+                  </span>
+                  <div class="stack sm" style="overflow: hidden">
+                    <span class="t-foot sb muted" style="text-transform: uppercase; letter-spacing: 0.06em">Más usados</span>
+                    <div class="opt-row" style="display: flex; align-items: center; gap: 10px; padding: 12px 14px; border: 2px solid var(--primary); border-radius: 12px; background: var(--surface)">
+                      <span style="font-size: 20px">🇵🇪</span>
+                      <span class="t-body sb" style="flex: 1">Perú</span>
+                      <span class="t-body muted">+51</span>
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#3051BB" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 10px; padding: 12px 14px; border: 1px solid var(--secondary-300); border-radius: 12px; background: var(--surface)">
+                      <span style="font-size: 20px">🇨🇱</span><span class="t-body" style="flex: 1">Chile</span><span class="t-body muted">+56</span>
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 10px; padding: 12px 14px; border: 1px solid var(--secondary-300); border-radius: 12px; background: var(--surface)">
+                      <span style="font-size: 20px">🇺🇸</span><span class="t-body" style="flex: 1">Estados Unidos</span><span class="t-body muted">+1</span>
+                    </div>
+                    <span class="t-foot sb muted" style="text-transform: uppercase; letter-spacing: 0.06em; margin-top: 6px">Todos</span>
+                    <div style="display: flex; align-items: center; gap: 10px; padding: 12px 14px; border: 1px solid var(--secondary-300); border-radius: 12px; background: var(--surface)">
+                      <span style="font-size: 20px">🇦🇷</span><span class="t-body" style="flex: 1">Argentina</span><span class="t-body muted">+54</span>
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 10px; padding: 12px 14px; border: 1px solid var(--secondary-300); border-radius: 12px; background: var(--surface)">
+                      <span style="font-size: 20px">🇧🇴</span><span class="t-body" style="flex: 1">Bolivia</span><span class="t-body muted">+591</span>
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 10px; padding: 12px 14px; border: 1px solid var(--secondary-300); border-radius: 12px; background: var(--surface); opacity: 0.5">
+                      <span style="font-size: 20px">🇧🇷</span><span class="t-body" style="flex: 1">Brasil</span><span class="t-body muted">+55</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <figcaption>
+            2b · La hoja gana buscador y un grupo «Más usados». Con trece países el buscador sobra;
+            con la lista definitiva, no (§4).
+          </figcaption>
+        </figure>
+
+        <figure>
+          <div class="phone">
+            <div class="nav">
+              <button class="back" aria-label="Volver"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0E0E0F" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg></button>
+              <span class="title">Datos personales</span>
+            </div>
+            <div class="body" style="gap: 16px">
+              <div class="field">
+                <span class="t-cap sb">Nombre</span>
+                <span class="input"><span class="t-body">María</span></span>
+              </div>
+              <div class="field">
+                <span class="t-cap sb">Apellido</span>
+                <span class="input"><span class="t-body">Quispe</span></span>
+              </div>
+              <div class="field">
+                <span class="t-cap sb">Teléfono</span>
+                <div style="display: flex; gap: 8px">
+                  <span class="input" style="flex: 0 0 104px; justify-content: center; gap: 6px">
+                    <span>🇵🇪</span><span class="t-body sb">+51</span>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#5A5555" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+                  </span>
+                  <span class="input" style="flex: 1"><span class="t-body">987 654 321</span></span>
+                </div>
+                <span class="t-foot muted">
+                  Cambiarlo te pedirá un código en el número nuevo.
+                </span>
+              </div>
+              <div class="field">
+                <span class="t-cap sb">Email</span>
+                <span class="input"><span class="t-body">maria.q@correo.pe</span></span>
+              </div>
+              <button class="btn" style="margin-top: auto">Guardar</button>
+            </div>
+          </div>
+          <figcaption>
+            2c · En el Perfil el prefijo es una caja aparte, como ya hace <code>PhoneInput</code>.
+            Aquí el campo se edita, y separar el prefijo evita borrarlo sin querer.
+          </figcaption>
+        </figure>
+      </div>
+
+      <h3>Decisiones que fija la propuesta</h3>
+      <table>
+        <thead><tr><th>Decisión</th><th>Por qué</th></tr></thead>
+        <tbody>
+          <tr>
+            <td>En el ingreso, el prefijo va <strong>dentro</strong> del campo; en el Perfil, en una caja contigua</td>
+            <td>
+              Son dos problemas distintos. En el ingreso el campo es ambiguo (email o teléfono) y el
+              prefijo tiene que aparecer y desaparecer sin mover el resto; en el Perfil el campo ya
+              es un teléfono y lo importante es no borrar el prefijo al editar el número.
+            </td>
+          </tr>
+          <tr>
+            <td>Debajo del campo se muestra <strong>el número que se va a enviar</strong></td>
+            <td>
+              «Enviaremos el código a +51 987 654 321». Es la única forma de que alguien note que el
+              país está mal <em>antes</em> de gastar un SMS y esperar un código que no llega.
+            </td>
+          </tr>
+          <tr>
+            <td>Pegar un número con prefijo <strong>cambia el país solo</strong></td>
+            <td>
+              Si alguien pega <code>+56 9 1234 5678</code>, el control pasa a Chile y el campo deja
+              el resto. Hoy el texto con <code>+</code> se manda tal cual y el selector desaparece.
+            </td>
+          </tr>
+          <tr>
+            <td>Grupo «Más usados» antes de la lista completa</td>
+            <td>
+              Perú primero, y luego los dos o tres destinos reales. Ahorra el desplazamiento al
+              99 % de la gente sin esconder el resto.
+            </td>
+          </tr>
+          <tr>
+            <td>El buscador filtra por nombre <strong>y</strong> por prefijo</td>
+            <td>Mucha gente sabe su «+51» y no cómo está escrito el país en la lista.</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h2>3 · Casos límite</h2>
+      <table>
+        <thead><tr><th>Caso</th><th>Comportamiento</th></tr></thead>
+        <tbody>
+          <tr><td>El campo tiene un email</td><td>El control de país no se muestra. Sin saltos: ocupa su sitio con opacidad 0.</td></tr>
+          <tr><td>El campo está vacío</td><td>Tampoco se muestra; el <em>placeholder</em> es «Tu email o teléfono».</td></tr>
+          <tr><td>El dispositivo está en un país que no está en la lista</td><td>Perú, como hoy (<code>DEFAULT_REGION</code>), y el control queda visible para corregirlo.</td></tr>
+          <tr><td>Número demasiado corto para el país</td><td>El error aparece al pulsar «Continuar», no mientras se escribe: «Ese número no parece completo para Perú».</td></tr>
+          <tr><td>País elegido a mano</td><td>Se recuerda en el dispositivo para el próximo ingreso. No se sincroniza con la cuenta: es del teléfono, no de la persona.</td></tr>
+          <tr><td>Cambio de teléfono en el Perfil</td><td>Dispara el OTP al número nuevo (R9, ya implementado). El aviso lo anticipa bajo el campo.</td></tr>
+        </tbody>
+      </table>
+
+      <h2><span class="ticket">Decidida · A</span>4 · La lista definitiva no es una decisión de diseño</h2>
+      <div class="flag ok">
+        <strong>Decisión D14-1 (PO, 2026-12-08): opción A, solo Perú al lanzar.</strong> El control
+        de país se muestra fijo en 🇵🇪 +51 y sin desplegable; quien esté fuera entra con email. La
+        hoja 2b de §2 no se construye: queda documentada para cuando exista la opción B, con la
+        entrega de SMS verificada por país.
+        <br /><br />
+        <strong>Lo que falta en el código</strong> (una historia pequeña, no incluida en este
+        cambio): el selector de
+        <a href="../../apps/mobile/src/domain/auth/countries.ts">countries.ts</a> deja de ser un
+        desplegable de trece entradas y pasa a prefijo fijo. Las otras doce entradas no se borran
+        —valen para pruebas y para la opción B— pero dejan de ofrecerse en el alta.
+      </div>
+      <div class="flag">
+        <strong>Hallazgo.</strong> La lista de países del selector <em>promete</em> que a ese país
+        le llega un SMS. Y eso no depende del diseño: depende de T6. El envío va por
+        <strong>AWS End User Messaging SMS</strong>, cuyo alcance se habilita por país y que, según
+        <a href="../pending-scope.md">pending-scope</a>, todavía está en sandbox y sin la identidad
+        de Perú registrada. Ofrecer trece países hoy es ofrecer doce formas de no recibir el código.
+      </div>
+      <p>Tres opciones, para que el PO y el TL elijan una:</p>
+      <table>
+        <thead><tr><th>Opción</th><th>Qué implica</th><th>Riesgo</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><strong>A · Solo Perú (recomendada para el lanzamiento)</strong></td>
+            <td>
+              El control de país se muestra fijo en 🇵🇪 +51, sin desplegable. Quien esté fuera usa
+              email, que ya funciona y no depende de ningún registro por país.
+            </td>
+            <td>
+              Nulo. Es lo que el producto puede sostener hoy, y es coherente con una cooperativa
+              que opera en Perú con DNI y CCI.
+            </td>
+          </tr>
+          <tr>
+            <td>B · Perú más los países con entrega verificada</td>
+            <td>
+              La lista sale de una comprobación real de entrega, no de una intuición. Hay que
+              mantenerla cuando cambie la configuración del proveedor.
+            </td>
+            <td>La lista y la realidad se separan en cuanto nadie la revise.</td>
+          </tr>
+          <tr>
+            <td>C · Todos los países, con buscador</td>
+            <td>Lista completa ISO 3166-1 con sus prefijos; unos 240 ítems.</td>
+            <td>
+              Promete lo que no se cumple, y cada OTP perdido es un usuario que no entra y un
+              ticket de soporte.
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <p>
+        Las trece entradas de hoy (<a href="../../apps/mobile/src/domain/auth/countries.ts">countries.ts</a>)
+        son una lista provisional razonable para pruebas, pero no son una decisión: nadie comprobó
+        que a Brasil o a España llegue un SMS de Ayni. Si se elige <strong>A</strong>, la maqueta 2a
+        pierde la flecha del desplegable y la hoja 2b no se construye hasta que exista B.
+      </p>
+
+      <h2>5 · Textos</h2>
+      <table>
+        <thead><tr><th>Clave</th><th>Español</th></tr></thead>
+        <tbody>
+          <tr><td><code>auth.signIn.identifierPlaceholder</code></td><td>Tu email o teléfono</td></tr>
+          <tr><td><code>auth.signIn.willSendTo</code></td><td>Enviaremos el código a {{phone}}.</td></tr>
+          <tr><td><code>auth.signIn.phoneIncomplete</code></td><td>Ese número no parece completo para {{country}}.</td></tr>
+          <tr><td><code>countryPicker.title</code></td><td>Elige el país <span class="t-foot">(ya existe)</span></td></tr>
+          <tr><td><code>countryPicker.search</code></td><td>Busca un país o un prefijo</td></tr>
+          <tr><td><code>countryPicker.frequent</code></td><td>Más usados</td></tr>
+          <tr><td><code>countryPicker.all</code></td><td>Todos</td></tr>
+          <tr><td><code>countryPicker.noResults</code></td><td>Ningún país coincide con «{{query}}»</td></tr>
+          <tr><td><code>profile.phone.otpNotice</code></td><td>Cambiarlo te pedirá un código en el número nuevo.</td></tr>
+        </tbody>
+      </table>
+
+      <h2>6 · Accesibilidad</h2>
+      <ul>
+        <li>
+          El control del prefijo es un botón con etiqueta completa: «País del teléfono: Perú (+51).
+          Toca para cambiarlo» —ya existe como <code>countryPicker.button</code>—, porque
+          «🇵🇪 +51» se lee fatal.
+        </li>
+        <li>
+          Las banderas son emoji decorativo: el nombre del país va siempre en texto. Un lector de
+          pantalla que no soporte el emoji regional no pierde nada.
+        </li>
+        <li>
+          La hoja atrapa el foco, se cierra con gesto y con botón, y devuelve el foco al control del
+          prefijo.
+        </li>
+        <li>
+          Las filas del país miden 48 px de alto, el mínimo de <code>MIN_TOUCH_TARGET</code>; la
+          selección se marca con el check y con el borde, no solo con el color.
+        </li>
+        <li>
+          El aviso «Enviaremos el código a…» se anuncia al cambiar de país, con
+          <code>accessibilityLiveRegion="polite"</code>.
+        </li>
+      </ul>
+
+      <h2>7 · Preguntas abiertas</h2>
+      <table>
+        <thead><tr><th>#</th><th>Pregunta</th><th>Para</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><s>D14-1</s></td>
+            <td>
+              <strong>Decidida (2026-12-08): A, solo Perú al lanzar.</strong> La hoja de selección
+              no se construye todavía.
+            </td>
+            <td>PO ✓</td>
+          </tr>
+          <tr>
+            <td>D14-2</td>
+            <td>
+              ¿Se acepta a alguien que vive fuera de Perú? El KYC pide DNI y la cuenta de cobro un
+              CCI peruano: un teléfono extranjero puede ser legítimo (peruano en el exterior) o una
+              señal de que no va a poder completar el alta.
+            </td>
+            <td>PO / Legal</td>
+          </tr>
+          <tr>
+            <td>D14-3</td>
+            <td>
+              ¿El teléfono se normaliza a E.164 al guardarlo? Hoy el formato de entrada es libre y
+              dos personas pueden escribir el mismo número distinto.
+            </td>
+            <td>TL</td>
+          </tr>
+        </tbody>
+      </table>
+    </main>
+  </body>
+</html>

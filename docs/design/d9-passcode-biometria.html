@@ -1,0 +1,584 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>D9 · Passcode y biometría — propuesta de diseño</title>
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600&family=Inter:wght@400;500;600&display=swap"
+    />
+    <link rel="stylesheet" href="propuestas.css" />
+  </head>
+  <body>
+    <main class="page">
+      <h1>D9 · Passcode y biometría</h1>
+      <p class="lede">
+        Propuesta de diseño para el pendiente <strong>D9</strong> de
+        <a href="../pending-scope.md">pending-scope</a> (COPAYNI-22 y COPAYNI-23). El
+        comportamiento ya está implementado <em>con supuestos y sin diseño</em>: seis dígitos, cinco
+        intentos, quince minutos de bloqueo. Lo que falta es la forma, y una pieza de producto que
+        no existe: <strong>recuperar un passcode olvidado</strong>. Tipografía
+        <strong>Outfit</strong> 300/400/600 con la escala de <code>tokens.ts</code> (footnote 10 ·
+        caption 12 · body 14 · highlight 16 · title 22 · display 28) y la paleta real, primario
+        <code>#3051BB</code>. Las maquetas son HTML con esos valores: se pueden medir.
+      </p>
+
+      <div class="flag ok">
+        <strong>M4-2, aprobada el 2026-12-08:</strong> en pantalla se llama
+        <strong>clave de acceso</strong>, y <strong>clave</strong> a secas dentro del flujo. Las
+        maquetas y la tabla de textos de §5 ya lo dicen así, y las cadenas en español de la app ya
+        están cambiadas. La prosa de este documento sigue diciendo «passcode» cuando nombra el
+        código: las claves de i18n (<code>profile.passcode.*</code>), el endpoint
+        <code>PUT /v1/me/passcode</code> y el nombre del pendiente D9 no cambian.
+      </div>
+
+      <div class="flag">
+        <strong>El hueco real.</strong> Hoy, quien olvida su passcode puede seguir entrando con OTP
+        —el passcode es una cerradura sobre una sesión, no la credencial de la cuenta— pero
+        <em>no puede cambiarlo</em>: <code>PUT /v1/me/passcode</code> exige el actual cuando ya
+        existe. La cuenta no queda inaccesible, pero el passcode sí queda inservible para siempre.
+        La pantalla 4 y el cambio de contrato de §4 resuelven exactamente eso.
+      </div>
+
+      <h2><span class="ticket">COPAYNI-22</span>1 · Bloqueo con biometría</h2>
+      <p>
+        Es la primera pantalla de cada apertura cuando hay sesión guardada y biometría activa. Hoy
+        es un título, un subtítulo y un botón sobre fondo claro, sin marca. La propuesta la trata
+        como lo que es —una puerta, no una pantalla de contenido— y resuelve tres cosas: que se
+        reconozca la app antes de desbloquear, que el estado del sensor se vea sin leer, y que la
+        salida alternativa esté siempre a la vista, no solo después de fallar.
+      </p>
+      <div class="gallery">
+        <figure>
+          <div class="phone">
+            <div class="body" style="justify-content: center; align-items: center; gap: 28px">
+              <div style="display: flex; flex-direction: column; align-items: center; gap: 6px">
+                <div style="width: 64px; height: 64px; border-radius: 18px; background: var(--primary); display: grid; place-items: center">
+                  <span class="t-display sb" style="color: #fff; letter-spacing: -0.56px; line-height: 1">a</span>
+                </div>
+                <span class="t-cap muted">Tu sesión sigue abierta</span>
+              </div>
+              <div style="display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center">
+                <h5 class="t-title sb" style="margin: 0">Ayni está bloqueada</h5>
+                <span class="t-body muted" style="max-width: 260px">Usa tu huella o tu rostro para continuar.</span>
+              </div>
+              <div style="width: 96px; height: 96px; border-radius: 999px; background: var(--primary-100); display: grid; place-items: center">
+                <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#3051BB" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+                  <path d="M12 3a7 7 0 0 0-7 7v2" /><path d="M19 12v-2a7 7 0 0 0-3.5-6" />
+                  <path d="M8.5 11a3.5 3.5 0 0 1 7 0v3a6 6 0 0 1-.6 2.6" />
+                  <path d="M12 11v4.5" /><path d="M5.5 15.5A9 9 0 0 0 7 20" /><path d="M16.5 19.5a9 9 0 0 0 1.3-3" />
+                </svg>
+              </div>
+              <div style="align-self: stretch; display: flex; flex-direction: column; gap: 10px; margin-top: auto">
+                <button class="btn">Desbloquear</button>
+                <button class="btn quiet" style="height: 48px">Usar la clave</button>
+                <button class="btn quiet" style="height: 48px; color: var(--neutral-700)">Ingresar con otra cuenta</button>
+              </div>
+            </div>
+          </div>
+          <figcaption>1a · Estado normal. La salida alternativa no espera al fallo.</figcaption>
+        </figure>
+
+        <figure>
+          <div class="phone">
+            <div class="body" style="justify-content: center; align-items: center; gap: 24px">
+              <div style="display: flex; flex-direction: column; align-items: center; gap: 6px">
+                <div style="width: 64px; height: 64px; border-radius: 18px; background: var(--primary); display: grid; place-items: center">
+                  <span class="t-display sb" style="color: #fff; letter-spacing: -0.56px; line-height: 1">a</span>
+                </div>
+                <span class="t-cap muted">Tu sesión sigue abierta</span>
+              </div>
+              <div style="display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center">
+                <h5 class="t-title sb" style="margin: 0">Ayni está bloqueada</h5>
+                <span class="t-body muted" style="max-width: 260px">Usa tu huella o tu rostro para continuar.</span>
+              </div>
+              <div style="width: 96px; height: 96px; border-radius: 999px; background: #fae9eb; display: grid; place-items: center">
+                <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#C03744" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+                  <path d="M12 3a7 7 0 0 0-7 7v2" /><path d="M19 12v-2a7 7 0 0 0-3.5-6" />
+                  <path d="M8.5 11a3.5 3.5 0 0 1 7 0v3a6 6 0 0 1-.6 2.6" />
+                  <path d="M12 11v4.5" /><path d="M5.5 15.5A9 9 0 0 0 7 20" /><path d="M16.5 19.5a9 9 0 0 0 1.3-3" />
+                </svg>
+              </div>
+              <div role="alert" class="banner err" style="align-self: stretch">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#C03744" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 8v5" /><path d="M12 16.5v.01" /><circle cx="12" cy="12" r="9" /></svg>
+                <span class="t-cap" style="color: #8d2832">No te reconocimos. Te queda 1 intento antes de pedir la clave.</span>
+              </div>
+              <div style="align-self: stretch; display: flex; flex-direction: column; gap: 10px">
+                <button class="btn">Volver a intentar</button>
+                <button class="btn quiet" style="height: 48px">Usar la clave</button>
+              </div>
+            </div>
+          </div>
+          <figcaption>1b · Fallo. El aviso dice cuántos intentos quedan, que hoy no se dice.</figcaption>
+        </figure>
+      </div>
+
+      <h3>Decisiones que fija 1</h3>
+      <ul>
+        <li>
+          <strong>El icono del sensor es el estado.</strong> Primario en reposo, error al fallar. Es
+          lo que se mira mientras se apoya el dedo; obliga a leer menos.
+        </li>
+        <li>
+          <strong>«Usar la clave» está desde el principio</strong>, no solo tras tres fallos. Quien
+          tiene el dedo mojado o la cara tapada no debería fallar tres veces para encontrar la
+          salida. El comportamiento del sistema no cambia: a los 3 fallos se fuerza el passcode.
+        </li>
+        <li>
+          <strong>«Ingresar con otra cuenta» baja de jerarquía.</strong> Hoy el botón de cerrar
+          sesión aparece con el mismo peso visual que el de desbloquear; cerrarla borra el acceso
+          biométrico y obliga a un OTP. Se queda, pero en terciario.
+        </li>
+        <li>
+          <strong>Intentos restantes a la vista.</strong> El backend ya los devuelve para el
+          passcode (<code>details.attemptsRemaining</code>); en la biometría es un contador local
+          que hoy existe y no se muestra.
+        </li>
+      </ul>
+
+      <h2><span class="ticket">COPAYNI-23</span>2 · Introducir el passcode</h2>
+      <p>
+        Hoy el passcode se escribe en un <code>TextField</code> con <code>secureTextEntry</code> y
+        el teclado numérico del sistema, que en pantallas pequeñas tapa el botón de guardar. La
+        propuesta usa el patrón que la gente ya conoce de su banco y del propio sistema operativo:
+        <strong>seis puntos y un teclado propio</strong>, sin botón de confirmar —se valida al
+        sexto dígito.
+      </p>
+      <div class="gallery">
+        <figure>
+          <div class="phone">
+            <div class="nav">
+              <button class="back" aria-label="Volver"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0E0E0F" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg></button>
+              <span class="title">Clave de acceso</span>
+            </div>
+            <div class="body" style="gap: 24px">
+              <div class="stack sm" style="align-items: center; text-align: center; margin-top: 12px">
+                <h5 class="t-high sb" style="margin: 0">Ingresa tu clave</h5>
+                <span class="t-cap muted">Para desbloquear Ayni</span>
+              </div>
+              <div class="pin" aria-label="4 de 6 dígitos ingresados">
+                <i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i>
+              </div>
+              <div class="keypad" style="margin-top: auto">
+                <button>1</button><button>2</button><button>3</button>
+                <button>4</button><button>5</button><button>6</button>
+                <button>7</button><button>8</button><button>9</button>
+                <button class="flat">¿Olvidaste?</button><button>0</button>
+                <button class="flat" aria-label="Borrar">
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#3051BB" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M20 6H9l-5 6 5 6h11z" /><path d="M16 10l-4 4" /><path d="M12 10l4 4" /></svg>
+                </button>
+              </div>
+            </div>
+          </div>
+          <figcaption>2a · Teclado propio. «¿Olvidaste?» ocupa la tecla muerta de abajo a la izquierda.</figcaption>
+        </figure>
+
+        <figure>
+          <div class="phone">
+            <div class="nav">
+              <button class="back" aria-label="Volver"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0E0E0F" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg></button>
+              <span class="title">Clave de acceso</span>
+            </div>
+            <div class="body" style="gap: 24px">
+              <div class="stack sm" style="align-items: center; text-align: center; margin-top: 12px">
+                <h5 class="t-high sb" style="margin: 0">Ingresa tu clave</h5>
+                <span class="t-cap muted">Para desbloquear Ayni</span>
+              </div>
+              <div class="pin">
+                <i class="bad"></i><i class="bad"></i><i class="bad"></i><i class="bad"></i><i class="bad"></i><i class="bad"></i>
+              </div>
+              <span role="alert" class="t-cap sb" style="color: var(--error); text-align: center">Clave incorrecta. Te quedan 2 intentos.</span>
+              <div class="keypad" style="margin-top: auto">
+                <button>1</button><button>2</button><button>3</button>
+                <button>4</button><button>5</button><button>6</button>
+                <button>7</button><button>8</button><button>9</button>
+                <button class="flat">¿Olvidaste?</button><button>0</button>
+                <button class="flat" aria-label="Borrar"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#3051BB" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M20 6H9l-5 6 5 6h11z" /><path d="M16 10l-4 4" /><path d="M12 10l4 4" /></svg></button>
+              </div>
+            </div>
+          </div>
+          <figcaption>2b · Error. Los seis puntos se marcan y se vacían; el texto ya existe en es.json.</figcaption>
+        </figure>
+
+        <figure>
+          <div class="phone">
+            <div class="nav">
+              <button class="back" aria-label="Volver"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0E0E0F" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg></button>
+              <span class="title">Clave de acceso</span>
+            </div>
+            <div class="body" style="gap: 20px; justify-content: center">
+              <div style="width: 72px; height: 72px; border-radius: 999px; background: #fae9eb; display: grid; place-items: center; align-self: center">
+                <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#C03744" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="4" y="10" width="16" height="10" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /><path d="M12 14v2" /></svg>
+              </div>
+              <div class="stack sm" style="align-items: center; text-align: center">
+                <h5 class="t-title sb" style="margin: 0">Clave bloqueada</h5>
+                <span class="t-body muted" style="max-width: 280px">
+                  Por seguridad lo bloqueamos tras 5 intentos fallidos. Podrás volver a intentarlo
+                  en <strong class="sb" style="color: var(--text)">14:52</strong>.
+                </span>
+              </div>
+              <div class="stack" style="margin-top: 20px">
+                <button class="btn">Ingresar con un código</button>
+                <button class="btn quiet" style="height: 48px">Restablecer mi clave</button>
+              </div>
+              <span class="foot" style="text-align: center">
+                Ingresar con un código no borra tus datos ni tus juntas.
+              </span>
+            </div>
+          </div>
+          <figcaption>2c · Bloqueo de 15 minutos. Hoy esto es un mensaje de error genérico sin salida.</figcaption>
+        </figure>
+      </div>
+
+      <h3>Decisiones que fija 2</h3>
+      <table>
+        <thead><tr><th>Decisión</th><th>Por qué</th></tr></thead>
+        <tbody>
+          <tr>
+            <td>Teclado propio de 6 dígitos, sin botón «Guardar»</td>
+            <td>
+              Se valida al sexto dígito. Evita que el teclado del sistema tape la acción, permite
+              teclas de 56 px (por encima del mínimo de 48) y no expone el passcode al autocompletado
+              ni al portapapeles. <code>contextMenuHidden</code> deja de ser un parche.
+            </td>
+          </tr>
+          <tr>
+            <td>Los puntos no revelan el dígito recién tecleado</td>
+            <td>
+              Nadie teclea un passcode sin mirar la pantalla; mostrarlo solo sirve a quien mira por
+              encima del hombro.
+            </td>
+          </tr>
+          <tr>
+            <td>La cuenta regresiva del bloqueo se muestra en minutos y segundos</td>
+            <td>
+              El backend ya manda <code>Retry-After</code> en el <code>429</code>; hoy se traduce a
+              «Demasiados intentos. Espera un momento», que no dice cuánto.
+            </td>
+          </tr>
+          <tr>
+            <td>Del bloqueo siempre se sale</td>
+            <td>
+              Con OTP, que es la credencial de la cuenta. Un passcode bloqueado nunca deja a nadie
+              fuera de su dinero.
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h2><span class="ticket">COPAYNI-23</span>3 · Crear, cambiar y la sección Seguridad</h2>
+      <p>
+        El mismo teclado, encadenado. <strong>Crear</strong> son dos pasos (nuevo y confirmación);
+        <strong>cambiar</strong> son tres, y el primero es el actual. El progreso se ve en el
+        <code>Stepper</code> que ya existe en el flujo de unión, para no inventar un componente.
+      </p>
+      <div class="gallery">
+        <figure>
+          <div class="phone short">
+            <div class="nav">
+              <button class="back" aria-label="Volver"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0E0E0F" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg></button>
+              <span class="title">Crear la clave</span>
+            </div>
+            <div class="stepper" role="img" aria-label="Paso 1 de 2"><span class="on"></span><span></span></div>
+            <div class="body" style="gap: 18px">
+              <div class="stack sm" style="align-items: center; text-align: center">
+                <h5 class="t-high sb" style="margin: 0">Elige 6 dígitos</h5>
+                <span class="t-cap muted" style="max-width: 280px">
+                  Te servirá para desbloquear la app si la biometría falla. No uses tu fecha de
+                  nacimiento ni dígitos repetidos.
+                </span>
+              </div>
+              <div class="pin"><i class="on"></i><i class="on"></i><i></i><i></i><i></i><i></i></div>
+              <div class="banner" style="margin-top: auto">
+                <div class="dot"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 8v5" /><path d="M12 16.5v.01" /><circle cx="12" cy="12" r="9" /></svg></div>
+                <span class="t-cap">Guardamos solo una huella cifrada de tu clave, nunca los dígitos.</span>
+              </div>
+            </div>
+          </div>
+          <figcaption>3a · Paso 1 de crear. El aviso de privacidad va aquí, no en un texto de ayuda.</figcaption>
+        </figure>
+
+        <figure>
+          <div class="phone short">
+            <div class="nav">
+              <button class="back" aria-label="Volver"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0E0E0F" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg></button>
+              <span class="title">Crear la clave</span>
+            </div>
+            <div class="stepper" role="img" aria-label="Paso 2 de 2"><span class="on"></span><span class="on"></span></div>
+            <div class="body" style="gap: 18px">
+              <div class="stack sm" style="align-items: center; text-align: center">
+                <h5 class="t-high sb" style="margin: 0">Repítelo</h5>
+                <span class="t-cap muted">Para confirmar que no hubo un error al teclear.</span>
+              </div>
+              <div class="pin"><i class="bad"></i><i class="bad"></i><i class="bad"></i><i class="bad"></i><i class="bad"></i><i class="bad"></i></div>
+              <span role="alert" class="t-cap sb" style="color: var(--error); text-align: center">Las claves no coinciden. Vuelve a empezar.</span>
+              <div class="stack" style="margin-top: auto">
+                <button class="btn ghost">Elegir otra clave</button>
+              </div>
+            </div>
+          </div>
+          <figcaption>3b · La confirmación fallida vuelve al paso 1; no deja al usuario atascado.</figcaption>
+        </figure>
+
+        <figure>
+          <div class="phone short">
+            <div class="nav">
+              <button class="back" aria-label="Volver"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0E0E0F" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg></button>
+              <span class="title">Seguridad</span>
+            </div>
+            <div class="body" style="gap: 14px">
+              <div class="card-s" style="display: flex; align-items: center; gap: 12px">
+                <div style="width: 40px; height: 40px; border-radius: 999px; background: var(--primary-100); display: grid; place-items: center">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#3051BB" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 3a7 7 0 0 0-7 7v2" /><path d="M19 12v-2a7 7 0 0 0-3.5-6" /><path d="M8.5 11a3.5 3.5 0 0 1 7 0v3" /><path d="M12 11v4.5" /></svg>
+                </div>
+                <div style="flex: 1" class="stack sm">
+                  <span class="t-body sb">Desbloquear con biometría</span>
+                  <span class="t-foot muted">Huella o rostro, al abrir la app</span>
+                </div>
+                <div style="width: 48px; height: 28px; border-radius: 999px; background: var(--primary); position: relative">
+                  <span style="position: absolute; right: 3px; top: 3px; width: 22px; height: 22px; border-radius: 999px; background: #fff"></span>
+                </div>
+              </div>
+              <div class="card-s" style="display: flex; align-items: center; gap: 12px">
+                <div style="width: 40px; height: 40px; border-radius: 999px; background: var(--secondary-100); display: grid; place-items: center">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#5A5555" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="4" y="10" width="16" height="10" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></svg>
+                </div>
+                <div style="flex: 1" class="stack sm">
+                  <span class="t-body sb">Clave de acceso</span>
+                  <span class="t-foot muted">Configurado · se usa si la biometría falla</span>
+                </div>
+                <span class="t-cap sb" style="color: var(--primary)">Cambiar</span>
+              </div>
+              <div class="card-s" style="display: flex; align-items: center; gap: 12px; opacity: 0.6">
+                <div style="width: 40px; height: 40px; border-radius: 999px; background: var(--secondary-100); display: grid; place-items: center">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#5A5555" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 3a7 7 0 0 0-7 7v2" /><path d="M8.5 11a3.5 3.5 0 0 1 7 0v3" /><path d="M4 4l16 16" /></svg>
+                </div>
+                <div style="flex: 1" class="stack sm">
+                  <span class="t-body sb">Desbloquear con biometría</span>
+                  <span class="t-foot muted">Registra tu huella o tu rostro en los ajustes del dispositivo</span>
+                </div>
+                <div style="width: 48px; height: 28px; border-radius: 999px; background: var(--secondary-300); position: relative">
+                  <span style="position: absolute; left: 3px; top: 3px; width: 22px; height: 22px; border-radius: 999px; background: #fff"></span>
+                </div>
+              </div>
+              <span class="foot">
+                Sin sensor en el dispositivo, la fila no se muestra: no hay nada que activar.
+              </span>
+            </div>
+          </div>
+          <figcaption>3c · Sección «Seguridad» del Perfil: los dos métodos juntos, con sus estados.</figcaption>
+        </figure>
+      </div>
+
+      <div class="flag">
+        <strong>Un cambio de producto, pequeño pero real.</strong> Hoy el passcode y la biometría
+        viven sueltos en el Perfil («Cambiar la clave de acceso» como ítem de lista, el toggle de biometría en
+        otro sitio). La propuesta los agrupa en <strong>Seguridad</strong>, porque la decisión del
+        usuario es una sola: cómo entra a la app. El estado «Configurado» o «Sin configurar» del
+        passcode ya lo da <code>GET /v1/me/passcode</code> y hoy no se muestra en ninguna parte.
+      </div>
+
+      <h2><span class="ticket open">Falta decidir</span>4 · Recuperar un passcode olvidado</h2>
+      <p>
+        Es el pendiente de verdad de D9. La propuesta es la mínima que resuelve el problema sin
+        inventar una credencial nueva: <strong>el passcode se restablece con el mismo OTP con el que
+        se entra a la cuenta</strong>. No es una puerta trasera —es la puerta principal, que ya
+        existe y es más fuerte que el passcode.
+      </p>
+      <div class="gallery">
+        <figure>
+          <div class="phone short">
+            <div class="nav">
+              <button class="back" aria-label="Volver"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0E0E0F" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg></button>
+              <span class="title">Restablecer la clave</span>
+            </div>
+            <div class="body" style="gap: 18px">
+              <div class="stack sm">
+                <h5 class="t-high sb" style="margin: 0">Te enviamos un código</h5>
+                <span class="t-cap muted">Al +51 ••• ••• 412, el teléfono de tu cuenta.</span>
+              </div>
+              <div style="display: flex; gap: 8px">
+                <span class="field" style="flex: 1"><span class="input focus" style="justify-content: center; font-size: 20px">4</span></span>
+                <span class="field" style="flex: 1"><span class="input" style="justify-content: center; font-size: 20px">9</span></span>
+                <span class="field" style="flex: 1"><span class="input" style="justify-content: center"></span></span>
+                <span class="field" style="flex: 1"><span class="input" style="justify-content: center"></span></span>
+                <span class="field" style="flex: 1"><span class="input" style="justify-content: center"></span></span>
+                <span class="field" style="flex: 1"><span class="input" style="justify-content: center"></span></span>
+              </div>
+              <span class="t-cap muted">Reenviar el código en 0:42</span>
+              <div class="banner" style="margin-top: auto">
+                <div class="dot"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="4" y="10" width="16" height="10" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></svg></div>
+                <span class="t-cap">Al confirmar, tu clave anterior deja de servir.</span>
+              </div>
+            </div>
+          </div>
+          <figcaption>4a · Reutiliza el OTP del login y su componente, no uno nuevo.</figcaption>
+        </figure>
+
+        <figure>
+          <div class="phone short">
+            <div class="nav"><span class="title">Restablecer la clave</span></div>
+            <div class="stepper" role="img" aria-label="Paso 2 de 2"><span class="on"></span><span class="on"></span></div>
+            <div class="body" style="gap: 18px">
+              <div class="stack sm" style="align-items: center; text-align: center">
+                <h5 class="t-high sb" style="margin: 0">Elige tu clave nueva</h5>
+                <span class="t-cap muted">6 dígitos, distintos del anterior.</span>
+              </div>
+              <div class="pin"><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i></div>
+              <div class="keypad" style="margin-top: auto">
+                <button>1</button><button>2</button><button>3</button>
+                <button>4</button><button>5</button><button>6</button>
+                <button>7</button><button>8</button><button>9</button>
+                <button class="flat" style="visibility: hidden">·</button><button>0</button>
+                <button class="flat" aria-label="Borrar"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#3051BB" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M20 6H9l-5 6 5 6h11z" /><path d="M16 10l-4 4" /><path d="M12 10l4 4" /></svg></button>
+              </div>
+            </div>
+          </div>
+          <figcaption>4b · Mismo teclado del resto del flujo; «¿Olvidaste?» desaparece aquí.</figcaption>
+        </figure>
+      </div>
+
+      <h3>Qué hace falta del backend</h3>
+      <p>
+        <code>PUT /v1/me/passcode</code> exige hoy <code>currentPasscode</code> cuando ya existe uno
+        (<a href="../api/me.md">me.md</a>). Para que 4 funcione hace falta aceptar, <em>en su
+        lugar</em>, la prueba de un OTP recién verificado:
+      </p>
+      <table>
+        <thead><tr><th>Campo</th><th>Regla propuesta</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><code>otpChallengeId</code></td>
+            <td>
+              Alternativa excluyente a <code>currentPasscode</code>. El desafío debe ser de esa
+              misma persona, estar verificado y tener menos de <strong>5 minutos</strong>. Se
+              consume: un desafío no restablece dos veces.
+            </td>
+          </tr>
+          <tr>
+            <td>Bloqueo por intentos</td>
+            <td>
+              Restablecer con OTP <strong>levanta</strong> el bloqueo de 15 minutos y pone el
+              contador a cero. Si no lo levantara, la recuperación no serviría justo cuando se
+              necesita.
+            </td>
+          </tr>
+          <tr>
+            <td>Auditoría</td>
+            <td>
+              <code>auth.passcode.reset</code>, distinto de <code>auth.passcode.changed</code>: en
+              una disputa importa saber que el cambio vino de un OTP y no del passcode anterior.
+            </td>
+          </tr>
+          <tr>
+            <td>Aviso</td>
+            <td>
+              Notificación de seguridad al email y al teléfono de la cuenta («tu clave de acceso
+              se restableció»), cuando exista la bandeja (D6). Mientras tanto, solo el log.
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h2>5 · Textos</h2>
+      <p>
+        Claves nuevas, sobre las que ya existen en <code>es.json</code>
+        (<code>profile.passcode.*</code>, <code>auth.locked.*</code>,
+        <code>profile.biometrics.*</code>). El resto se reutiliza sin tocar.
+      </p>
+      <table>
+        <thead><tr><th>Clave</th><th>Español</th></tr></thead>
+        <tbody>
+          <tr><td><code>auth.locked.sessionOpen</code></td><td>Tu sesión sigue abierta</td></tr>
+          <tr><td><code>auth.locked.attemptsLeft_one</code></td><td>No te reconocimos. Te queda {{count}} intento antes de pedir la clave.</td></tr>
+          <tr><td><code>auth.locked.attemptsLeft_other</code></td><td>No te reconocimos. Te quedan {{count}} intentos antes de pedir la clave.</td></tr>
+          <tr><td><code>auth.locked.otherAccount</code></td><td>Ingresar con otra cuenta</td></tr>
+          <tr><td><code>profile.passcode.enterTitle</code></td><td>Ingresa tu clave</td></tr>
+          <tr><td><code>profile.passcode.enterSubtitle</code></td><td>Para desbloquear Ayni</td></tr>
+          <tr><td><code>profile.passcode.forgot</code></td><td>¿Olvidaste?</td></tr>
+          <tr><td><code>profile.passcode.createTitle</code></td><td>Elige 6 dígitos</td></tr>
+          <tr><td><code>profile.passcode.createHint</code></td><td>Te servirá para desbloquear la app si la biometría falla. No uses tu fecha de nacimiento ni dígitos repetidos.</td></tr>
+          <tr><td><code>profile.passcode.privacy</code></td><td>Guardamos solo una huella cifrada de tu clave, nunca los dígitos.</td></tr>
+          <tr><td><code>profile.passcode.repeatTitle</code></td><td>Repítelo</td></tr>
+          <tr><td><code>profile.passcode.repeatSubtitle</code></td><td>Para confirmar que no hubo un error al teclear.</td></tr>
+          <tr><td><code>profile.passcode.restart</code></td><td>Elegir otra clave</td></tr>
+          <tr><td><code>profile.passcode.lockedTitle</code></td><td>Clave bloqueada</td></tr>
+          <tr><td><code>profile.passcode.lockedBody</code></td><td>Por seguridad lo bloqueamos tras 5 intentos fallidos. Podrás volver a intentarlo en {{time}}.</td></tr>
+          <tr><td><code>profile.passcode.lockedSafe</code></td><td>Ingresar con un código no borra tus datos ni tus juntas.</td></tr>
+          <tr><td><code>profile.passcode.reset</code></td><td>Restablecer mi clave</td></tr>
+          <tr><td><code>profile.passcode.resetTitle</code></td><td>Elige tu clave nueva</td></tr>
+          <tr><td><code>profile.passcode.resetSubtitle</code></td><td>6 dígitos, distintos del anterior.</td></tr>
+          <tr><td><code>profile.passcode.resetWarning</code></td><td>Al confirmar, tu clave anterior deja de servir.</td></tr>
+          <tr><td><code>profile.passcode.configured</code></td><td>Configurado · se usa si la biometría falla</td></tr>
+          <tr><td><code>profile.passcode.notConfigured</code></td><td>Sin configurar</td></tr>
+          <tr><td><code>profile.security.title</code></td><td>Seguridad</td></tr>
+        </tbody>
+      </table>
+
+      <h2>6 · Accesibilidad</h2>
+      <ul>
+        <li>
+          Teclas de <strong>56 px</strong> de alto con 10 px de separación; el mínimo del sistema de
+          diseño es 48 (<code>MIN_TOUCH_TARGET</code>).
+        </li>
+        <li>
+          Los seis puntos son un solo nodo accesible con etiqueta viva: «4 de 6 dígitos
+          ingresados». Seis nodos sueltos convierten cada pulsación en seis anuncios.
+        </li>
+        <li>
+          Los errores van con <code>accessibilityRole="alert"</code>, como ya hace el código, y
+          nunca solo en color: llevan texto y el borde de los puntos.
+        </li>
+        <li>
+          El texto secundario usa <code>neutral600</code> (<code>#726C6C</code>, ≈ 4,8:1) y no
+          <code>neutral500</code> (≈ 3,6:1), que no alcanza el AA. Es el mismo hallazgo transversal
+          que anotó la propuesta de cadencias.
+        </li>
+        <li>La cuenta regresiva del bloqueo se anuncia al entrar y al terminar, no cada segundo.</li>
+      </ul>
+
+      <h2>7 · Preguntas abiertas</h2>
+      <table>
+        <thead><tr><th>#</th><th>Pregunta</th><th>Para</th></tr></thead>
+        <tbody>
+          <tr>
+            <td>Q8</td>
+            <td>
+              ¿El passcode sigue siendo <strong>opcional</strong>? Hoy lo es, y eso deja a quien no
+              tiene biometría ni passcode entrando con OTP cada vez. La alternativa es exigirlo al
+              activar la biometría, para que siempre haya un respaldo.
+            </td>
+            <td>PO</td>
+          </tr>
+          <tr>
+            <td>Q9</td>
+            <td>
+              ¿Se rechazan passcodes débiles (<code>000000</code>, <code>123456</code>, la fecha de
+              nacimiento)? La propuesta solo lo desaconseja en el texto; rechazarlos es una regla de
+              backend que hoy no existe.
+            </td>
+            <td>PO / TL</td>
+          </tr>
+          <tr>
+            <td>Q10</td>
+            <td>
+              ¿El OTP de restablecer va siempre al <strong>teléfono</strong>, o al último contacto
+              verificado? Importa para quien se registró solo con email.
+            </td>
+            <td>PO</td>
+          </tr>
+          <tr>
+            <td>Q11</td>
+            <td>
+              Tras restablecer el passcode, ¿conviene un <strong>periodo de enfriamiento</strong>
+              (p. ej. 24 h sin poder cambiar la cuenta de cobro)? Es el patrón de la banca contra el
+              robo de SIM. Afecta a D4 y a la salida de dinero, no a esta pantalla.
+            </td>
+            <td>PO / TL</td>
+          </tr>
+        </tbody>
+      </table>
+    </main>
+  </body>
+</html>
