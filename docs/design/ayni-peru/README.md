@@ -69,9 +69,16 @@ Las ocho piezas de D16-1, en [`ilustraciones/`](ilustraciones/). Todas comparten
 | `racha.svg`        | Racha de pagos al día                     |
 | `sin-conexion.svg` | Aviso de sin conexión (D10)               |
 
-Sustituyen al *clipart* `gameya.png`, que está en inglés («JOIN») y es lo que D16-1 venía a
-retirar. El fichero sigue en `apps/mobile/assets/images/join/`: cambiarlo es trabajo de app, no de
-diseño, y está en §6.
+Sustituyeron al *clipart* `gameya.png`, que estaba en inglés («JOIN») y es lo que D16-1 venía a
+retirar: el fichero ya no existe. En la app viven como componentes de `react-native-svg` en
+[`src/presentation/shared/illustrations/`](../../../apps/mobile/src/presentation/shared/illustrations),
+no como PNG, así que escalan y usan los tokens directamente. **Las fuentes de esta carpeta y los
+componentes son dos copias del mismo dibujo:** si una pieza cambia, cambia en las dos.
+
+Tamaños, según [D16 §1](../d16-servicio-carrusel-ilustraciones.html): 160 en el estado vacío, 120
+en una hoja y 56 en una fila de lista. La maqueta 2a del propio documento las pinta a **72** en la
+tarjeta de «Elige un servicio», que es lo que hace la app; la tabla de tamaños de D16 dice 160 para
+ese caso, y esa contradicción sigue abierta en el documento.
 
 ## 3 · El orden del trabajo
 
@@ -136,9 +143,16 @@ diseño: el texto sobre las superficies suaves del sistema **no llegaba al AA de
 `primary` sobre `primary100` ya pasaba (5,5:1); `onPrimary100` existe para que las tres etiquetas
 sigan la misma regla y nadie tenga que acordarse de cuál sí y cuál no.
 
-Esto **no es solo diseño**: [`Badge.tsx`](../../../apps/mobile/src/presentation/shared/components/Badge.tsx)
-pinta hoy el tono `successSubtle` como `success` sobre `success100`, que es el 2,45:1 de la tabla.
-Cambiarlo es trabajo de app y está en §6.
+Esto **no era solo diseño**: [`Badge.tsx`](../../../apps/mobile/src/presentation/shared/components/Badge.tsx)
+pintaba el tono `successSubtle` como `success` sobre `success100` —el 2,45:1 de la tabla— y el chip
+de racha de Inicio hacía lo mismo con `streak` sobre `streak100`. **Los dos ya usan el token nuevo.**
+
+Que no vuelva a pasar lo fija una prueba,
+[`contrast.test.ts`](../../../apps/mobile/src/presentation/theme/contrast.test.ts): mide cada par
+texto/fondo del sistema contra el AA y tiene dos listas, la de los que cumplen y la de la deuda
+conocida. Si alguien arregla uno de la segunda, la prueba falla hasta que lo mueva a la primera,
+porque una lista de deuda que no se mantiene miente. Escribirla destapó un tercer caso que nadie
+había medido: el `Badge` sólido `success` (A1 en §6).
 
 ## 6 · Lo que sigue abierto
 
@@ -146,9 +160,7 @@ Cambiarlo es trabajo de app y está en §6.
 | ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- |
 | F6-5 | **Publicar la biblioteca.** Los 27 componentes están construidos, pero el archivo no publica biblioteca. Dentro del archivo no hace falta; para que otro archivo los consuma, sí | UX   |
 | F6-6 | **Congelar el heredado:** renombrar `wu18eeCY4284Te2ITa8W5X` y pasarlo a solo lectura. No se puede hacer ni comprobar desde el repositorio                                    | UX   |
-| A1   | **`Badge` con tono `successSubtle` no pasa AA** (§5). Hay token desde hoy; aplicarlo es un cambio de app                                                                      | App  |
-| A2   | **`neutral500` (`#898384`, ≈3,6:1) no pasa AA** y es el texto secundario del sistema. Decisión transversal, con su propio ticket                                              | App  |
-| A3   | **Retirar `gameya.png`** y poner `junta.svg` y `ahorro.svg` en «Elige un servicio» (COPAYNI-87)                                                                               | App  |
-| A4   | **`catalogSamples.ts` sigue en inglés** («No Charge», «Admin Fees», «Fawry»…). Ticket de limpieza                                                                             | App  |
+| A1   | **El `Badge` sólido `success` no pasa AA:** blanco sobre `#15B097` da **2,73:1**. Lo encontró la prueba de contraste al escribirla, y no se arregló porque las dos salidas cambian un color a la vista: texto `textPrimary` encima (7,06:1) o un verde más oscuro de fondo, `#0B6B5D` (6,41:1) | UX   |
+| A2   | **`neutral500` (`#898384`, 3,72:1 sobre tarjeta) no pasa AA** y es el texto secundario del sistema: 35 sitios. Decisión transversal, con su propio ticket. Lo mismo le pasa a `success` (2,73:1) y `streak` (3,39:1) cuando hacen de texto sobre blanco | UX   |
 | T1   | **Nada ata `tokens.json` con Figma.** La prueba cubre `tokens.ts` → `tokens.json`; de ahí a las variables del archivo, el paso es manual                                      | TL   |
 | T2   | **La colección «Back-office» del archivo no sale de ninguna prueba.** Son 17 variables: 11 coinciden con `apps/backoffice/src/index.css` y 6 —los pares borde/fondo de aviso— solo existen en Figma. El modo oscuro del CSS no está | TL |

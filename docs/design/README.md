@@ -52,10 +52,14 @@ El archivo [Ayni · Perú](https://www.figma.com/design/5t4foJFcsN4l61zqHNfuOE/A
 - **Seis colores nuevos** en `tokens.ts` (31 en total). No son decoración: el texto sobre `success100` daba 2,45:1 y sobre `streak100`, 2,99:1, así que **no pasaban el AA**. Ahora hay `onPrimary100`, `onSuccess100`, `onStreak100`, `errorSurface`, `errorBorder` y `onErrorSurface`, y los literales que había sueltos en D4 y D10 están ligados a ellos.
 - **M4-2 en el archivo**: las pantallas decían todavía «passcode» mientras `es.json` decía «clave de acceso».
 
-Lo que queda abierto —publicar la biblioteca, congelar el archivo heredado y cuatro arreglos que son de app, no de diseño— está en [ayni-peru §6](ayni-peru/README.md#6--lo-que-sigue-abierto).
+Ese mismo día, lo que el diseño destrabó pasó a la app: las ocho piezas se dibujan con `react-native-svg` en [`shared/illustrations/`](../../apps/mobile/src/presentation/shared/illustrations), «Elige un servicio» ya no monta el *clipart* en inglés, los estados vacíos de Juntas, Pagos e Historial usan las piezas nuevas, `Badge` y el chip de racha pintan con los tonos accesibles, y `catalogSamples.ts` está en español con el glosario de M4.
+
+Lo que queda abierto —publicar la biblioteca, congelar el archivo heredado y lo que es decisión de UX, no de código— está en [ayni-peru §6](ayni-peru/README.md#6--lo-que-sigue-abierto).
 
 ## Un hallazgo que se repite
 
 El texto secundario del sistema de diseño, `neutral500` (`#898384`), da ≈ 3,6:1 sobre blanco y **no alcanza el AA** de 4,5:1 para texto pequeño, que es justo donde más se usa. Todas estas propuestas usan `neutral600` (`#726C6C`, ≈ 4,8:1) en su lugar. Cambiarlo en `tokens.ts` es una decisión transversal que merece su propio ticket.
 
-El mismo problema, en otra forma, es el que resolvieron los tres tokens `on*100` del 9 de diciembre: ahí el remedio ya está en el sistema y falta aplicarlo en [`Badge.tsx`](../../apps/mobile/src/presentation/shared/components/Badge.tsx).
+El mismo problema, en otra forma, es el que resolvieron los tres tokens `on*100` del 9 de diciembre, ya aplicados en [`Badge.tsx`](../../apps/mobile/src/presentation/shared/components/Badge.tsx) y en el chip de racha.
+
+Desde entonces el contraste no es una opinión: [`contrast.test.ts`](../../apps/mobile/src/presentation/theme/contrast.test.ts) mide cada par texto/fondo del sistema contra el AA, separa los que cumplen de la deuda conocida y falla si alguien arregla uno de la segunda lista sin moverlo a la primera. Escribirla destapó un caso que ningún documento tenía: el `Badge` sólido `success` pinta blanco sobre `#15B097`, **2,73:1**.
