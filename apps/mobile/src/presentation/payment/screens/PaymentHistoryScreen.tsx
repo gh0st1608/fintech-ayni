@@ -3,7 +3,6 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Trans, useTranslation } from 'react-i18next';
 import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, View } from 'react-native';
 
-import NO_HISTORY from '@assets/images/payment/no-history.png';
 import type { Transaction, TransactionType } from '@/domain/payments/Transaction';
 import { useFormatDate } from '@/presentation/formatters/formatDate';
 import { useFormatMoney } from '@/presentation/formatters/formatMoney';
@@ -14,6 +13,7 @@ import { Card } from '@/presentation/shared/components/Card';
 import { EmptyState } from '@/presentation/shared/components/EmptyState';
 import { Screen } from '@/presentation/shared/components/Screen';
 import { SegmentedTabs } from '@/presentation/shared/components/SegmentedTabs';
+import { NoMovementsIllustration } from '@/presentation/shared/illustrations';
 import { colors, spacing } from '@/presentation/theme/tokens';
 
 import { useTransactions } from '../usePayments';
@@ -118,7 +118,7 @@ function TransactionList({
             type === 'payment' ? 'payment.history.emptyPayments' : 'payment.history.emptyPayouts',
           )}
           description={t('payment.history.emptyDescription')}
-          illustration={NO_HISTORY}
+          illustration={<NoMovementsIllustration size={128} />}
           action={{
             label: t('payment.history.explore'),
             onPress: onExploreCircles,

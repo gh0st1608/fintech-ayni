@@ -14,6 +14,7 @@ import { BottomSheet } from '@/presentation/shared/components/BottomSheet';
 import { Button } from '@/presentation/shared/components/Button';
 import { EmptyState } from '@/presentation/shared/components/EmptyState';
 import { InfoBanner } from '@/presentation/shared/components/InfoBanner';
+import { ImageIllustration } from '@/presentation/shared/illustrations';
 import { colors, radius, spacing } from '@/presentation/theme/tokens';
 
 import { useReferrals } from '../useReferrals';
@@ -104,7 +105,7 @@ function MyReferralsContent() {
           <EmptyState
             title={t('referrals.mine.emptyTitle')}
             description={t('referrals.mine.empty')}
-            illustration={INVITEES_EMPTY}
+            illustration={<ImageIllustration source={INVITEES_EMPTY} />}
             testID="invitees-empty"
           />
         </View>

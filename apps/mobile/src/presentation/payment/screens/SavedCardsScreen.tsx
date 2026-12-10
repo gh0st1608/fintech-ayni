@@ -10,6 +10,7 @@ import { Button } from '@/presentation/shared/components/Button';
 import { EmptyState } from '@/presentation/shared/components/EmptyState';
 import { ListItem } from '@/presentation/shared/components/ListItem';
 import { Screen } from '@/presentation/shared/components/Screen';
+import { ImageIllustration } from '@/presentation/shared/illustrations';
 import { colors, MIN_TOUCH_TARGET, spacing } from '@/presentation/theme/tokens';
 
 import { paymentErrorMessage } from '../paymentErrorMessage';
@@ -81,7 +82,7 @@ export function SavedCardsScreen({ onAddCard }: { onAddCard: () => void }) {
           <EmptyState
             title={t('payment.cards.empty')}
             description={t('payment.cards.emptyDescription')}
-            illustration={NO_CARDS}
+            illustration={<ImageIllustration source={NO_CARDS} />}
             testID="cards-empty"
           />
         ) : (
