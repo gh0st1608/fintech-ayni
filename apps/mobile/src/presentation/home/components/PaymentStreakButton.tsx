@@ -76,7 +76,8 @@ export function PaymentStreakButton() {
 }
 
 const MONTH_STYLE = {
-  onTime: { icon: 'flame', color: colors.streak, background: colors.streak100 },
+  // `streak` sobre `streak100` da 2,99:1 y no llega al AA: el tono del texto es `onStreak100`.
+  onTime: { icon: 'flame', color: colors.onStreak100, background: colors.streak100 },
   late: { icon: 'close', color: colors.error, background: colors.background },
   pending: { icon: 'remove', color: colors.neutral500, background: colors.background },
 } as const;
