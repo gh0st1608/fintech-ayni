@@ -9,8 +9,8 @@ type Tone = 'primary' | 'success' | 'subtle' | 'successSubtle';
 const TONES: Record<Tone, { background: string; text: string }> = {
   primary: { background: colors.primary, text: colors.onPrimary },
   success: { background: colors.success, text: colors.onPrimary },
-  subtle: { background: colors.primary100, text: colors.primary },
-  successSubtle: { background: colors.success100, text: colors.success },
+  subtle: { background: colors.primary100, text: colors.onPrimary100 },
+  successSubtle: { background: colors.success100, text: colors.onSuccess100 },
 };
 
 interface BadgeProps {

@@ -22,11 +22,33 @@ import { SegmentedTabs } from '@/presentation/shared/components/SegmentedTabs';
 import { Stepper } from '@/presentation/shared/components/Stepper';
 import { TextField } from '@/presentation/shared/components/TextField';
 import { Toggle } from '@/presentation/shared/components/Toggle';
+import {
+  CircleIllustration,
+  DocumentIllustration,
+  NoCirclesIllustration,
+  NoMovementsIllustration,
+  OfflineIllustration,
+  PayoutIllustration,
+  SavingIllustration,
+  StreakIllustration,
+} from '@/presentation/shared/illustrations';
 import { colors, spacing } from '@/presentation/theme/tokens';
 
 import { CATALOG_SAMPLES as S } from '../catalogSamples';
 
 const noop = () => {};
+
+/** Las ocho piezas de D16-1, en el orden del catálogo del documento. */
+const ILLUSTRATIONS = [
+  { key: 'circle', Piece: CircleIllustration },
+  { key: 'saving', Piece: SavingIllustration },
+  { key: 'noCircles', Piece: NoCirclesIllustration },
+  { key: 'noMovements', Piece: NoMovementsIllustration },
+  { key: 'document', Piece: DocumentIllustration },
+  { key: 'payout', Piece: PayoutIllustration },
+  { key: 'streak', Piece: StreakIllustration },
+  { key: 'offline', Piece: OfflineIllustration },
+] as const;
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -146,6 +168,19 @@ export function DesignSystemCatalogScreen() {
           />
         </Section>
 
+        <Section title={S.sections.illustrations}>
+          <View style={styles.illustrations}>
+            {ILLUSTRATIONS.map(({ key, Piece }) => (
+              <View key={key} style={styles.illustration}>
+                <Piece size={96} />
+                <AppText variant="footnote" color={colors.neutral600}>
+                  {S.illustrations[key]}
+                </AppText>
+              </View>
+            ))}
+          </View>
+        </Section>
+
         <Section title={S.sections.forms}>
           <TextField
             label={S.textField.label}
@@ -216,5 +251,7 @@ const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: colors.surface },
   content: { padding: spacing.l, gap: spacing.xl },
   section: { gap: spacing.m },
+  illustrations: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.m },
+  illustration: { alignItems: 'center', gap: spacing.xxs },
   row: { flexDirection: 'row', gap: spacing.sm },
 });

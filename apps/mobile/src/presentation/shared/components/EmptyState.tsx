@@ -1,5 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Image, Pressable, StyleSheet, View, type ImageSourcePropType } from 'react-native';
+import type { ReactNode } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { colors, MIN_TOUCH_TARGET, spacing } from '@/presentation/theme/tokens';
 
@@ -9,35 +10,21 @@ import { Button } from './Button';
 interface EmptyStateProps {
   title: string;
   description?: string;
-  /** Ilustración decorativa; se oculta a los lectores de pantalla. */
-  illustration?: ImageSourcePropType;
-  /** Tamaño de la ilustración en el Figma (160 por defecto). */
-  illustrationSize?: number;
+  /**
+   * Pieza del sistema de ilustración (D16-1), por ejemplo `<NoCirclesIllustration />`. Son
+   * decorativas y ya se ocultan a los lectores de pantalla por su cuenta.
+   */
+  illustration?: ReactNode;
   /** `link`: texto con flecha, como "Explore Circles →" del Figma. */
   action?: { label: string; onPress: () => void; variant?: 'button' | 'link' };
   testID?: string;
 }
 
 /** Estado vacío de listas ("No tienes pagos pendientes", "No hay tarjetas guardadas"…). */
-export function EmptyState({
-  title,
-  description,
-  illustration,
-  illustrationSize = 160,
-  action,
-  testID,
-}: EmptyStateProps) {
+export function EmptyState({ title, description, illustration, action, testID }: EmptyStateProps) {
   return (
     <View style={styles.container} testID={testID}>
-      {illustration && (
-        <Image
-          source={illustration}
-          style={[styles.illustration, { width: illustrationSize, height: illustrationSize }]}
-          resizeMode="contain"
-          accessibilityElementsHidden
-          importantForAccessibility="no"
-        />
-      )}
+      {illustration && <View style={styles.illustration}>{illustration}</View>}
       <AppText variant="highlight" weight="semibold" style={styles.center}>
         {title}
       </AppText>

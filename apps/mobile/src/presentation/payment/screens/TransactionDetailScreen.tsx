@@ -115,7 +115,12 @@ function Detail({ transaction }: { transaction: TransactionDetail }) {
   return (
     <ScrollView contentContainerStyle={styles.content} testID="transaction-detail">
       <View style={styles.hero}>
-        <View style={[styles.icon, { backgroundColor: incoming ? '#E3F6F2' : colors.primary100 }]}>
+        <View
+          style={[
+            styles.icon,
+            { backgroundColor: incoming ? colors.success100 : colors.primary100 },
+          ]}
+        >
           <Ionicons
             name={incoming ? 'arrow-down-outline' : 'arrow-up-outline'}
             size={28}

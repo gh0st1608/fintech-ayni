@@ -2,7 +2,6 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 
-import NO_PAYMENTS from '@assets/images/payment/no-payments.png';
 import type { PaymentSummary } from '@/domain/payments/PaymentSummary';
 import { useFormatDate } from '@/presentation/formatters/formatDate';
 import { useFormatMoney } from '@/presentation/formatters/formatMoney';
@@ -13,6 +12,7 @@ import { Button } from '@/presentation/shared/components/Button';
 import { Card } from '@/presentation/shared/components/Card';
 import { EmptyState } from '@/presentation/shared/components/EmptyState';
 import { Screen } from '@/presentation/shared/components/Screen';
+import { NoMovementsIllustration } from '@/presentation/shared/illustrations';
 import { colors, spacing } from '@/presentation/theme/tokens';
 
 import { usePaymentSummary } from '../usePayments';
@@ -90,8 +90,7 @@ export function PaymentScreen({
           <EmptyState
             title={t('payment.empty.title')}
             description={t('payment.empty.description')}
-            illustration={NO_PAYMENTS}
-            illustrationSize={128}
+            illustration={<NoMovementsIllustration size={128} />}
             action={{ label: t('payment.empty.join'), onPress: onJoin }}
             testID="payment-empty"
           />
