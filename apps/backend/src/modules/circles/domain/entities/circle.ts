@@ -234,6 +234,25 @@ export class Circle {
     return this.members.some((member) => member.userId === userId);
   }
 
+  /**
+   * Si esta persona puede alcanzar la junta **nombrándola por su identificador** (COPAYNI-164).
+   *
+   * `isDiscoverable()` responde si la junta se ofrece sola; esta responde la otra pregunta, la de
+   * quien ya tiene el id en la mano. Son distintas y las dos hacen falta: el filtro de
+   * `joinable()` no interviene cuando el cliente nombra la junta, así que unirse por id y cotizar
+   * sus puestos llegaban a una junta privada sin pasar por ninguna lista blanca.
+   *
+   * Una privada la alcanza solo quien ya está dentro. Quien no, recibe exactamente el mismo error
+   * que si el identificador no existiera: distinguir «no existe» de «no es tuya» ya confirmaría
+   * que esa junta existe, que es la mitad de lo que una junta familiar oculta.
+   *
+   * Cuando existan las invitaciones (COPAYNI-161 y COPAYNI-162) este predicado es el sitio donde
+   * se añade al invitado, y por eso recibe la persona y no solo la visibilidad.
+   */
+  isReachableBy(userId: string): boolean {
+    return this.isDiscoverable() || this.isMember(userId);
+  }
+
   isTaken(position: number): boolean {
     return this.members.some((member) => member.position === position);
   }

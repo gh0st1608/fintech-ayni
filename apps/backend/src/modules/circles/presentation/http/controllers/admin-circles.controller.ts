@@ -70,6 +70,13 @@ export class AdminCirclesController {
 
   @Get()
   @RequireStaff(CIRCLE_READERS)
+  /*
+   * Listar juntas queda registrado (COPAYNI-164). El personal **sí** debe ver las privadas —no se
+   * filtran aquí a propósito, porque operar una junta familiar exige verla—, y precisamente por
+   * eso la lectura se audita, igual que `user.search`: el back-office es el único camino legítimo
+   * a una junta privada ajena, así que es el único donde hace falta saber quién miró y cuándo.
+   */
+  @StaffAudited('circle.search', { entity: 'circle' })
   @ApiOkResponse({
     type: AdminCirclesResponse,
     description: 'Envuelto. Del más nuevo al más antiguo',
@@ -92,6 +99,12 @@ export class AdminCirclesController {
 
   @Get(':circleId')
   @RequireStaff(CIRCLE_READERS)
+  /*
+   * Y el detalle, que trae los miembros (COPAYNI-164). Enmascarados, pero son personas: quién
+   * ahorra con quién es justo lo que una junta privada mantiene fuera de la vista, así que su
+   * consulta se registra con el id de la junta, igual que `user.view` registra el de la persona.
+   */
+  @StaffAudited('circle.view', { entity: 'circle', idParam: 'circleId' })
   @ApiOkResponse({
     type: AdminCircleDetailResponse,
     description: 'Envuelto. Miembros con datos personales enmascarados',

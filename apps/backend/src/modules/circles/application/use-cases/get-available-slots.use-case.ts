@@ -224,7 +224,18 @@ export class GetAvailableSlotsUseCase {
     assignment: CircleAssignmentSettings,
   ): Promise<SlotsWithoutRestrictions> {
     const circle = await this.circles.findById(circleId);
-    if (!circle) throw new NotFoundError('No se encontró el círculo', 'CIRCLE_NOT_FOUND');
+    /*
+     * Una junta privada solo la alcanza quien ya está dentro (COPAYNI-164). Nombrarla por su
+     * identificador no pasa por `joinable()`, así que esta es su propia puerta: sin ella, quien
+     * tuviera el id recibía la confirmación de que existe, sus condiciones exactas, qué turnos
+     * quedan libres y a qué precio.
+     *
+     * El error es **el mismo** que para un identificador inexistente, deliberadamente: responder
+     * «no es tuya» ya confirmaría que esa junta existe.
+     */
+    if (!circle || !circle.isReachableBy(userId)) {
+      throw new NotFoundError('No se encontró el círculo', 'CIRCLE_NOT_FOUND');
+    }
     const pricing = await this.pricing.current();
     // Alcanzar un círculo por su identificador no salta la declaración de capacidad: es la otra
     // puerta por la que un cliente podría llegar a una cadencia que no sabe mostrar (COPAYNI-115).
