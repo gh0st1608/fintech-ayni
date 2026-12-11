@@ -3,6 +3,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { type Principal } from '../../../../shared/application/ports/access-token-verifier.port';
 import { type SlotQuote, quoteOf } from '../../domain/services/slot-pricing';
 import { type CircleTerms } from '../../domain/value-objects/circle-terms';
+import { type CircleVisibility } from '../../domain/value-objects/circle-visibility';
 import {
   CIRCLE_REPOSITORY,
   type CircleRepositoryPort,
@@ -20,6 +21,8 @@ export interface MyCircle {
   joinedAt: Date;
   /** Expulsado por impago (COPAYNI-57): se lista con los finalizados. */
   expelled: boolean;
+  /** Pública o privada (COPAYNI-160): la app distingue la junta a la que me invitaron. */
+  visibility: CircleVisibility;
 }
 
 export interface MyCirclesPage {
@@ -51,14 +54,17 @@ export class ListMyCirclesUseCase {
       cursor: query.cursor,
     });
     return {
-      items: page.items.map(({ circleId, terms, position, price, joinedAt, expelled }) => ({
-        circleId,
-        status: query.status,
-        terms,
-        quote: quoteOf(terms, position, price),
-        joinedAt,
-        expelled,
-      })),
+      items: page.items.map(
+        ({ circleId, terms, position, price, joinedAt, expelled, visibility }) => ({
+          circleId,
+          status: query.status,
+          terms,
+          quote: quoteOf(terms, position, price),
+          joinedAt,
+          expelled,
+          visibility,
+        }),
+      ),
       nextCursor: page.nextCursor,
     };
   }

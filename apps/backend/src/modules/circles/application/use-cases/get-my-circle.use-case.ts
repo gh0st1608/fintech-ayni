@@ -8,6 +8,7 @@ import { type CycleState } from '../../domain/entities/circle-cycle';
 import { type SlotQuote, quoteOf } from '../../domain/services/slot-pricing';
 import { TurnSchedule } from '../../domain/services/turn-schedule';
 import { type CircleTerms } from '../../domain/value-objects/circle-terms';
+import { type CircleVisibility } from '../../domain/value-objects/circle-visibility';
 import { CIRCLE_REPOSITORY, type CircleRepositoryPort } from '../ports/circle-repository.port';
 import {
   type CalendarMember,
@@ -54,6 +55,11 @@ export interface MyCircleDetail {
   /** La próxima cuota que debe en este círculo, si tiene. */
   nextDue: DueInstallment | null;
   turns: CircleTurn[];
+  /**
+   * Pública o privada (COPAYNI-160). Solo lo ve un miembro vigente, como el resto de este
+   * detalle: no es un camino por el que alguien pueda encontrar una junta privada.
+   */
+  visibility: CircleVisibility;
 }
 
 /** "María R.": nombre y la inicial del apellido. Sin nombre registrado, `null`. */
@@ -132,6 +138,7 @@ export class GetMyCircleUseCase {
       endsOnDate: schedule.endsOn(),
       nextDue: dues.find((due) => due.circleId === circle.id) ?? null,
       turns,
+      visibility: circle.visibility,
     };
   }
 }

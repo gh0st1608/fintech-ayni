@@ -2,6 +2,11 @@ import { ConflictError, DomainError } from '../../../../shared/errors/app-error'
 import { type DelinquencyPolicy } from './circle-cycle';
 import { SlotOutOfRangeError, type SlotPrice } from '../services/slot-pricing';
 import { type CircleTerms } from '../value-objects/circle-terms';
+import {
+  type CircleVisibility,
+  DEFAULT_CIRCLE_VISIBILITY,
+  isDiscoverable,
+} from '../value-objects/circle-visibility';
 
 export class SlotTakenError extends ConflictError {
   constructor() {
@@ -96,6 +101,14 @@ export class Circle {
      */
     readonly originatedBy: string | null,
     /**
+     * Quién puede llegar a esta junta sin que nadie la invite (COPAYNI-160).
+     *
+     * Vive en el agregado y no solo en la consulta porque es una condición de la junta, igual que
+     * su pozo: quien la lee tiene que poder decir si es privada sin volver a preguntar. Lo que la
+     * consulta aporta es la **exclusión**, que es otra cosa y por eso se comprueba por separado.
+     */
+    readonly visibility: CircleVisibility,
+    /**
      * La morosidad que esta junta fijó al empezar a aportar (COPAYNI-130), o `null` si todavía no
      * la fijó.
      *
@@ -109,7 +122,13 @@ export class Circle {
   ) {}
 
   /** Abre una junta. `originatedBy` es quien la originó; `null` solo por compatibilidad. */
-  static open(props: { id: string; terms: CircleTerms; originatedBy?: string | null }): Circle {
+  static open(props: {
+    id: string;
+    terms: CircleTerms;
+    originatedBy?: string | null;
+    /** Pública si no se dice otra cosa: es lo que eran todas antes de COPAYNI-160. */
+    visibility?: CircleVisibility;
+  }): Circle {
     return Circle.restore({ ...props, memberships: [] });
   }
 
@@ -120,6 +139,8 @@ export class Circle {
     memberships: readonly Membership[];
     running?: RunningCircle | null;
     originatedBy?: string | null;
+    /** Visibilidad guardada; ausente en las filas anteriores a la columna, que son públicas. */
+    visibility?: CircleVisibility;
     /** La morosidad que la junta fijó al empezar a aportar; ausente si no la fijó. */
     frozenDelinquency?: DelinquencyPolicy | null;
   }): Circle {
@@ -148,6 +169,7 @@ export class Circle {
       memberships.map((membership) => ({ ...membership })),
       running && { vacancies: [...running.vacancies] },
       props.originatedBy ?? null,
+      props.visibility ?? DEFAULT_CIRCLE_VISIBILITY,
       props.frozenDelinquency ?? null,
     );
   }
@@ -181,6 +203,18 @@ export class Circle {
 
   isRunning(): boolean {
     return this.runningState !== null;
+  }
+
+  /**
+   * Si esta junta puede ofrecerse a quien no fue invitado (COPAYNI-160).
+   *
+   * El filtro que de verdad excluye vive en `joinable()`, en SQL: una junta privada no llega
+   * siquiera a leerse. Esto existe para que los dobles de prueba y cualquier camino en memoria
+   * decidan con **la misma lista blanca** que la consulta, y no con un `!== 'private'` suyo que
+   * podría ser más permisivo y dejar las pruebas verdes sobre una exclusión que no existe.
+   */
+  isDiscoverable(): boolean {
+    return isDiscoverable(this.visibility);
   }
 
   /**

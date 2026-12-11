@@ -31,6 +31,10 @@ import {
 import { payoutWindow } from '../../../domain/services/circle-matching';
 import { Cadence } from '../../../domain/value-objects/cadence';
 import { CircleTerms } from '../../../domain/value-objects/circle-terms';
+import {
+  DISCOVERABLE_VISIBILITIES,
+  parseCircleVisibility,
+} from '../../../domain/value-objects/circle-visibility';
 import { CircleMembershipEntity } from './circle-membership.entity';
 import { CircleEntity } from './circle.entity';
 import { insertCircle, membershipRow } from './insert-circle';
@@ -57,6 +61,7 @@ interface MemberCircleRow {
   turns: number;
   cadence: string;
   starts_on: string;
+  visibility: string;
 }
 
 interface Keyset {
@@ -133,7 +138,7 @@ export class TypeOrmCircleRepository implements CircleRepositoryPort {
     const rows = await this.memberships.query<MemberCircleRow[]>(
       `SELECT m.id AS membership_id, m.created_at::text AS joined_at, m.position, m.price,
               m.expelled_at IS NOT NULL AS expelled, c.id AS circle_id, c.payout_amount::text AS payout_amount, c.currency, c.turns, c.cadence,
-              to_char(c.starts_on, 'YYYY-MM-DD') AS starts_on
+              to_char(c.starts_on, 'YYYY-MM-DD') AS starts_on, c.visibility
          FROM circle_memberships m
          JOIN circles c ON c.id = m.circle_id
         WHERE m.user_id = $1
@@ -159,6 +164,7 @@ export class TypeOrmCircleRepository implements CircleRepositoryPort {
         ...(row.price && { price: fromStoredPrice(row.price) }),
         joinedAt: new Date(row.joined_at),
         expelled: row.expelled,
+        visibility: parseCircleVisibility(row.visibility),
       })),
       nextCursor:
         rows.length > limit && last
@@ -227,6 +233,17 @@ export class TypeOrmCircleRepository implements CircleRepositoryPort {
   /**
    * Círculos que no empezaron, no están llenos y no tienen al usuario, del más antiguo al más
    * nuevo. Con `withVacancies`, también los en curso con un turno vacante (COPAYNI-59).
+   *
+   * Y solo los **públicos** (COPAYNI-160). La exclusión de las juntas privadas vive aquí y no en
+   * los casos de uso porque este constructor es el único camino por el que pasan tanto el
+   * carrusel de recomendadas (`listJoinable`) como el emparejamiento automático
+   * (`findNearestJoinable`), así que un camino de descubrimiento nuevo la hereda sin acordarse de
+   * nada. Un filtro en `ListRecommendedCirclesUseCase` habría dejado abierto el emparejamiento,
+   * que es justo el que une a desconocidos sin que nadie elija la junta.
+   *
+   * Lista blanca (`IN`) y no `<> 'private'`: si mañana aparece una tercera visibilidad y nadie
+   * toca esto, la junta nueva se queda fuera del descubrimiento —molesto y visible— en vez de
+   * ofrecerse a desconocidos, que es el fallo que no se ve hasta que ya pasó.
    */
   private joinable(startsAfter: LocalDate, userId: string, withVacancies = false) {
     // Todavía no arrancó: su primer cobro es posterior a esa fecha. Antes se comparaba contra el
@@ -250,6 +267,9 @@ export class TypeOrmCircleRepository implements CircleRepositoryPort {
         'NOT EXISTS (SELECT 1 FROM circle_memberships m WHERE m.circle_id = circle.id AND m.user_id::text = :userId)',
         { userId },
       )
+      .andWhere('circle.visibility IN (:...discoverable)', {
+        discoverable: [...DISCOVERABLE_VISIBILITIES],
+      })
       .orderBy('circle.created_at', 'ASC')
       .addOrderBy('circle.id', 'ASC');
   }
@@ -264,6 +284,13 @@ export class TypeOrmCircleRepository implements CircleRepositoryPort {
    *
    * `originated_by::text` por lo mismo que en `joinable()`: la columna es `uuid` y los
    * identificadores de las pruebas no lo son.
+   *
+   * Las **privadas no consumen el tope** (COPAYNI-160). El tope existe para que una persona no
+   * fragmente el pool público abriendo juntas que luego nadie llena; una junta privada no está en
+   * ese pool, no compite por desconocidos y su grupo ya existe. Contarla castigaría a quien
+   * organiza a su familia por un problema de densidad que no está causando. Con la misma lista
+   * blanca que `joinable()` a propósito: las dos preguntas son «¿llega esta junta a
+   * desconocidos?», así que una visibilidad nueva las contesta a la vez o ninguna.
    */
   async countOpenOriginated(criteria: OriginatedCirclesCriteria): Promise<number> {
     const { payout, months, cadence, startsAfter, userId } = criteria;
@@ -278,6 +305,9 @@ export class TypeOrmCircleRepository implements CircleRepositoryPort {
       .andWhere(
         '(SELECT count(*) FROM circle_memberships m WHERE m.circle_id = circle.id) < circle.turns',
       )
+      .andWhere('circle.visibility IN (:...discoverable)', {
+        discoverable: [...DISCOVERABLE_VISIBILITIES],
+      })
       .getCount();
   }
 
@@ -369,6 +399,7 @@ export class TypeOrmCircleRepository implements CircleRepositoryPort {
         })),
       running,
       originatedBy: row.originatedBy ?? null,
+      visibility: parseCircleVisibility(row.visibility),
       // El `CHECK` de la migración garantiza que las tres estén o falten juntas; basta mirar una.
       frozenDelinquency:
         row.delinquencyGraceDays === null

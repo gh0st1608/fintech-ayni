@@ -2,6 +2,7 @@ import { Column, CreateDateColumn, Entity, OneToMany, PrimaryColumn } from 'type
 
 import { type CycleState } from '../../../domain/entities/circle-cycle';
 import { type CadenceId } from '../../../domain/value-objects/cadence';
+import { type CircleVisibility } from '../../../domain/value-objects/circle-visibility';
 import { CircleMembershipEntity } from './circle-membership.entity';
 
 /** bigint llega como string desde pg; los montos en céntimos caben en un entero seguro. */
@@ -36,6 +37,13 @@ export class CircleEntity {
   /** Estado del ciclo mensual (COPAYNI-56); lo escribe el repositorio del ciclo. */
   @Column({ type: 'varchar', name: 'cycle_state', insert: false, update: false })
   cycleState!: CycleState;
+
+  /**
+   * Quién puede llegar a la junta sin invitación (COPAYNI-160). `public` en todas las anteriores
+   * a la columna, por el valor por omisión de la migración.
+   */
+  @Column({ type: 'varchar', length: 16 })
+  visibility!: CircleVisibility;
 
   /**
    * Quién originó la junta (COPAYNI-152). `null` en las creadas antes de registrarlo y en las que
