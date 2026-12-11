@@ -16,6 +16,7 @@ La hoja común es [propuestas.css](propuestas.css). Si los tokens cambian en el 
 | [D14 · Selector de país](d14-selector-pais.html)                           | Prefijo en el ingreso y en el Perfil; lista de países  | COPAYNI-19                       | **D14-1 decidida: solo Perú** |
 | [D15 · Marca](d15-marca.html)                                              | Wordmark, símbolo, icono, splash y paquete de entrega  | COPAYNI-18, 90                   | Especificación           |
 | [D16 · Servicio, carrusel e ilustraciones](d16-servicio-carrusel-ilustraciones.html) | Sistema de ilustración, paso 1 y textos finales | COPAYNI-27, 28, 87      | **D16-1 aprobada** |
+| [D17 · Juntas privadas por invitación](d17-juntas-privadas.html)           | Elegir con quién ahorrar, invitar y anular, entrar con la invitación y sus cuatro estados inválidos | COPAYNI-151, 161, 162, 163 | Propuesta · **D17-1 bloquea la épica** |
 | [M4 · Tono y terminología](m4-tono-y-terminologia.md)                      | Glosario, reglas de tono y lista de cambios en `es.json` | COPAYNI-120                    | **§3.1, §3.2, §3.3 y M4-2 aplicadas** |
 | [Figma §6 · Correcciones](figma-correcciones.md)                           | Triage de las seis erratas y qué hacer con el archivo  | —                                | **Decidida: archivo nuevo** |
 | [Ayni · Perú](ayni-peru/README.md)                                         | El archivo de Figma: tokens, biblioteca, las 42 pantallas y las ilustraciones | — | **Construido** (`5t4foJFcsN4l61zqHNfuOE`) |
@@ -55,6 +56,14 @@ El archivo [Ayni · Perú](https://www.figma.com/design/5t4foJFcsN4l61zqHNfuOE/A
 Ese mismo día, lo que el diseño destrabó pasó a la app: las ocho piezas se dibujan con `react-native-svg` en [`shared/illustrations/`](../../apps/mobile/src/presentation/shared/illustrations), «Elige un servicio» ya no monta el *clipart* en inglés, los estados vacíos de Juntas, Pagos e Historial usan las piezas nuevas, `Badge` y el chip de racha pintan con los tonos accesibles, y `catalogSamples.ts` está en español con el glosario de M4.
 
 Lo que queda abierto —publicar la biblioteca, congelar el archivo heredado y lo que es decisión de UX, no de código— está en [ayni-peru §6](ayni-peru/README.md#6--lo-que-sigue-abierto).
+
+## Lo que D17 destapó (11 de diciembre de 2026)
+
+[D17](d17-juntas-privadas.html) nació para cubrir el «pendiente de diseño» de las juntas privadas y encontró que el bloqueo de esa épica **no es de diseño**:
+
+- **Una familia de cuentas nuevas no puede llenar su junta a ninguna duración.** Medido con `SlotPricing` y `slotRestriction` reales: una cuenta con solo identidad verificada puede tomar **un solo turno** en juntas de 2 a 6 turnos, porque los intermedios exigen un documento de ingresos y los primeros una junta terminada. COPAYNI-163 relaja quién puede *abrir* una privada; nadie relaja quién puede *tomar un turno* en ella. Es **D17-1**, y es decisión del PO y de Riesgo.
+- **Los enlaces profundos no existen.** `app.json` declara el esquema `ayni://` y nada más: sin `associatedDomains`, sin `intentFilters`, sin los dos ficheros de asociación, y sin ningún manejo de enlace entrante en la app —`CapturePendingReferralUseCase` existe y nadie lo llama—. «Abrir la invitación con la app instalada o no» (COPAYNI-162) se construye de cero y depende de un dominio servido, o sea de COPAYNI-12.
+- **No hay límite técnico para juntas de 3, 4 o 5 turnos.** 4 y 5 admiten los 235 montos del catálogo —más que 6 y 12, que admiten 79— y la retención cubre *más* deuda cuanto más corta es la junta. Acotar la lista protege la densidad del pool público, un motivo que en una privada no existe.
 
 ## Un hallazgo que se repite
 
