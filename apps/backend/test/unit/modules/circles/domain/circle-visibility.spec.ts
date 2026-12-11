@@ -1,4 +1,4 @@
-import { Circle } from '@src/modules/circles/domain/entities/circle';
+import { Circle, type Membership } from '@src/modules/circles/domain/entities/circle';
 import {
   CIRCLE_VISIBILITIES,
   DEFAULT_CIRCLE_VISIBILITY,
@@ -64,5 +64,51 @@ describe('Visibilidad de la junta (COPAYNI-160)', () => {
     expect(() => parseCircleVisibility('unlisted')).toThrow(/Visibilidad de junta desconocida/);
     expect(isCircleVisibility('unlisted')).toBe(false);
     expect(isCircleVisibility('public')).toBe(true);
+  });
+});
+
+/**
+ * Alcanzar una junta **nombrándola por su identificador** (COPAYNI-164).
+ *
+ * `isDiscoverable()` responde si la junta se ofrece sola; esto responde la otra pregunta, la de
+ * quien ya tiene el id. Son caminos distintos y el filtro de `joinable()` solo cubre el primero:
+ * cotizar los puestos de una junta y unirse a ella aceptan un `circleId` del cliente y nunca
+ * pasan por esa consulta.
+ */
+describe('Alcanzar una junta por su identificador (COPAYNI-164)', () => {
+  /** Una membresía mínima: lo que decide quién está dentro es el `userId`. */
+  const membership = (userId: string, position: number): Membership => ({
+    userId,
+    position,
+    idempotencyKey: `k-${userId}`,
+  });
+
+  const privateCircle = (members: string[]) =>
+    Circle.restore({
+      id: 'c-privada',
+      terms: TERMS,
+      visibility: 'private',
+      memberships: members.map((userId, index) => membership(userId, index + 1)),
+    });
+
+  it('a una junta pública llega cualquiera, miembro o no', () => {
+    const circle = Circle.restore({ id: 'c-publica', terms: TERMS, memberships: [] });
+    expect(circle.isReachableBy('ajeno')).toBe(true);
+  });
+
+  it('a una junta privada no llega quien no está dentro', () => {
+    expect(privateCircle(['rosa']).isReachableBy('ajeno')).toBe(false);
+  });
+
+  it('a una junta privada sí llega su miembro', () => {
+    // La puerta discrimina por visibilidad y pertenencia, no niega a todo el mundo: si negara
+    // también al miembro, quien está dentro no podría ver su propia junta ni cotizar un turno.
+    expect(privateCircle(['rosa']).isReachableBy('rosa')).toBe(true);
+  });
+
+  it('una privada sin miembros todavía no la alcanza nadie más que sus futuros miembros', () => {
+    // El caso del instante entre crear la junta y que alguien entre: no es alcanzable «porque
+    // está vacía». Sin esto, una privada recién creada sería un agujero de un solo momento.
+    expect(privateCircle([]).isReachableBy('ajeno')).toBe(false);
   });
 });

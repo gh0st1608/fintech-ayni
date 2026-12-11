@@ -533,7 +533,18 @@ export class JoinCircleUseCase {
     }
 
     const circle = await this.circles.findById(command.circleId);
-    if (!circle) throw new NotFoundError('No se encontró el círculo', 'CIRCLE_NOT_FOUND');
+    /*
+     * La puerta que faltaba (COPAYNI-164). `joinable()` excluye las privadas de las
+     * recomendaciones y del emparejamiento, pero **unirse nombrando la junta no pasa por ahí**:
+     * quien tuviera el identificador de una junta privada podía meterse dentro. Es el fallo más
+     * grave de la épica —un desconocido en una junta familiar, sin invitación— y no lo cubría el
+     * filtro de la consulta, porque aquí no hay consulta que filtrar sino un id que se nombra.
+     *
+     * Mismo error que un identificador inexistente, por la misma razón que en `slots`.
+     */
+    if (!circle || !circle.isReachableBy(command.userId)) {
+      throw new NotFoundError('No se encontró el círculo', 'CIRCLE_NOT_FOUND');
+    }
     if (
       !circle.terms.payout.equals(payout) ||
       circle.terms.months !== command.months ||

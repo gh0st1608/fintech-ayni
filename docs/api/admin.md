@@ -31,8 +31,8 @@ Con `oidc`:
 | --------------------------------------------- | ------------------------------------------------- | --------------------------------------------- |
 | `GET /admin/v1/me`                            | Todos                                             | `{ staffId, email, roles, authenticatedAt }`  |
 | `POST /admin/v1/dev/sessions`                 | — (solo con `dev`)                                | `{ accessToken, expiresIn }`                  |
-| `GET /admin/v1/circles?state=&cadence=&limit=&cursor=` | `support`, `operations`, `finance`, `super_admin` | `{ items, nextCursor }`                       |
-| `GET /admin/v1/circles/:circleId`             | `support`, `operations`, `finance`, `super_admin` | Detalle                                       |
+| `GET /admin/v1/circles?state=&cadence=&limit=&cursor=` | `support`, `operations`, `finance`, `super_admin` | `{ items, nextCursor }`. **Auditada** (`circle.search`)             |
+| `GET /admin/v1/circles/:circleId`             | `support`, `operations`, `finance`, `super_admin` | Detalle. **Auditada** (`circle.view`)         |
 | `POST /admin/v1/circles/:circleId/pause`      | `super_admin`, con step-up                        | Ver [circles.md](circles.md#pausa-copayni-61) |
 | `POST /admin/v1/circles/:circleId/resume`     | `super_admin`, con step-up                        | Igual                                         |
 | `GET /admin/v1/parameters`                    | `operations`, `finance`, `super_admin`            | `{ items, asOf }`                             |
@@ -310,6 +310,10 @@ Cada acción marcada con `@StaffAudited` queda en `staff_audit_log`, de solo ins
 - Si la auditoría no se puede escribir, la respuesta no cambia (la acción ya ocurrió) y queda un error `staff.audit.write_failed` en el log para alertar.
 
 La pausa también sigue registrándose en `circle_admin_events`, con el antes y el después.
+
+### Por qué las lecturas de juntas se auditan (COPAYNI-164)
+
+El personal **sí** ve las juntas privadas, y es lo correcto: operar una junta familiar exige verla, así que `GET /admin/v1/circles` y su detalle no filtran por visibilidad. Precisamente por eso las dos lecturas se auditan, igual que `user.search` y `user.view`: el back-office es el **único** camino legítimo a una junta privada ajena —por los de la app no se llega—, así que es el único donde hace falta saber quién miró y cuándo. El detalle trae además los miembros, enmascarados pero identificables, y quién ahorra con quién es justo lo que una junta privada mantiene fuera de la vista.
 
 ## Probar en local
 
