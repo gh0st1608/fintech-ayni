@@ -45,6 +45,9 @@ export async function insertCircle(manager: EntityManager, circle: Circle): Prom
     cadence: circle.terms.cadence.id,
     startsOn: circle.terms.startsOn.toString(),
     originatedBy: circle.originatedBy,
+    // Explícita y no por omisión de la columna (COPAYNI-160): así la junta privada que nace de
+    // una cola se escribe privada por este mismo camino, que es el único que inserta juntas.
+    visibility: circle.visibility,
   });
   if (circle.memberships.length > 0) {
     await manager.insert(

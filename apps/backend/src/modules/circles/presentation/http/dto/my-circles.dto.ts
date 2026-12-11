@@ -5,6 +5,10 @@ import { IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-va
 import { type MyCirclesPage } from '../../../application/use-cases/list-my-circles.use-case';
 import { SLOT_TYPES, type SlotType } from '../../../domain/services/slot-pricing';
 import { CADENCE_IDS, type CadenceId } from '../../../domain/value-objects/cadence';
+import {
+  CIRCLE_VISIBILITIES,
+  type CircleVisibility,
+} from '../../../domain/value-objects/circle-visibility';
 import { MoneyResponse } from './join-config.response';
 
 const STATUSES = ['active', 'finished'] as const;
@@ -87,6 +91,14 @@ export class MyCircleResponse {
 
   @ApiProperty({ description: 'Expulsado por impago (COPAYNI-57); se lista con `finished`' })
   expelled!: boolean;
+
+  @ApiProperty({
+    enum: CIRCLE_VISIBILITIES,
+    description:
+      'Si a la junta se llega por el pool público o solo por invitación (COPAYNI-160). Las ' +
+      'anteriores a la columna son `public`, que es lo que eran',
+  })
+  visibility!: CircleVisibility;
 }
 
 /** Contrato `GET /v1/me/circles` (docs/api/circles.md). */
@@ -99,7 +111,7 @@ export class MyCirclesResponse {
 
   static from({ items, nextCursor }: MyCirclesPage): MyCirclesResponse {
     return {
-      items: items.map(({ circleId, status, terms, quote, joinedAt, expelled }) => ({
+      items: items.map(({ circleId, status, terms, quote, joinedAt, expelled, visibility }) => ({
         circleId,
         status,
         payout: MoneyResponse.from(terms.payout),
@@ -116,6 +128,7 @@ export class MyCirclesResponse {
         netPayout: MoneyResponse.from(quote.netPayout),
         joinedAt: joinedAt.toISOString(),
         expelled,
+        visibility,
       })),
       nextCursor,
     };

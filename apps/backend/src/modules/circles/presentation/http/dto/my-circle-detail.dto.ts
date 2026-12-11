@@ -6,6 +6,10 @@ import {
 } from '../../../application/use-cases/get-my-circle.use-case';
 import { CYCLE_STATES, type CycleState } from '../../../domain/entities/circle-cycle';
 import { CADENCE_IDS, type CadenceId } from '../../../domain/value-objects/cadence';
+import {
+  CIRCLE_VISIBILITIES,
+  type CircleVisibility,
+} from '../../../domain/value-objects/circle-visibility';
 import { SLOT_TYPES, type SlotType } from '../../../domain/services/slot-pricing';
 import { MoneyResponse } from './join-config.response';
 
@@ -91,6 +95,14 @@ export class MyCircleDetailResponse {
   @ApiProperty({ enum: CADENCE_IDS, description: 'Frecuencia de los turnos' })
   cadence!: CadenceId;
 
+  @ApiProperty({
+    enum: CIRCLE_VISIBILITIES,
+    description:
+      'Si a la junta se llega por el pool público o solo por invitación (COPAYNI-160). Lo ve ' +
+      'el miembro, que ya está dentro: no es un camino de descubrimiento',
+  })
+  visibility!: CircleVisibility;
+
   @ApiProperty({ example: 'Mes', description: 'Cómo se llama un turno: Mes, Quincena o Semana' })
   unit!: string;
 
@@ -169,6 +181,7 @@ export class MyCircleDetailResponse {
       months: terms.turns,
       turnCount: terms.turns,
       cadence: terms.cadence.id,
+      visibility: detail.visibility,
       unit: terms.cadence.turnLabel(),
       startsOn: terms.startsOnPeriod.toString(),
       startsOnDate: terms.startsOn.toString(),

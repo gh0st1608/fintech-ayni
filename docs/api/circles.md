@@ -538,6 +538,7 @@ La junta nace en la misma petición de quien la completó, y antes de escribirla
 Criterio (coherente con la asignación `fill_oldest`, R2; pendiente con el PO):
 
 - **Admiten al usuario:** no empezaron, no están llenos y el usuario no es miembro. También los **en curso con una vacante abierta** (COPAYNI-59); `vacancies` trae su turno y su mes de cobro.
+- **Son públicas** (COPAYNI-160): una junta privada no aparece aquí **ni se empareja** por condiciones. La exclusión vive en el constructor de consulta que comparten los dos caminos (`joinable()`), no en cada caso de uso, para que un camino de descubrimiento nuevo la herede sin acordarse de nada. Por eso la respuesta no trae `visibility`: aquí es constante.
 - **El usuario puede elegir sus condiciones hoy:** el payout está permitido en `join-config` y la duración se ofrece en `installment-options`.
 - **Orden:** del más antiguo al más nuevo, porque completarlos hace que empiecen antes.
 - **Cantidad:** hasta `RECOMMENDED_CIRCLES_LIMIT` círculos (5 por defecto).
@@ -602,7 +603,8 @@ Mis círculos, de la unión más reciente a la más antigua, paginados por curso
       "adminFee": { "amount": 360000, "currency": "PEN" },
       "netPayout": { "amount": 3000000, "currency": "PEN" },
       "joinedAt": "2026-10-28T23:10:00.000Z",
-      "expelled": false
+      "expelled": false,
+      "visibility": "public"
     }
   ],
   "nextCursor": "WyIyMDI2LTEw…"
@@ -612,6 +614,7 @@ Mis círculos, de la unión más reciente a la más antigua, paginados por curso
 - `endsOn` es el mes del último cobro. `installments` y `adminFee` son los del slot del usuario.
 - **Precio congelado (COPAYNI-55):** el precio es el que el miembro aceptó al unirse, guardado con la membresía. Un cambio posterior de `SLOT_*` o `ADMIN_FEE_*` no lo altera. Las membresías anteriores a COPAYNI-55 no lo tienen guardado y se siguen cotizando con la configuración vigente.
 - **`expelled`:** `true` si el usuario fue expulsado por impago de ese círculo (COPAYNI-57). La app lo muestra en Finalizados con la etiqueta "Expulsado".
+- **`visibility`** (COPAYNI-160): `public` o `private`. Aquí sí viaja —y no en `recommended`— porque es la lista de **mis** juntas: el miembro ya está dentro, y la app necesita distinguir la junta a la que lo invitaron de una del pool público. Las juntas anteriores a la columna son `public`, que es lo que eran: antes no había forma de abrir una que no entrara en el carrusel y en el emparejamiento.
 - `nextCursor: null` indica que no hay más páginas. El orden es estable aunque dos uniones tengan la misma fecha (se desempata por id).
 
 | Error              | HTTP | Cuándo                                                                                                |
@@ -630,6 +633,7 @@ Mis círculos, de la unión más reciente a la más antigua, paginados por curso
   "months": 10,
   "turnCount": 10,
   "cadence": "monthly",
+  "visibility": "public",
   "unit": "Mes",
   "startsOn": "2026-11",
   "startsOnDate": "2026-11-01",
@@ -687,6 +691,7 @@ Mis círculos, de la unión más reciente a la más antigua, paginados por curso
 | `state`                          | Estado del ciclo: `collecting`, `approving`, `contributing`, `paused`, `cancelled` o `finished`.                                                                                                                                                                                                                             |
 | `currentPeriod` / `currentMonth` | Mes en curso (`YYYY-MM`) y su número (1 a `months`); `null` si el círculo no empezó.                                                                                                                                                                                                                                         |
 | `position` … `retention`         | El precio del turno del usuario, como en `GET /v1/me/circles`.                                                                                                                                                                                                                                                               |
+| `visibility`                     | `public` o `private` (COPAYNI-160). Lo ve un miembro vigente, que ya está dentro: este endpoint no es un camino de descubrimiento. Las juntas anteriores a la columna son `public`.                                                                                                                                           |
 | `nextDue`                        | La próxima cuota que debe **en este círculo** (para pagarla con `POST /v1/me/installments/:id/pay`); `null` si no debe.                                                                                                                                                                                                      |
 | `turns`                          | Un turno por mes. `memberName` es el nombre abreviado ("María R.") por privacidad (L3): nunca el email ni el teléfono; `null` si el turno está vacante o el miembro no registró su nombre. `status`: `paid` (ya cobró), `current` (cobra este mes), `upcoming` o `vacant` (sin miembro: un expulsado o un turno sin llenar). |
 

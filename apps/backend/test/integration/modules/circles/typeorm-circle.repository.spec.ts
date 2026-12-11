@@ -13,6 +13,7 @@ import {
 } from '@src/modules/circles/domain/services/slot-pricing';
 import { Cadence } from '@src/modules/circles/domain/value-objects/cadence';
 import { CircleTerms } from '@src/modules/circles/domain/value-objects/circle-terms';
+import { type CircleVisibility } from '@src/modules/circles/domain/value-objects/circle-visibility';
 import { LocalDate } from '@src/shared/domain/value-objects/local-date';
 import { SlotPricingRules } from '@src/modules/circles/domain/value-objects/slot-pricing-rules';
 import { CircleMembershipEntity } from '@src/modules/circles/infrastructure/persistence/typeorm/circle-membership.entity';
@@ -856,6 +857,143 @@ describe('TypeOrmCircleRepository', () => {
       }
 
       expect(await repository.countOpenOriginated(basketOf(ana))).toBe(0);
+    });
+  });
+  /**
+   * Las juntas privadas no se descubren (COPAYNI-160).
+   *
+   * Contra PostgreSQL real y no solo contra el doble porque la exclusión **es** la consulta: vive
+   * en `joinable()`, el constructor que comparten el carrusel de recomendadas y el emparejamiento
+   * automático. Un doble que filtrara por su cuenta dejaría estas pruebas verdes sobre una
+   * exclusión que el adaptador no hace, que es justo el fallo que importa.
+   *
+   * Los dos caminos se comprueban **por separado** porque fallan distinto: en el carrusel la
+   * persona al menos elige, y en el emparejamiento no elige nada —se le asigna la junta que
+   * cumple las condiciones—, así que una privada ahí mete a un desconocido en una junta familiar
+   * sin que nadie lo invitara. Ese es el peor fallo posible de la épica.
+   *
+   * Cada prueba que empareja usa **su propio pozo**: `findNearestJoinable` devuelve una junta de
+   * toda la tabla, no de las que creó la prueba, así que compartir pozo haría que una prueba
+   * emparejara con los restos de la anterior. Los tres son múltiplos de 6 turnos —`CircleTerms`
+   * exige cuotas exactas— y están por encima de las bandas que ocupan los demás bloques.
+   */
+  describe('visibilidad de la junta (COPAYNI-160)', () => {
+    const TURNS = 6;
+    const startsAfter = LocalDate.parse('2095-12-31');
+
+    const termsOn = (amount: number, startsOn: Period) =>
+      CircleTerms.create({
+        payout: Money.of(amount, 'PEN'),
+        turns: TURNS,
+        cadence: Cadence.monthly,
+        startsOn,
+      });
+
+    const openCircle = async (
+      amount: number,
+      visibility: CircleVisibility,
+      startsOn: Period,
+      originatedBy: string | null = null,
+    ): Promise<string> => {
+      const id = randomUUID();
+      await repository.create(
+        Circle.open({ id, terms: termsOn(amount, startsOn), originatedBy, visibility }),
+      );
+      return id;
+    };
+
+    const basketOf = (amount: number, userId: string) => ({
+      payout: Money.of(amount, 'PEN'),
+      months: TURNS,
+      cadence: Cadence.monthly,
+      startsAfter,
+      userId,
+    });
+
+    /** Lo que el carrusel ofrecería, de lo que creó esta prueba: la consulta ve toda la tabla. */
+    const recommended = async (userId: string, mine: Set<string>): Promise<string[]> =>
+      (await repository.listJoinable({ startsAfter, userId, limit: 500 }))
+        .map(({ id }) => id)
+        .filter((id) => mine.has(id));
+
+    /** Con quién emparejaría el pool a quien pide ese pozo con esas condiciones exactas. */
+    const matched = (amount: number, userId: string) =>
+      repository.findNearestJoinable(basketOf(amount, userId));
+
+    it('la visibilidad sobrevive al viaje de ida y vuelta', async () => {
+      const privada = await openCircle(11_100_000, 'private', Period.of(2096, 1));
+      const publica = await openCircle(11_100_000, 'public', Period.of(2096, 1));
+
+      expect((await repository.findById(privada))?.visibility).toBe('private');
+      expect((await repository.findById(publica))?.visibility).toBe('public');
+      // La lista blanca del dominio y la columna dicen lo mismo sobre la misma fila.
+      expect((await repository.findById(privada))?.isDiscoverable()).toBe(false);
+      expect((await repository.findById(publica))?.isDiscoverable()).toBe(true);
+    });
+
+    it('una junta privada no aparece en las recomendaciones', async () => {
+      const ana = await user();
+      const privada = await openCircle(11_100_000, 'private', Period.of(2096, 2));
+      const publica = await openCircle(11_100_000, 'public', Period.of(2096, 3));
+
+      expect(await recommended(ana, new Set([privada, publica]))).toEqual([publica]);
+    });
+
+    it('el emparejamiento no asigna una junta privada, aunque coincida al céntimo', async () => {
+      // Pozo propio: aquí lo que se afirma es que **no hay** candidata, así que una junta de otra
+      // prueba en el mismo pozo haría pasar o fallar esto por el motivo equivocado.
+      const PAYOUT = 10_800_000;
+      const ana = await user();
+      // Solo existe la privada, y con las condiciones exactas que Ana pide: sin la exclusión
+      // sería la respuesta obvia de la consulta.
+      const privada = await openCircle(PAYOUT, 'private', Period.of(2096, 4));
+      expect(await matched(PAYOUT, ana)).toBeNull();
+
+      // Y cuando además hay una pública, se le ofrece esa, aunque la privada sea **más antigua** y
+      // por tanto la que el orden por antigüedad elegiría sin la exclusión.
+      const publica = await openCircle(PAYOUT, 'public', Period.of(2096, 5));
+      const circle = await matched(PAYOUT, ana);
+      expect(circle?.id).toBe(publica);
+      expect(circle?.id).not.toBe(privada);
+    });
+
+    it('una junta privada no consume el tope de juntas abiertas por cesta', async () => {
+      // El tope cuenta por `originated_by`, así que una persona nueva aísla esta prueba sola.
+      const ana = await user();
+      await openCircle(11_100_000, 'private', Period.of(2096, 6), ana);
+      await openCircle(11_100_000, 'private', Period.of(2096, 7), ana);
+      // El tope protege la densidad del pool público, y estas dos no están en ese pool.
+      expect(await repository.countOpenOriginated(basketOf(11_100_000, ana))).toBe(0);
+
+      await openCircle(11_100_000, 'public', Period.of(2096, 8), ana);
+      expect(await repository.countOpenOriginated(basketOf(11_100_000, ana))).toBe(1);
+    });
+
+    it('sin juntas privadas nada cambia, y con una no se cuela (equivalencia)', async () => {
+      const PAYOUT = 11_400_000;
+      const ana = await user();
+      const primera = await openCircle(PAYOUT, 'public', Period.of(2096, 9), ana);
+      const segunda = await openCircle(PAYOUT, 'public', Period.of(2096, 10), ana);
+      const mine = new Set([primera, segunda]);
+
+      /*
+       * Con todo público, el filtro nuevo no quita nada: el carrusel devuelve las dos en orden de
+       * creación y el emparejamiento la más antigua, que es lo que hacían antes de la columna.
+       * Se afirma el valor esperado y no solo «lo mismo que antes»: una prueba que se compara
+       * consigo misma pasaría igual si las dos respuestas fueran vacías.
+       */
+      expect(await recommended(ana, mine)).toEqual([primera, segunda]);
+      expect((await matched(PAYOUT, ana))?.id).toBe(primera);
+      expect(await repository.countOpenOriginated(basketOf(PAYOUT, ana))).toBe(2);
+
+      // Y una privada en la misma cesta no se cuela por ninguno de los tres caminos. Que tampoco
+      // **desplace** a una pública lo cubre la prueba del emparejamiento, donde la privada es la
+      // más antigua y por tanto la que la consulta elegiría sin la exclusión.
+      await openCircle(PAYOUT, 'private', Period.of(2096, 9), ana);
+
+      expect(await recommended(ana, mine)).toEqual([primera, segunda]);
+      expect((await matched(PAYOUT, ana))?.id).toBe(primera);
+      expect(await repository.countOpenOriginated(basketOf(PAYOUT, ana))).toBe(2);
     });
   });
 });

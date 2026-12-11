@@ -18,6 +18,7 @@ import {
 import { type DelinquencyPolicy } from '@src/modules/circles/domain/entities/circle-cycle';
 import { payoutWindow, withinWindow } from '@src/modules/circles/domain/services/circle-matching';
 import { type CircleTerms } from '@src/modules/circles/domain/value-objects/circle-terms';
+import { type CircleVisibility } from '@src/modules/circles/domain/value-objects/circle-visibility';
 
 /** Cede el turno al event loop, como una consulta real: así se intercalan las solicitudes. */
 const roundTrip = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
@@ -35,6 +36,8 @@ export class InMemoryCircleRepository implements CircleRepositoryPort {
       running?: RunningCircle | null;
       /** Quién la originó (COPAYNI-152); se guarda para poder comprobar que se registra. */
       originatedBy?: string | null;
+      /** Pública o privada (COPAYNI-160); sin ella, `Circle.restore` la hace pública. */
+      visibility?: CircleVisibility;
       /** La morosidad que la junta fijó al empezar a aportar (COPAYNI-130), si la fijó. */
       frozenDelinquency?: DelinquencyPolicy | null;
     }
@@ -52,6 +55,7 @@ export class InMemoryCircleRepository implements CircleRepositoryPort {
       memberships: [...circle.memberships],
       running: circle.running,
       originatedBy: circle.originatedBy,
+      visibility: circle.visibility,
     });
     for (const { userId } of circle.memberships) this.recordJoin(circle.id, userId);
   }
@@ -97,6 +101,7 @@ export class InMemoryCircleRepository implements CircleRepositoryPort {
           ...(price && { price }),
           joinedAt,
           expelled,
+          visibility: Circle.restore({ id: circleId, ...stored }).visibility,
         };
       })
       .filter(
@@ -153,7 +158,11 @@ export class InMemoryCircleRepository implements CircleRepositoryPort {
         !circle.isRunning() &&
         terms.startsOn.isAfter(criteria.startsAfter) &&
         circle.status === 'open' &&
-        !circle.isMember(criteria.userId)
+        !circle.isMember(criteria.userId) &&
+        // La misma lista blanca que la consulta (COPAYNI-160): este es el camino que une a
+        // desconocidos sin que nadie elija la junta, así que una privada aquí sería el fallo
+        // más grave de la épica.
+        circle.isDiscoverable()
       ) {
         const distance = Math.abs(terms.payout.amount - criteria.payout.amount);
         if (!best || distance < best.distance) best = { circle, distance };
@@ -179,7 +188,9 @@ export class InMemoryCircleRepository implements CircleRepositoryPort {
         terms.cadence.equals(criteria.cadence) &&
         !circle.isRunning() &&
         terms.startsOn.isAfter(criteria.startsAfter) &&
-        circle.status === 'open'
+        circle.status === 'open' &&
+        // Las privadas no consumen el tope por cesta (COPAYNI-160).
+        circle.isDiscoverable()
       ) {
         open += 1;
       }
@@ -198,6 +209,8 @@ export class InMemoryCircleRepository implements CircleRepositoryPort {
           (circle.isRunning() || circle.terms.startsOn.isAfter(criteria.startsAfter)) &&
           circle.status === 'open' &&
           !circle.isMember(criteria.userId) &&
+          // Las juntas privadas no se recomiendan (COPAYNI-160), con la lista blanca del dominio.
+          circle.isDiscoverable() &&
           // Honra las dos ayudas del criterio (COPAYNI-147). `offset` no es opcional de hecho:
           // quien pagina con un doble que lo ignora recibe la misma página una y otra vez.
           (cadences === undefined ||

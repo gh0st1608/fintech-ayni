@@ -5,6 +5,7 @@ import { type Circle, type Membership } from '../../domain/entities/circle';
 import { type SlotPrice } from '../../domain/services/slot-pricing';
 import { type Cadence } from '../../domain/value-objects/cadence';
 import { type CircleTerms } from '../../domain/value-objects/circle-terms';
+import { type CircleVisibility } from '../../domain/value-objects/circle-visibility';
 
 export const CIRCLE_REPOSITORY = Symbol('CIRCLE_REPOSITORY');
 
@@ -110,6 +111,12 @@ export interface MemberCircle {
   joinedAt: Date;
   /** El usuario fue expulsado por impago (COPAYNI-57). */
   expelled: boolean;
+  /**
+   * Pública o privada (COPAYNI-160). Aquí sí viaja —y no en las recomendaciones— porque es la
+   * lista de **mis** juntas: el miembro ya está dentro y la app tiene que poder distinguir la
+   * junta a la que lo invitaron de una del pool. En las recomendaciones sería constante.
+   */
+  visibility: CircleVisibility;
 }
 
 export interface MembershipPage {
@@ -138,9 +145,18 @@ export interface CircleRepositoryPort {
    * la de pozo más parecido al pedido, y entre dos igual de parecidas gana la más antigua, que es
    * la que antes arranca. Con `payoutToleranceBps` ausente o cero la franja se cierra sobre el
    * pozo exacto y el resultado es el mismo que daba `findOldestJoinable`, su nombre anterior.
+   *
+   * Nunca empareja con una junta privada (COPAYNI-160), aunque cumpla las condiciones al
+   * céntimo: es el camino que une a desconocidos sin que nadie elija la junta.
    */
   findNearestJoinable(criteria: JoinableCircleCriteria): Promise<Circle | null>;
-  /** Hasta `limit` círculos que admiten al usuario, del más antiguo al más nuevo. */
+  /**
+   * Hasta `limit` círculos que admiten al usuario, del más antiguo al más nuevo.
+   *
+   * Nunca devuelve una junta privada (COPAYNI-160), igual que `findNearestJoinable`: los dos
+   * caminos de descubrimiento comparten el filtro, y quien implemente este puerto tiene que
+   * excluirlas también, o la exclusión depende del adaptador.
+   */
   listJoinable(criteria: OpenCirclesCriteria): Promise<Circle[]>;
   /**
    * Cuántas juntas de esa cesta originó el usuario y siguen abiertas: ni arrancadas ni llenas
@@ -150,6 +166,9 @@ export interface CircleRepositoryPort {
    * `fill_oldest` el turno 1 lo toma quien lo eligió, así que el primer miembro no lo dice. Las
    * juntas anteriores a COPAYNI-152 y las del camino de compatibilidad tienen `NULL` ahí y no
    * cuentan para nadie, que es lo correcto: nadie declaró haberlas abierto.
+   *
+   * Las privadas no cuentan (COPAYNI-160): el tope protege la densidad del pool público, y una
+   * junta privada no está en ese pool.
    */
   countOpenOriginated(criteria: OriginatedCirclesCriteria): Promise<number>;
   /**
