@@ -28,6 +28,7 @@ import {
   TEST_FUND_SHARE_BPS,
   TEST_PRICING,
 } from '@test/support/join-circle.fixture';
+import { type CircleVisibility } from '@src/modules/circles/domain/value-objects/circle-visibility';
 import { insertTestUser, openTestDatabase } from '@test/support/test-database';
 
 /** Lima es UTC-5: las 17:00 UTC son mediodía del día indicado. */
@@ -58,7 +59,7 @@ describe('aprobación del inicio de un círculo incompleto', () => {
   });
 
   /** 6 turnos con cuota base de 1.000; ocupados los de `positions`. */
-  async function partialCircle(positions: number[]) {
+  async function partialCircle(positions: number[], visibility?: CircleVisibility) {
     const id = randomUUID();
     const terms = CircleTerms.create({
       payout: Money.of(600_000, 'PEN'),
@@ -74,7 +75,7 @@ describe('aprobación del inicio de un círculo incompleto', () => {
         price: priceOf(TEST_PRICING.quote(terms, position)),
       });
     }
-    await circles.create(Circle.restore({ id, terms, memberships: members }));
+    await circles.create(Circle.restore({ id, terms, memberships: members, visibility }));
     return { id, members };
   }
 
@@ -154,7 +155,13 @@ describe('aprobación del inicio de un círculo incompleto', () => {
 
     expect((await circleRow(id)).cycle_state).toBe('approving');
     const [proposal] = await proposals.listFor(members[1]!.userId);
-    expect(proposal).toMatchObject({ circleId: id, round: 1, position: 2, decision: null });
+    expect(proposal).toMatchObject({
+      circleId: id,
+      round: 1,
+      position: 2,
+      decision: null,
+      visibility: 'public',
+    });
     expect(proposal?.proposed.months).toBe(4);
     expect(proposal?.proposed.payout.amount).toBe(400_000);
     expect(proposal?.respondBy.toString()).toBe('2026-11-09');
@@ -173,6 +180,20 @@ describe('aprobación del inicio de un círculo incompleto', () => {
     expect(saved.map(({ user_id }) => user_id)).toEqual(members.map(({ userId }) => userId));
     expect(saved.every(({ price }) => price.installments.length === 4)).toBe(true);
     await expect(proposals.listFor(members[0]!.userId)).resolves.toEqual([]);
+  });
+
+  it('la propuesta de una junta privada la reporta privada (COPAYNI-168)', async () => {
+    /*
+     * Aceptar una reducción **es** volver a tomar un turno: el círculo reducido reparte los tipos
+     * de otra forma. Sin esta columna en la proyección, quien aceptara en la junta de su familia
+     * sería medido con la vara de los desconocidos, y la regla relajada no llegaría a este camino.
+     */
+    const { id, members } = await partialCircle([2, 3, 5, 6], 'private');
+    await job(id)('2026-11-02');
+
+    const [proposal] = await proposals.listFor(members[0]!.userId);
+
+    expect(proposal?.visibility).toBe('private');
   });
 
   it('quien se retira sale del círculo y los demás vuelven a decidir', async () => {

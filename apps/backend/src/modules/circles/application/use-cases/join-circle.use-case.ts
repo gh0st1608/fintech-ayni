@@ -352,7 +352,14 @@ export class JoinCircleUseCase {
       }),
     );
     const profile = await trustProfileOf(command.userId, this.eligibility, this.history);
-    assertSlotAllowed(quote.type, profile, trust);
+    /*
+     * La visibilidad es la de **la junta**, no la que pidió el comando (COPAYNI-168). Son la misma
+     * cosa al abrirla, y distintas al unirse a una que ya existe: ahí manda lo que está guardado,
+     * porque la regla que se relaja es la del grupo que invita y no la del cliente que pregunta.
+     * Tomarla de `command.visibility` dejaría que una petición declarara `private` sobre una junta
+     * pública y se ahorrara el comprobante de ingresos.
+     */
+    assertSlotAllowed(quote.type, profile, trust, circle.visibility);
 
     const { userId, position, idempotencyKey, termsVersion } = command;
     const { membership } = circle.join({

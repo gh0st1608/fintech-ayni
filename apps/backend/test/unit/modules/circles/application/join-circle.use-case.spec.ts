@@ -7,6 +7,7 @@ import { type JoinCircleCommand } from '@src/modules/circles/application/use-cas
 import { Circle } from '@src/modules/circles/domain/entities/circle';
 import { type JoinApplicant } from '@src/modules/circles/domain/services/join-eligibility';
 import { type OriginatorSettings } from '@src/modules/circles/domain/services/originator-policy';
+import { type TrustSettings } from '@src/modules/circles/domain/services/trust-policy';
 import { priceOf, SlotPricing } from '@src/modules/circles/domain/services/slot-pricing';
 import { SlotPricingRules } from '@src/modules/circles/domain/value-objects/slot-pricing-rules';
 import { CircleTerms } from '@src/modules/circles/domain/value-objects/circle-terms';
@@ -738,6 +739,145 @@ describe('JoinCircleUseCase', () => {
       });
 
       expect(circles.visibilityOf('abierta')).toBe('public');
+    });
+  });
+
+  /**
+   * La regla de confianza se relaja dentro de una junta privada (COPAYNI-168, decisión del
+   * 2026-12-12).
+   *
+   * Es la segunda puerta de la épica y la que faltaba: COPAYNI-163 decide quién **abre** la junta,
+   * esto decide quién **toma un turno** dentro de ella. Sin esta mitad, quien ya podía abrir su
+   * junta familiar se chocaba con la regla al elegir su propio turno: el intermedio pide subir un
+   * comprobante de ingresos (COPAYNI-48) y el rápido pide una junta terminada, que es justo lo que
+   * COPAYNI-163 le acaba de perdonar para abrirla.
+   *
+   * Lo que estas pruebas **no** pueden ejercer es a un invitado entrando: una junta privada no se
+   * alcanza por su identificador si no eres miembro (COPAYNI-164), así que ese camino no existe
+   * hasta que COPAYNI-162 traiga la invitación. La relajación para ese caso vive hoy en las
+   * pruebas de dominio, que miden la regla sin pasar por la puerta que todavía no está abierta.
+   */
+  describe('tomar un turno en una junta privada pide menos (COPAYNI-168)', () => {
+    /** El perfil decidido: la privada no pide comprobante ni historial para cobrar primero. */
+    const TRUST_DECIDIDO: TrustSettings = {
+      fastestMinCompletedCircles: { public: 1, private: 0 },
+      lowestFeesRequiresIncome: { public: true, private: false },
+    };
+
+    /**
+     * Quien abre la junta de su familia: identidad hecha, seis cuotas pagadas y sin comprobante de
+     * ingresos. Con `completedCircles` en 0 es exactamente el perfil que COPAYNI-163 habilitó para
+     * originar una privada; con 1 es quien además puede abrir una pública, que es lo que hace
+     * comparables las dos mitades de este bloque.
+     */
+    const abriendo = (completedCircles = 0, overrides: Partial<JoinApplicant> = {}) => {
+      const circles = new InMemoryCircleRepository();
+      return {
+        circles,
+        useCase: createJoinCircleUseCase(circles, {
+          applicant: { ...ELIGIBLE, incomeDeclared: false, ...overrides },
+          completedCircles,
+          originator: { minCompletedCircles: { public: 1, private: 0 } },
+          trust: TRUST_DECIDIDO,
+        }),
+      };
+    };
+
+    /** El puesto 3 de una junta de 10 es intermedio: es el que pide el comprobante. */
+    const INTERMEDIO: JoinCircleCommand = { ...NEW_CIRCLE, intent: 'originate', position: 3 };
+    /** El puesto 1 es el rápido: el que pide una junta terminada. */
+    const RAPIDO: JoinCircleCommand = { ...INTERMEDIO, position: 1 };
+
+    it('abre su junta privada y toma el turno intermedio sin comprobante de ingresos', async () => {
+      const { circles, useCase } = abriendo();
+
+      const result = await useCase.execute({ ...INTERMEDIO, visibility: 'private' });
+
+      expect(circles.visibilityOf(result.circleId)).toBe('private');
+      expect(circles.membershipsOf(result.circleId).map(({ position }) => position)).toEqual([3]);
+    });
+
+    it('el mismo turno en una pública recibe income_required', async () => {
+      /*
+       * El par que hace la prueba no vacía: sin él, una regla que ignorara la visibilidad pasaría
+       * la de arriba sin distinguir nada. Es también la equivalencia que pide el ticket.
+       *
+       * Con una junta terminada, y no con cero: abrir una **pública** la exige (COPAYNI-163), así
+       * que un perfil sin ella se chocaría antes con esa puerta y esta prueba no hablaría de la
+       * regla de confianza. Lo que queda aislado es el comprobante de ingresos, que es el requisito
+       * que la decisión relaja.
+       */
+      const { circles, useCase } = abriendo(1);
+
+      await expect(useCase.execute(INTERMEDIO)).rejects.toMatchObject({
+        code: 'SLOT_NOT_ALLOWED',
+        details: { reason: 'income_required' },
+      });
+      expect(circles.size).toBe(0);
+
+      const privada = abriendo(1);
+      await expect(
+        privada.useCase.execute({ ...INTERMEDIO, visibility: 'private' }),
+      ).resolves.toMatchObject({ created: true });
+    });
+
+    it('en una privada puede cobrar primero sin haber terminado ninguna junta', async () => {
+      /*
+       * La coherencia con COPAYNI-163, que es donde la opción B del ticket se contradecía: si el
+       * turno rápido de una privada siguiera exigiendo una junta terminada, el turno más arriesgado
+       * de una junta familiar no lo podría tomar **nadie** del grupo, empezando por quien la abrió,
+       * a quien COPAYNI-163 le perdona exactamente ese requisito para abrirla.
+       */
+      const { circles, useCase } = abriendo();
+
+      const result = await useCase.execute({ ...RAPIDO, visibility: 'private' });
+
+      expect(circles.membershipsOf(result.circleId).map(({ position }) => position)).toEqual([1]);
+    });
+
+    it('en una pública, cobrar primero sin historial no pasa de la puerta de originar', async () => {
+      /*
+       * La mitad pública del par de arriba no se puede ejercer por este camino: con cero juntas
+       * terminadas, abrir una pública se rechaza antes de llegar a la regla de confianza. Esta
+       * prueba lo deja escrito en lugar de dejar la asimetría sin explicación, y la mitad que falta
+       * —que el turno rápido de una pública sigue pidiendo historial— la cubre el dominio en
+       * `durations-takeable.spec.ts`.
+       */
+      const { useCase } = abriendo();
+
+      await expect(useCase.execute(RAPIDO)).rejects.toMatchObject({
+        code: 'ORIGINATE_NOT_ALLOWED',
+        details: { reason: 'completed_circle_required' },
+      });
+    });
+
+    it('la identidad no se relaja ni en una privada, y se exige antes', async () => {
+      /*
+       * La puerta de entrada del producto no depende de quién invite. Por este camino ni se llega a
+       * la regla de confianza: la elegibilidad rechaza con `NATIONAL_ID_REQUIRED` antes, y que la
+       * regla devuelva además `identity_required` lo comprueba el dominio. Las dos capas dicen lo
+       * mismo a propósito: es el requisito que ninguna relajación toca.
+       */
+      const { circles, useCase } = abriendo(0, { identityVerified: false });
+
+      await expect(useCase.execute({ ...INTERMEDIO, visibility: 'private' })).rejects.toMatchObject(
+        { code: 'NATIONAL_ID_REQUIRED' },
+      );
+      expect(circles.size).toBe(0);
+    });
+
+    it('la relajación la decide la junta, no el comando', async () => {
+      /*
+       * Por el camino de compatibilidad —sin `intent`— la junta nace pública aunque el cuerpo
+       * declare `private` (COPAYNI-163). La regla de confianza mide esa junta, la guardada, así
+       * que una petición no puede ahorrarse el comprobante declarando una visibilidad.
+       */
+      const { circles, useCase } = abriendo(1);
+
+      await expect(
+        useCase.execute({ ...NEW_CIRCLE, position: 3, visibility: 'private' }),
+      ).rejects.toMatchObject({ details: { reason: 'income_required' } });
+      expect(circles.size).toBe(0);
     });
   });
 

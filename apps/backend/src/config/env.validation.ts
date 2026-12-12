@@ -71,6 +71,16 @@ export const PAYOUT_METHOD_TYPES = ['bank_account', 'wallet'] as const;
 /** Cómo se trata el National ID al unirse mientras no exista el KYC (COPAYNI-47). */
 export const JOIN_IDENTITY_CHECKS = ['assume_verified', 'assume_unverified'] as const;
 
+/**
+ * Si un tipo de turno exige comprobante de ingresos (COPAYNI-168).
+ *
+ * Una lista cerrada y no un booleano, como `JOIN_IDENTITY_CHECKS`: `true`/`false` en el
+ * back-office no dice de qué se está hablando, y el día que haya un tercer estado —pedirlo solo
+ * por encima de cierto pozo, por ejemplo— un booleano habría que renombrarlo.
+ */
+export const INCOME_CHECKS = ['required', 'not_required'] as const;
+export type IncomeCheck = (typeof INCOME_CHECKS)[number];
+
 interface RawValue {
   key: string;
   obj: Record<string, unknown>;
@@ -457,6 +467,48 @@ export class EnvironmentVariables {
   @Min(0)
   @Max(12)
   TRUST_FASTEST_MIN_COMPLETED_CIRCLES: number = 0;
+
+  /**
+   * Lo mismo para un turno Fastest Payout de una junta **privada** (COPAYNI-168).
+   *
+   * Existe aparte aunque hoy valga lo mismo que el público porque la decisión del 2026-12-12 —la
+   * regla de confianza se relaja dentro de una junta privada— tiene que sobrevivir a que Riesgo
+   * suba el público al 1 propuesto en R18. Con una sola cifra, ese cambio dejaría el turno más
+   * arriesgado de una junta privada fuera del alcance de **quien la abrió**: COPAYNI-163 le
+   * perdona la junta terminada para originarla, así que exigírsela para cobrar primero no se la
+   * daría a nadie del grupo.
+   */
+  @IsInt()
+  @Min(0)
+  @Max(12)
+  TRUST_PRIVATE_FASTEST_MIN_COMPLETED_CIRCLES: number = 0;
+
+  /**
+   * Si un turno Lowest Fees de una junta **pública** exige comprobante de ingresos (COPAYNI-48).
+   *
+   * `required` es el comportamiento de siempre y el valor por omisión: en una junta pública
+   * entran desconocidos a condiciones que fijó otro usuario, y ahí la plataforma responde por ese
+   * usuario. Está en configuración por el criterio de COPAYNI-168 de que los dos perfiles se lean
+   * de configuración y no del código; moverlo es una decisión de Riesgo, no un despliegue.
+   */
+  @IsIn(INCOME_CHECKS)
+  TRUST_INCOME_CHECK: IncomeCheck = 'required';
+
+  /**
+   * Lo mismo para una junta **privada** (COPAYNI-168, decisión del 2026-12-12).
+   *
+   * `not_required`. Subir un comprobante de ingresos es el único requisito que una familia de
+   * cuentas nuevas no puede cumplir el primer día, y medido el 2026-12-11 toda duración deja un
+   * solo puesto tomable para una cuenta con solo identidad: el primero del grupo entra y el
+   * segundo recibe `income_required`. En una junta privada el originador elige a los miembros y
+   * los miembros lo conocen, así que el juicio de la plataforma se sustituye por el del grupo.
+   *
+   * Lo que **no** se relaja: la identidad verificada, que es la puerta de entrada del producto, y
+   * la ausencia de mora activa. La exposición del fondo de garantía sigue existiendo y la acota la
+   * retención, que en una junta corta cubre casi toda la deuda de quien cobra primero.
+   */
+  @IsIn(INCOME_CHECKS)
+  TRUST_PRIVATE_INCOME_CHECK: IncomeCheck = 'not_required';
 
   /**
    * Cuotas consecutivas pagadas sin mora que habilitan a **abrir** una junta (COPAYNI-153).

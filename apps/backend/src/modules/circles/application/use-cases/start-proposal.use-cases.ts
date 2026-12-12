@@ -127,7 +127,7 @@ export class RespondStartProposalUseCase {
       trustProfileOf(userId, this.eligibility, this.history),
       this.trust.current(),
     ]);
-    const restriction = slotRestriction(type, profile, trust);
+    const restriction = slotRestriction(type, profile, trust, proposal.visibility);
     if (restriction) throw new SlotNotAllowedError(restriction);
   }
 }

@@ -14,6 +14,7 @@ import {
 import { newPositions, type StartDecision } from '../../../domain/services/start-approval';
 import { Cadence } from '../../../domain/value-objects/cadence';
 import { CircleTerms } from '../../../domain/value-objects/circle-terms';
+import { parseCircleVisibility } from '../../../domain/value-objects/circle-visibility';
 
 interface ProposalRow {
   circle_id: string;
@@ -26,6 +27,7 @@ interface ProposalRow {
   cadence: string;
   starts_on: string;
   respond_by: string;
+  visibility: string | null;
   decision: StartDecision | null;
 }
 
@@ -38,7 +40,7 @@ export class SqlStartProposalsRepository implements CircleStartProposalsPort {
     if (!isUuid(userId)) return [];
     const rows = await this.dataSource.query<ProposalRow[]>(
       `SELECT c.id AS circle_id, p.round, c.payout_amount::text AS payout_amount, c.currency,
-              c.turns AS months, c.cadence,
+              c.turns AS months, c.cadence, c.visibility,
               p.payout_amount::text AS proposed_payout, p.months AS proposed_months,
               to_char(c.starts_on, 'YYYY-MM-DD') AS starts_on,
               to_char(p.respond_by, 'YYYY-MM-DD') AS respond_by, r.decision
@@ -80,6 +82,9 @@ export class SqlStartProposalsRepository implements CircleStartProposalsPort {
         startsOn,
       }),
       position: positions.get(userId)!,
+      // Un valor desconocido lanza: la columna tiene `CHECK`, así que leer otra cosa significa que
+      // el esquema y el código no corresponden, y seguir como pública relajaría la regla al revés.
+      visibility: parseCircleVisibility(row.visibility),
       respondBy: LocalDate.parse(row.respond_by),
       decision: row.decision,
     };

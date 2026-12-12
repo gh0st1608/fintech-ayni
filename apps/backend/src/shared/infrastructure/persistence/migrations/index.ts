@@ -50,6 +50,7 @@ import { CreateCircleQueue1765800000000 } from './1765800000000-create-circle-qu
 import { SeedOriginateBasketLimit1765886400000 } from './1765886400000-seed-originate-basket-limit';
 import { AddCircleVisibility1765972800000 } from './1765972800000-add-circle-visibility';
 import { SeedOriginatePrivateGateParameter1766059200000 } from './1766059200000-seed-originate-private-gate-parameter';
+import { SeedPrivateTrustParameters1766145600000 } from './1766145600000-seed-private-trust-parameters';
 
 /** Migraciones en orden. Se listan explícitamente: el build no depende de globs. */
 export const MIGRATIONS = [
@@ -105,4 +106,5 @@ export const MIGRATIONS = [
   SeedOriginateBasketLimit1765886400000,
   AddCircleVisibility1765972800000,
   SeedOriginatePrivateGateParameter1766059200000,
+  SeedPrivateTrustParameters1766145600000,
 ];

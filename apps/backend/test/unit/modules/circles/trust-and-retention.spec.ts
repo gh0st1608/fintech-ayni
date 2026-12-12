@@ -74,14 +74,19 @@ describe('Regla de confianza por tipo de turno (COPAYNI-60)', () => {
     ['highest_return', profile({ incomeDeclared: false }), null],
     ['highest_return', profile({ identityVerified: false }), 'identity_required'],
   ] as const)('%s con %o → %s', (type, trust, expected) => {
-    expect(slotRestriction(type, trust, TEST_TRUST)).toBe(expected);
+    expect(slotRestriction(type, trust, TEST_TRUST, 'public')).toBe(expected);
   });
 
   it('el mínimo de círculos es configurable y el rechazo dice el motivo', () => {
-    expect(slotRestriction('fastest_payout', profile(), { fastestMinCompletedCircles: 0 })).toBe(
-      null,
-    );
-    expect(() => assertSlotAllowed('fastest_payout', profile(), TEST_TRUST)).toThrow(
+    expect(
+      slotRestriction(
+        'fastest_payout',
+        profile(),
+        { ...TEST_TRUST, fastestMinCompletedCircles: { public: 0, private: 0 } },
+        'public',
+      ),
+    ).toBe(null);
+    expect(() => assertSlotAllowed('fastest_payout', profile(), TEST_TRUST, 'public')).toThrow(
       expect.objectContaining({ code: 'SLOT_NOT_ALLOWED', details: { reason: 'trust_required' } }),
     );
   });

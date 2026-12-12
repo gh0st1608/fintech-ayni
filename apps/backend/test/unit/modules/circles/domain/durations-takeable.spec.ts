@@ -4,6 +4,7 @@ import {
   type TrustProfile,
   type TrustSettings,
 } from '@src/modules/circles/domain/services/trust-policy';
+import { type CircleVisibility } from '@src/modules/circles/domain/value-objects/circle-visibility';
 import {
   SlotPricingRules,
   type SlotPricingRulesProps,
@@ -37,8 +38,19 @@ const RULES: SlotPricingRulesProps = {
 const pricing = (overrides: Partial<SlotPricingRulesProps> = {}): SlotPricing =>
   new SlotPricing(SlotPricingRules.create({ ...RULES, ...overrides }));
 
-/** `fastestMinCompletedCircles` propuesto en R18. */
-const TRUST: TrustSettings = { fastestMinCompletedCircles: 1 };
+/**
+ * El perfil **público** es el propuesto en R18: Fastest Payout pide 1 círculo completado y el
+ * turno intermedio pide comprobante de ingresos. El **privado** es el que decidió COPAYNI-168 el
+ * 2026-12-12: ninguno de los dos.
+ *
+ * Se usa el 1 propuesto y no el 0 configurado hoy a propósito: con 0 la relajación de la privada
+ * no se notaría en ninguna de estas pruebas, y la invariante que importa es que el grupo invitado
+ * pueda llenar su junta **aunque** Riesgo suba el umbral público.
+ */
+const TRUST: TrustSettings = {
+  fastestMinCompletedCircles: { public: 1, private: 0 },
+  lowestFeesRequiresIncome: { public: true, private: false },
+};
 
 /**
  * Una cuenta recién verificada: identidad hecha, ningún círculo completado y sin ingreso
@@ -56,10 +68,13 @@ const takeablePositions = (
   turns: number,
   profile: TrustProfile,
   rules: Partial<SlotPricingRulesProps> = {},
+  visibility: CircleVisibility = 'public',
+  trust: TrustSettings = TRUST,
 ): number[] => {
   const slots = pricing(rules);
   return Array.from({ length: turns }, (_unused, index) => index + 1).filter(
-    (position) => slotRestriction(slots.typeOf(position, turns), profile, TRUST) === null,
+    (position) =>
+      slotRestriction(slots.typeOf(position, turns), profile, trust, visibility) === null,
   );
 };
 
@@ -129,5 +144,74 @@ describe('Toda duración ofrecida es tomable por una cuenta nueva (COPAYNI-150)'
     // Si alguien añade un tipo de puesto, `slotRestriction` tiene que decidir sobre él y esta
     // prueba falla hasta que lo haga.
     expect([...SLOT_TYPES]).toEqual(['fastest_payout', 'lowest_fees', 'highest_return']);
+  });
+});
+
+/**
+ * La invariante de arriba dice que toda duración deja **un** puesto tomable, y eso basta para una
+ * persona suelta que entra a una junta de desconocidos. Un grupo entero necesita otra cosa: tantos
+ * puestos tomables como personas. Es lo que medía COPAYNI-168 el 2026-12-11 y lo que decidió el
+ * 2026-12-12.
+ */
+describe('Un grupo de cuentas nuevas puede llenar su junta privada (COPAYNI-168)', () => {
+  const DURATIONS = Array.from({ length: 11 }, (_unused, index) => index + 2);
+
+  it.each(DURATIONS)(
+    'con %i turnos, una cuenta recién verificada puede tomar **todos** los puestos de una privada',
+    (turns) => {
+      expect(takeablePositions(turns, NEW_ACCOUNT, {}, 'private')).toHaveLength(turns);
+    },
+  );
+
+  it('una familia de tres cuentas nuevas llena su junta de tres turnos', () => {
+    // El caso del ticket. En la pública el primero entra y el segundo recibe `income_required`.
+    expect(takeablePositions(3, NEW_ACCOUNT, {}, 'private').length).toBeGreaterThanOrEqual(3);
+    expect(takeablePositions(3, NEW_ACCOUNT, {}, 'public')).toHaveLength(1);
+  });
+
+  /** Los puestos de retorno de una junta de `turns` turnos: uno o dos según el reparto. */
+  const returnPositions = (turns: number): number[] =>
+    Array.from({ length: turns }, (_unused, index) => index + 1).filter(
+      (position) => pricing().typeOf(position, turns) === 'highest_return',
+    );
+
+  it.each(DURATIONS)('con %i turnos, la junta pública no cambia de comportamiento', (turns) => {
+    // La prueba de equivalencia que pide el ticket: lo relajado es la privada y nada más. Una
+    // cuenta nueva sigue teniendo en una pública exactamente los puestos de retorno, que a partir
+    // de 8 turnos son dos y no uno.
+    expect(takeablePositions(turns, NEW_ACCOUNT, {}, 'public')).toEqual(returnPositions(turns));
+  });
+
+  it('la identidad verificada no se relaja: sin ella no hay puesto en una privada tampoco', () => {
+    // Es la puerta de entrada del producto y no depende de quién invite. Si esta prueba falla, la
+    // relajación se fue de lo que se decidió.
+    const unverified: TrustProfile = { ...NEW_ACCOUNT, identityVerified: false };
+    for (const turns of DURATIONS) {
+      expect(takeablePositions(turns, NEW_ACCOUNT, {}, 'private')).toHaveLength(turns);
+      expect(takeablePositions(turns, unverified, {}, 'private')).toHaveLength(0);
+    }
+  });
+
+  it('la diferencia está en configuración: con los dos perfiles iguales, la privada no se relaja', () => {
+    // Lo que pide el criterio de que los dos perfiles se lean de configuración. Si alguien
+    // escribiera la excepción en el código, esta prueba seguiría viendo una privada relajada.
+    const strict: TrustSettings = {
+      fastestMinCompletedCircles: { public: 1, private: 1 },
+      lowestFeesRequiresIncome: { public: true, private: true },
+    };
+    expect(takeablePositions(10, NEW_ACCOUNT, {}, 'private', strict)).toEqual(returnPositions(10));
+    expect(takeablePositions(10, NEW_ACCOUNT, {}, 'public', strict)).toEqual(returnPositions(10));
+  });
+
+  it('el comprobante de ingresos es lo único que separa a los dos perfiles con el umbral en cero', () => {
+    // Deja escrito cuál de los dos ajustes hace el trabajo a cada duración: con el umbral rápido
+    // en cero en las dos, la pública todavía pierde los puestos intermedios y la privada no.
+    const zeroFastest: TrustSettings = {
+      fastestMinCompletedCircles: { public: 0, private: 0 },
+      lowestFeesRequiresIncome: { public: true, private: false },
+    };
+    // 10 turnos: 2 rápidos, 6 intermedios, 2 de retorno.
+    expect(takeablePositions(10, NEW_ACCOUNT, {}, 'public', zeroFastest)).toHaveLength(4);
+    expect(takeablePositions(10, NEW_ACCOUNT, {}, 'private', zeroFastest)).toHaveLength(10);
   });
 });

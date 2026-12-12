@@ -27,6 +27,10 @@ import { assertSupportedByClient, requestedCadence } from '../../domain/services
 import { Cadence, type CadenceId } from '../../domain/value-objects/cadence';
 import { type CircleMatch, matchOf } from '../../domain/services/circle-matching';
 import { type SlotRestriction, slotRestriction } from '../../domain/services/trust-policy';
+import {
+  type CircleVisibility,
+  DEFAULT_CIRCLE_VISIBILITY,
+} from '../../domain/value-objects/circle-visibility';
 import { openVacancies } from '../../domain/services/vacancy';
 import { CircleTerms } from '../../domain/value-objects/circle-terms';
 import { CIRCLE_REPOSITORY, type CircleRepositoryPort } from '../ports/circle-repository.port';
@@ -79,6 +83,14 @@ export interface AvailableSlotsResult {
 
 type SlotsWithoutRestrictions = Omit<AvailableSlotsResult, 'slots'> & {
   slots: Omit<AvailableSlot, 'restriction'>[];
+  /**
+   * La visibilidad de la junta ofrecida, para resolver la regla de confianza (COPAYNI-168).
+   *
+   * Interna y no parte de `AvailableSlotsResult`: no viaja al cliente. La app no necesita saber
+   * la clase de junta para dibujar los turnos —lo que necesita es `restriction`, que ya la tiene
+   * en cuenta—, y publicar el campo sería decidir aquí una parte de la API de COPAYNI-161.
+   */
+  visibility: CircleVisibility;
 };
 
 /**
@@ -157,11 +169,13 @@ export class GetAvailableSlotsUseCase {
             assignment,
           )
         : await this.slotsOf(circleId, principal.userId, payout, months, supported, assignment);
+    // `visibility` se queda aquí: decide la regla y no se publica (ver `SlotsWithoutRestrictions`).
+    const { visibility, ...offered } = result;
     return {
-      ...result,
+      ...offered,
       slots: result.slots.map((slot) => ({
         ...slot,
-        restriction: slotRestriction(slot.type, profile, trust),
+        restriction: slotRestriction(slot.type, profile, trust, visibility),
       })),
     };
   }
@@ -208,6 +222,13 @@ export class GetAvailableSlotsUseCase {
       terms,
       match,
       requestedPayout: match === 'nearby' ? payout : null,
+      /*
+       * La de la junta emparejada, o la por omisión si todavía no existe. `findNearestJoinable`
+       * solo devuelve juntas descubribles, así que hoy esto es siempre `public`; se lee del
+       * agregado en lugar de escribir la constante para que siga siendo cierto el día que haya
+       * una tercera visibilidad que sí se empareje.
+       */
+      visibility: circle?.visibility ?? DEFAULT_CIRCLE_VISIBILITY,
       slots: (await this.pricing.current()).quoteAll(terms).map((quote) => ({
         ...quote,
         available: !circle?.isTaken(quote.position),
@@ -258,6 +279,7 @@ export class GetAvailableSlotsUseCase {
         circleId,
         terms: circle.terms,
         ...NAMED_MATCH,
+        visibility: circle.visibility,
         slots: this.regularSlots(circle, pricing),
       };
     }
@@ -269,6 +291,7 @@ export class GetAvailableSlotsUseCase {
       circleId,
       terms: circle.terms,
       ...NAMED_MATCH,
+      visibility: circle.visibility,
       slots: pricing.quoteAll(circle.terms).map((quote) => {
         const joinMonth = open.get(quote.position);
         return joinMonth === undefined

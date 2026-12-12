@@ -38,6 +38,15 @@ export const TEST_ENV = {
   ORIGINATE_MIN_PAID_INSTALLMENTS: '0',
   ORIGINATE_MIN_COMPLETED_CIRCLES: '0',
   ORIGINATE_PRIVATE_MIN_COMPLETED_CIRCLES: '0',
+  /*
+   * La regla de confianza por visibilidad (COPAYNI-168). El perfil **público** de las pruebas es
+   * el estricto —1 junta terminada y comprobante de ingresos— porque es lo que las e2e existentes
+   * esperan; el privado es el decidido. Declararlos los dos aquí evita que una e2e dependa de los
+   * valores por omisión del validador, que son los de lanzamiento y no los de prueba.
+   */
+  TRUST_PRIVATE_FASTEST_MIN_COMPLETED_CIRCLES: '0',
+  TRUST_INCOME_CHECK: 'required',
+  TRUST_PRIVATE_INCOME_CHECK: 'not_required',
   SAVING_PROGRAM_MAX: '100000000',
   CIRCLE_DURATION_OPTIONS: '6,10,12',
   // PostgreSQL de compose.yaml (npm run db:up) o el service de CI. Credenciales solo de prueba.

@@ -340,7 +340,12 @@ export class JoinCircleQueueUseCase {
     await this.assertNotBlocked(userId, currencies);
     const quote = pricing.quote(terms, position);
     const profile = await trustProfileOf(userId, this.eligibility, this.history);
-    assertSlotAllowed(quote.type, profile, trust);
+    /*
+     * La cola declara `public` explícitamente (COPAYNI-168): una cesta junta a desconocidos que
+     * coincidieron en condiciones, y la junta que nace de ella no la invitó nadie. La relajación
+     * de la junta privada se apoya en que el originador elige a los miembros, y aquí no los elige.
+     */
+    assertSlotAllowed(quote.type, profile, trust, 'public');
     const applicant = await this.eligibility.applicantFor(userId);
     assertCanJoin(
       applicantIn(applicant, terms.currency, currencies.rates),
