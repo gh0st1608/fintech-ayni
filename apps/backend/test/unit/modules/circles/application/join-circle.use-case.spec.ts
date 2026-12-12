@@ -6,6 +6,7 @@ import { type MembershipAgreementsPort } from '@src/modules/circles/application/
 import { type JoinCircleCommand } from '@src/modules/circles/application/use-cases/join-circle.use-case';
 import { Circle } from '@src/modules/circles/domain/entities/circle';
 import { type JoinApplicant } from '@src/modules/circles/domain/services/join-eligibility';
+import { type OriginatorSettings } from '@src/modules/circles/domain/services/originator-policy';
 import { priceOf, SlotPricing } from '@src/modules/circles/domain/services/slot-pricing';
 import { SlotPricingRules } from '@src/modules/circles/domain/value-objects/slot-pricing-rules';
 import { CircleTerms } from '@src/modules/circles/domain/value-objects/circle-terms';
@@ -530,7 +531,7 @@ describe('JoinCircleUseCase', () => {
     const originating = (options: {
       installments?: ReturnType<typeof paidInstallmentsBefore>;
       completedCircles?: number;
-      originator?: { minPaidInstallments?: number; minCompletedCircles?: number };
+      originator?: Partial<OriginatorSettings>;
     }) => {
       const circles = new InMemoryCircleRepository();
       return { circles, useCase: createJoinCircleUseCase(circles, options) };
@@ -626,10 +627,117 @@ describe('JoinCircleUseCase', () => {
       const { useCase } = originating({
         installments: paidInstallmentsBefore(0),
         completedCircles: 0,
-        originator: { minPaidInstallments: 0, minCompletedCircles: 0 },
+        originator: { minPaidInstallments: 0, minCompletedCircles: { public: 0, private: 0 } },
       });
 
       await expect(useCase.execute(ORIGINATE)).resolves.toMatchObject({ created: true });
+    });
+  });
+
+  /**
+   * El perfil de la privada es más ligero que el de la pública (COPAYNI-163).
+   *
+   * Aquí se ve lo que la prueba del dominio no puede ver: que la visibilidad con la que se **mide
+   * el permiso** es la misma con la que se **guarda la junta**. Si las dos decisiones leyeran
+   * cosas distintas, alguien abriría una junta con el perfil ligero y la plataforma la pondría en
+   * el emparejamiento automático, metiendo desconocidos en condiciones que fijó una persona a
+   * quien nunca se le pidió historial. Es el mismo fallo que COPAYNI-164 cerró por el otro lado.
+   */
+  describe('abrir una junta privada pide menos (COPAYNI-163)', () => {
+    const originating = (options: {
+      installments?: ReturnType<typeof paidInstallmentsBefore>;
+      completedCircles?: number;
+    }) => {
+      const circles = new InMemoryCircleRepository();
+      return { circles, useCase: createJoinCircleUseCase(circles, options) };
+    };
+    /** Paga desde hace seis meses y nunca ha llegado al final de una junta: el caso de la épica. */
+    const NUEVA = { installments: paidInstallmentsBefore(6), completedCircles: 0 };
+    const ORIGINATE: JoinCircleCommand = { ...NEW_CIRCLE, intent: 'originate' };
+    const PRIVADA: JoinCircleCommand = { ...ORIGINATE, visibility: 'private' };
+
+    it('abre la privada a quien no ha terminado ninguna junta, y la guarda privada', async () => {
+      const { circles, useCase } = originating(NUEVA);
+
+      const result = await useCase.execute(PRIVADA);
+
+      expect(result.created).toBe(true);
+      expect(circles.visibilityOf(result.circleId)).toBe('private');
+      expect(circles.originatorOf(result.circleId)).toBe('ana');
+    });
+
+    it('al mismo historial le niega la pública, y por la junta terminada', async () => {
+      // Las dos mitades del ticket sobre el mismo perfil. Sin este par, una regla que ignorara la
+      // visibilidad pasaría la prueba de arriba sin distinguir nada.
+      const { circles, useCase } = originating(NUEVA);
+
+      await expect(useCase.execute(ORIGINATE)).rejects.toMatchObject({
+        code: 'ORIGINATE_NOT_ALLOWED',
+        details: { reason: 'completed_circle_required', required: '1', current: '0' },
+      });
+      expect(circles.size).toBe(0);
+    });
+
+    it('la privada no perdona la racha de pago', async () => {
+      // Más ligero no es inexistente: el fondo de garantía responde igual si alguien deja de pagar
+      // después de cobrar, y el historial de pago es la única señal que queda.
+      const { circles, useCase } = originating({ installments: paidInstallmentsBefore(4) });
+
+      await expect(useCase.execute(PRIVADA)).rejects.toMatchObject({
+        details: { reason: 'payment_history_required', required: '6', current: '4' },
+      });
+      expect(circles.size).toBe(0);
+    });
+
+    it('una junta que no declara visibilidad nace pública', async () => {
+      // La columna no es nula nunca: `insertCircle` escribe lo que el agregado resolvió, y sin
+      // visibilidad pedida eso es `public`. Es lo que eran todas las juntas antes de COPAYNI-160.
+      const { circles, useCase } = originating({});
+
+      const result = await useCase.execute(ORIGINATE);
+
+      expect(circles.visibilityOf(result.circleId)).toBe('public');
+    });
+
+    it('el camino de compatibilidad no puede abrir una privada', async () => {
+      /*
+       * Un cliente publicado no sabe pedir `originate` ni dibujar una junta privada. Si pidiera
+       * una —por un `visibility` colado en el cuerpo— acabaría con una junta que nadie puede
+       * encontrar, que su propio dueño no sabe que no se ve y que no tiene cómo invitar a nadie:
+       * una junta de una persona, parada para siempre. Por ese camino la junta nace pública.
+       */
+      const { circles, useCase } = originating(NUEVA);
+
+      const result = await useCase.execute({ ...NEW_CIRCLE, visibility: 'private' });
+
+      expect(result.created).toBe(true);
+      expect(circles.visibilityOf(result.circleId)).toBe('public');
+      expect(circles.originatorOf(result.circleId)).toBeNull();
+    });
+
+    it('unirse a una junta que existe no cambia su visibilidad', async () => {
+      // `visibility` describe la junta que se abre, no la que se nombra: una junta pública no se
+      // vuelve privada porque quien entra lo pida.
+      const { circles, useCase } = originating(NUEVA);
+      circles.add(
+        Circle.open({
+          id: 'abierta',
+          terms: CircleTerms.create({
+            payout: pen(30_000),
+            months: 10,
+            startsOn: Period.of(2026, 12),
+          }),
+        }),
+      );
+
+      await useCase.execute({
+        ...NEW_CIRCLE,
+        circleId: 'abierta',
+        intent: 'join',
+        visibility: 'private',
+      });
+
+      expect(circles.visibilityOf('abierta')).toBe('public');
     });
   });
 

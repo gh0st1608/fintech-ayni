@@ -478,15 +478,35 @@ export class EnvironmentVariables {
    * Juntas terminadas sin expulsión que pide además una junta **pública** (COPAYNI-153).
    *
    * Una, decidido por el PO el 2026-12-02: en la pública nadie conoce a nadie y la garantía es el
-   * historial; en la privada la aporta el grupo que invita, y por eso no lo pedirá (COPAYNI-151).
+   * historial; en la privada la aporta el grupo que invita, y por eso no lo pide (COPAYNI-151).
    *
-   * Ese día no hay junta privada en el modelo, así que este umbral se aplica a todas. 0 lo
+   * Desde COPAYNI-163 este umbral es solo el de la pública, y la privada tiene el suyo. 0 lo
    * desactiva y deja solo el requisito de cuotas.
    */
   @IsInt()
   @Min(0)
   @Max(12)
   ORIGINATE_MIN_COMPLETED_CIRCLES: number = 1;
+
+  /**
+   * Juntas terminadas sin expulsión que pide una junta **privada** (COPAYNI-163).
+   *
+   * Cero: es la regla propuesta en el ticket y el motivo entero de la épica. Una familia que
+   * quiere empezar hoy no tiene ninguna junta terminada en la app, y con juntas mensuales de 6
+   * turnos no la tendría hasta medio año después; exigírsela bloquearía justo el caso de uso que
+   * COPAYNI-151 existe para habilitar.
+   *
+   * Está como clave y no cableado a 0 porque el umbral privado **no lo ha cerrado el PO**: el
+   * 2026-12-02 confirmó que debía ser más ligero, sin decir cuánto. Si Riesgo decide que el juicio
+   * del grupo no basta, esto sube sin desplegar.
+   *
+   * Lo que no se perdona por ser privada: las cuotas sin mora de
+   * `ORIGINATE_MIN_PAID_INSTALLMENTS`, que se aplican igual a las dos.
+   */
+  @IsInt()
+  @Min(0)
+  @Max(12)
+  ORIGINATE_PRIVATE_MIN_COMPLETED_CIRCLES: number = 0;
 
   /**
    * Días de cobertura que retiene el payout de cada turno, y que pagan sus últimas cuotas

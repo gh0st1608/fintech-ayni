@@ -224,9 +224,17 @@ export class JoinCircleQueueUseCase {
       // Abrir la cesta **es** originar (COPAYNI-153). Quien llega después se une a algo que ya
       // existe, aunque todavía no sea una junta, y por eso no se le pide el perfil.
       const today = LocalDate.fromDate(this.clock.now(), assignment.timeZone);
+      /*
+       * Con el perfil de la pública, y escrito en claro (COPAYNI-163): una cola es el pool de
+       * desconocidos: quien abre la cesta fija las condiciones que aceptará quien llegue después
+       * sin conocerlo, que es exactamente el caso en que la garantía tiene que ser el historial.
+       * Una junta privada no se llena así —se llena por invitación—, así que este camino no tiene
+       * una visibilidad que recibir.
+       */
       assertCanOriginate(
         await originatorProfileOf(command.userId, this.history, settings, today),
         await this.originator.current(),
+        'public',
       );
     }
 

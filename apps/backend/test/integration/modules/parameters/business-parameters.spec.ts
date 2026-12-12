@@ -212,7 +212,7 @@ describe('Parámetros de negocio versionados (COPAYNI-132 y 133)', () => {
      * La regresión que importa de COPAYNI-133: sin versiones publicadas, la vía nueva es
      * **valor por valor** idéntica a la de hoy. Las fórmulas ya las fija
      * `monthly-regression.spec.ts` (COPAYNI-122); lo que aquí se comprueba es que cambiar de
-     * dónde sale el número no cambia el número, y para las 57 claves, no para una de muestra.
+     * dónde sale el número no cambia el número, y para las 58 claves, no para una de muestra.
      *
      * La fecha es anterior a cualquier vigencia sembrada en este archivo, así que ninguna versión
      * rige y todo cae al entorno.

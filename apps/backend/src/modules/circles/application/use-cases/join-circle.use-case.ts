@@ -41,6 +41,10 @@ import { originatorProfileOf } from './originator';
 import { priceOf, type SlotQuote, quoteOf } from '../../domain/services/slot-pricing';
 import { joinQuote } from '../../domain/services/vacancy';
 import { Cadence, type CadenceId } from '../../domain/value-objects/cadence';
+import {
+  type CircleVisibility,
+  DEFAULT_CIRCLE_VISIBILITY,
+} from '../../domain/value-objects/circle-visibility';
 import { CircleTerms } from '../../domain/value-objects/circle-terms';
 import {
   CIRCLE_REPOSITORY,
@@ -129,6 +133,19 @@ export interface JoinCircleCommand {
   idempotencyKey: string;
   /** Versión de los términos que el usuario aceptó en la confirmación (COPAYNI-86). */
   termsVersion: string;
+  /**
+   * Si la junta que se abre es pública o privada (COPAYNI-163); pública si no se dice.
+   *
+   * Solo significa algo con `intent: 'originate'`: al unirse a una junta que existe, la
+   * visibilidad es la que esa junta ya tiene y pedir otra no la cambiaría.
+   *
+   * **Todavía no la expone la API**, igual que `cadence`: declararla al crear es COPAYNI-161, y
+   * esa historia está bloqueada por COPAYNI-168 —hoy una familia de cuentas nuevas no podría
+   * llenar su junta, así que abrirle la creación le daría una junta privada sin nadie dentro y sin
+   * forma de invitar a nadie—. Existe aquí para que el perfil de originación privada tenga dónde
+   * aplicarse el día que llegue, y para poder probarlo.
+   */
+  visibility?: CircleVisibility;
 }
 
 /** Una unión ya hecha, con la junta donde está: el reintento necesita las dos. */
@@ -271,9 +288,16 @@ export class JoinCircleUseCase {
      * mantuvo ese camino vivo, y la puerta lo alcanza cuando se retire, no antes.
      */
     if (command.intent === 'originate') {
+      /*
+       * Con el perfil de la visibilidad que se pide (COPAYNI-163). Una junta privada no exige
+       * haber terminado una junta antes: allí el originador elige a los miembros y los miembros lo
+       * conocen, así que la garantía la aporta el grupo y no el historial que la plataforma tiene
+       * de él. El resto del perfil es el mismo, y la mora activa la cortó `assertNotBlocked`.
+       */
       assertCanOriginate(
         await originatorProfileOf(command.userId, this.history, settings, today),
         await this.originator.current(),
+        command.visibility ?? DEFAULT_CIRCLE_VISIBILITY,
       );
       /*
        * Y el tope de juntas abiertas en la misma cesta (COPAYNI-156). Va junto al permiso y por la
@@ -527,6 +551,16 @@ export class JoinCircleUseCase {
           // estuviera originando, y anotarlo igual confundiría «abrió una junta» con «le tocó
           // abrirla porque no había ninguna». Ese matiz es el que gobierna el tope por cesta.
           originatedBy: command.intent === 'originate' ? command.userId : null,
+          /*
+           * La misma visibilidad con la que se midió el permiso, y solo si se declaró la
+           * intención: por el camino de compatibilidad nadie pidió abrir nada, así que una junta
+           * privada por ahí sería una junta que su propio dueño no sabe que no se ve. Las dos
+           * decisiones tienen que leer lo mismo —el permiso y la columna—, porque una junta
+           * abierta con el perfil ligero y guardada como pública quedaría en el emparejamiento
+           * automático: desconocidos entrando a condiciones que fijó alguien a quien la plataforma
+           * no le pidió historial.
+           */
+          visibility: command.intent === 'originate' ? command.visibility : undefined,
         }),
         isNew: true,
       };

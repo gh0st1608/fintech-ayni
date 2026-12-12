@@ -391,9 +391,23 @@ Con `intent: "originate"` la unión comprueba primero un **permiso**, antes de c
 | Requisito                           | Parámetro                         | Valor | Por qué                                                                                                                                                 |
 | ----------------------------------- | --------------------------------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Cuotas consecutivas sin mora        | `ORIGINATE_MIN_PAID_INSTALLMENTS` | 6     | Se eligió el historial de pago y no las juntas terminadas: una junta mensual de 6 turnos tarda 6 meses, y exigir una terminada dejaría el producto medio año sin ningún originador posible. |
-| Juntas terminadas sin expulsión     | `ORIGINATE_MIN_COMPLETED_CIRCLES` | 1     | Solo lo pide la junta **pública**: allí nadie conoce a nadie y la garantía es el historial. La privada no lo pedirá, porque la aporta el grupo que invita (COPAYNI-151). |
+| Juntas terminadas sin expulsión     | `ORIGINATE_MIN_COMPLETED_CIRCLES` | 1     | Solo lo pide la junta **pública**: allí nadie conoce a nadie y la garantía es el historial. |
+| Lo mismo, en una junta privada      | `ORIGINATE_PRIVATE_MIN_COMPLETED_CIRCLES` | 0 | La privada no lo pide: el originador elige a los miembros y los miembros lo conocen, así que la garantía la aporta el grupo (COPAYNI-163). |
 
-Los dos son de puerta de entrada ([admin.md](admin.md)): se resuelven por vigencia y nada en curso los consulta, así que subirlos no cierra ninguna junta ya abierta. Con los dos en cero la puerta queda abierta, que es la configuración para lanzar si se decide arrancar el pool sin historial de nadie.
+Los tres son de puerta de entrada ([admin.md](admin.md)): se resuelven por vigencia y nada en curso los consulta, así que subirlos no cierra ninguna junta ya abierta. Con los tres en cero la puerta queda abierta, que es la configuración para lanzar si se decide arrancar el pool sin historial de nadie.
+
+### El perfil privado es más ligero, no inexistente (COPAYNI-163)
+
+Lo que **no** se perdona por abrir una junta privada: las 6 cuotas consecutivas sin mora, la ausencia de mora activa y la identidad verificada. La plataforma mantiene su exposición —si alguien deja de pagar después de cobrar, el fondo de garantía responde igual—, y el historial de pago es la única señal que queda cuando se renuncia a la junta terminada.
+
+Lo que se gana es el caso de uso entero de [COPAYNI-151](https://copayni.atlassian.net/browse/COPAYNI-151): una familia que quiere empezar hoy no tiene ninguna junta terminada en la app, y con juntas mensuales de 6 turnos no la tendría hasta medio año después.
+
+Dos cosas que conviene saber al leer el código:
+
+- **La visibilidad con la que se mide el permiso es la que se guarda en la junta.** Medir con el perfil ligero y guardar la junta como pública la dejaría en el emparejamiento automático: desconocidos entrando a condiciones que fijó alguien a quien no se le pidió historial. Es el mismo fallo que [COPAYNI-164](https://copayni.atlassian.net/browse/COPAYNI-164) cerró por el camino del identificador.
+- **La cola siempre mide con el perfil público.** Una cesta es el pool de desconocidos, y una junta privada no se llena así: se llena por invitación.
+
+**La API todavía no permite pedir una junta privada.** El comando lo acepta y la columna existe desde COPAYNI-160, pero ningún cuerpo de petición lo expone: declararlo al crear es [COPAYNI-161](https://copayni.atlassian.net/browse/COPAYNI-161), que está bloqueada por [COPAYNI-168](https://copayni.atlassian.net/browse/COPAYNI-168). Abrirlo antes de que existan las invitaciones daría una junta que nadie puede encontrar, sin forma de invitar a nadie y con un pagaré ya firmado: una junta de una persona, parada para siempre.
 
 Detalles de la cuenta:
 
