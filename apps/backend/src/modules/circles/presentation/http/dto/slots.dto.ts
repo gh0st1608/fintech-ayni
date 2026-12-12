@@ -4,6 +4,10 @@ import { IsIn, IsInt, IsOptional, IsUUID, Matches, Max, Min } from 'class-valida
 
 import { type AvailableSlotsResult } from '../../../application/use-cases/get-available-slots.use-case';
 import { CADENCE_IDS, type CadenceId } from '../../../domain/value-objects/cadence';
+import {
+  CIRCLE_VISIBILITIES,
+  type CircleVisibility,
+} from '../../../domain/value-objects/circle-visibility';
 import { CIRCLE_MATCHES, type CircleMatch } from '../../../domain/services/circle-matching';
 import { catchUpTotal, SLOT_TYPES, type SlotType } from '../../../domain/services/slot-pricing';
 import { SLOT_RESTRICTIONS, type SlotRestriction } from '../../../domain/services/trust-policy';
@@ -53,6 +57,19 @@ export class SlotsQuery {
   @IsOptional()
   @IsIn(CADENCE_IDS)
   cadence?: CadenceId;
+
+  @ApiProperty({
+    required: false,
+    enum: CIRCLE_VISIBILITIES,
+    description:
+      'Para qué clase de junta se piden los turnos (COPAYNI-161). La pública si falta. Con ' +
+      '"private" no se empareja ninguna junta existente —se cotiza una nueva— y la regla de ' +
+      'confianza se resuelve con el perfil privado (COPAYNI-168). No tiene sentido junto a ' +
+      'circleId: ahí la junta ya existe y la visibilidad es la suya',
+  })
+  @IsOptional()
+  @IsIn(CIRCLE_VISIBILITIES)
+  visibility?: CircleVisibility;
 }
 
 export class SlotResponse {

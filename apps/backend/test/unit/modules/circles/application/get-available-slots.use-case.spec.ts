@@ -276,3 +276,65 @@ describe('GetAvailableSlotsUseCase, junta más cercana (COPAYNI-155)', () => {
     expect(result.match).toBe('new');
   });
 });
+
+/**
+ * Los turnos de una junta privada, antes de que exista (COPAYNI-161).
+ *
+ * Son dos efectos de la misma visibilidad y los dos se comprueban aquí porque ninguno se ve en la
+ * respuesta: `visibility` no viaja al cliente. Lo que viaja es el `circleId` —que tiene que ser
+ * nulo— y la `restriction` de cada turno, que es donde se nota la decisión de COPAYNI-168.
+ */
+describe('GetAvailableSlotsUseCase, para una junta privada (COPAYNI-161)', () => {
+  const privateSlots = (useCase: GetAvailableSlotsUseCase) =>
+    useCase.execute(ANA, 3_000_000, 10, undefined, undefined, undefined, undefined, 'private');
+
+  it('no empareja la junta pública que habría encajado: cotiza una nueva', async () => {
+    const { useCase, addCircle } = setup();
+    addCircle('c-publica', { payout: 30_000 });
+
+    const result = await privateSlots(useCase);
+
+    expect(result.circleId).toBeNull();
+    expect(result.match).toBe('new');
+    // Y la pública sigue siendo la que se ofrece cuando no se pide nada: el cambio no la toca.
+    expect((await slotsOf(useCase)).circleId).toBe('c-publica');
+  });
+
+  it('la regla de confianza se resuelve con el perfil privado, no con el público', async () => {
+    /*
+     * El perfil de las pruebas (`TEST_TRUST`) es estricto en las dos visibilidades, así que esta
+     * prueba necesita la decisión real: privado relajado, público no. Es la combinación de
+     * COPAYNI-168, y sin ella no se distinguiría una visibilidad de la otra.
+     */
+    const relaxed = new GetAvailableSlotsUseCase(
+      { getForUser: () => Promise.resolve(JOIN_CONFIG) },
+      new InMemoryCircleRepository(),
+      pricingResolver(PRICING),
+      assignmentResolver(),
+      cycleSettingsResolver({ dueDay: 5 }),
+      { applicantFor: () => Promise.resolve(ELIGIBLE) },
+      // Una cuenta nueva: identidad verificada, ninguna junta terminada y sin comprobante.
+      historyWith(0),
+      trustResolver({
+        fastestMinCompletedCircles: { public: 1, private: 0 },
+        lowestFeesRequiresIncome: { public: true, private: false },
+      }),
+      new TestClock(NOW),
+    );
+
+    const asPrivate = await privateSlots(relaxed);
+    const asPublic = await slotsOf(relaxed);
+
+    /*
+     * En la privada puede tomar cualquiera de los diez turnos. En la pública, los dos rápidos le
+     * piden la junta terminada que no tiene: es el caso que la épica existe para habilitar, y lo
+     * que se comprueba es que la misma cuenta recibe una respuesta distinta según la clase de
+     * junta que pidió.
+     */
+    expect(asPrivate.slots.every(({ restriction }) => restriction === null)).toBe(true);
+    expect(asPublic.slots.filter(({ restriction }) => restriction !== null)).toEqual([
+      expect.objectContaining({ position: 1, restriction: 'trust_required' }),
+      expect.objectContaining({ position: 2, restriction: 'trust_required' }),
+    ]);
+  });
+});

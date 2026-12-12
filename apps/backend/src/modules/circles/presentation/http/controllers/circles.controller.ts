@@ -194,6 +194,7 @@ export class CirclesController {
         query.currency,
         query.cadence,
         cadences,
+        query.visibility,
       ),
     );
   }

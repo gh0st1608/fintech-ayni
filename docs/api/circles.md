@@ -152,7 +152,7 @@ Cuotas y duraciones posibles para el payout elegido (Monthly Pay-in, COPAYNI-29)
 | `VALIDATION_ERROR`   | 400  | Falta `payoutAmount`, no es un entero o hay parámetros de más.  |
 | `PAYOUT_NOT_ALLOWED` | 422  | Fuera del rango, fuera del salto o sobre el límite del usuario. |
 
-## `GET /v1/circles/slots?payoutAmount=<entero>&months=<entero>[&circleId=<uuid>][&cadence=<id>]`
+## `GET /v1/circles/slots?payoutAmount=<entero>&months=<entero>[&circleId=<uuid>][&cadence=<id>][&visibility=<id>]`
 
 **Estado:** implementado en el backend (COPAYNI-30), con una **regla provisional** para elegir el círculo (R2). La app la consume con `CircleQuoteApiRepository` y, en dev, con el adaptador falso.
 
@@ -162,6 +162,7 @@ Slots del círculo que se le ofrece al usuario con ese payout y esa duración, o
 - `cadence` (opcional, COPAYNI-116): la frecuencia pedida, con las mismas dos puertas que en `installment-options`. Con `circleId` manda la cadencia del círculo, y lo que se comprueba es que el cliente la declare.
 - La respuesta añade `turns`, `cadence`, `unit`, `endsOn`, `endsOnDate` y `durationDays`: la duración se muestra en la unidad de la cadencia y con la **fecha real de fin**, no como un número de meses, que fuera de la mensual no cuadra. 4 turnos semanales son 28 días; 4 quincenales, 56. `months` sigue siendo el alias de `turns`.
 - `circleId` (opcional, COPAYNI-59): los slots de ese círculo, el de un recomendado de Home, en vez del que asigna la regla de abajo. Tiene que tener ese payout y esa duración, y el usuario no puede ser miembro. Si el círculo está en curso, solo sus [vacantes abiertas](#reemplazo-del-turno-copayni-59) tienen `available: true`, con el precio de la puesta al día.
+- `visibility` (opcional, COPAYNI-161): para qué clase de junta se piden los turnos. La pública si falta. Con `private` pasan dos cosas, y ninguna se ve en la respuesta porque la visibilidad no viaja: **no se empareja ninguna junta existente** —se cotiza una nueva, con `circleId: null` y `match: "new"`—, y la regla de confianza se resuelve con el perfil privado ([COPAYNI-168](#la-regla-se-relaja-dentro-de-una-junta-privada-copayni-168)), así que `restriction` es la que esa persona tendrá cuando se una. Sin el parámetro, quien elige «solo con gente que yo invite» vería los turnos de la junta de unos desconocidos que casualmente tenía su mismo pozo —y, si estuviera en curso, una vacante con su puesta al día—, y los turnos intermedios le pedirían el comprobante de ingresos que la decisión le perdona. Junto a `circleId` no tiene sentido y se ignora: esa junta ya existe y la visibilidad es la suya.
 - **Una junta privada solo la alcanza quien ya está dentro** (COPAYNI-164). Nombrar el `circleId` de una privada siendo ajeno responde `CIRCLE_NOT_FOUND`, **idéntico** al de un identificador que no existe: distinguir «no existe» de «no es tuya» ya confirmaría que esa junta existe, y con ella sus condiciones, sus turnos libres y sus precios. La puerta corta antes de comprobar las condiciones, así que tampoco se filtra por la vía de un `terms_mismatch`.
 
 ### Elegir la frecuencia y el número de turnos (COPAYNI-116)
@@ -735,6 +736,7 @@ Mis círculos, de la unión más reciente a la más antigua, paginados por curso
   "turnCount": 10,
   "cadence": "monthly",
   "visibility": "public",
+  "originatedByMe": false,
   "unit": "Mes",
   "startsOn": "2026-11",
   "startsOnDate": "2026-11-01",
@@ -793,6 +795,7 @@ Mis círculos, de la unión más reciente a la más antigua, paginados por curso
 | `currentPeriod` / `currentMonth` | Mes en curso (`YYYY-MM`) y su número (1 a `months`); `null` si el círculo no empezó.                                                                                                                                                                                                                                         |
 | `position` … `retention`         | El precio del turno del usuario, como en `GET /v1/me/circles`.                                                                                                                                                                                                                                                               |
 | `visibility`                     | `public` o `private` (COPAYNI-160). Lo ve un miembro vigente, que ya está dentro: este endpoint no es un camino de descubrimiento. Las juntas anteriores a la columna son `public`.                                                                                                                                           |
+| `originatedByMe`                 | Si esta junta la abrió quien pregunta (COPAYNI-161). Es lo que decide si la app le ofrece las invitaciones: en una privada **solo invita quien la abrió**, ningún otro miembro. Es un booleano y no el identificador de quien la abrió, porque eso es lo único que el cliente necesita y mandar el id le daría a cada miembro el de otra persona sin que nada de la pantalla lo use. Sin el campo, la app tendría que ofrecer «Invitaciones» a todos los miembros de una privada y dejar que el 403 explicara el callejón. |
 | `nextDue`                        | La próxima cuota que debe **en este círculo** (para pagarla con `POST /v1/me/installments/:id/pay`); `null` si no debe.                                                                                                                                                                                                      |
 | `turns`                          | Un turno por mes. `memberName` es el nombre abreviado ("María R.") por privacidad (L3): nunca el email ni el teléfono; `null` si el turno está vacante o el miembro no registró su nombre. `status`: `paid` (ya cobró), `current` (cobra este mes), `upcoming` o `vacant` (sin miembro: un expulsado o un turno sin llenar). |
 

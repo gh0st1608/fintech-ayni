@@ -35,7 +35,14 @@ function setup(
     price: priceOf(TEST_PRICING.quote(TERMS, position)),
   }));
   circles.add(
-    Circle.restore({ id: 'c-1', terms: TERMS, memberships, running: { vacancies: [7] } }),
+    Circle.restore({
+      id: 'c-1',
+      terms: TERMS,
+      memberships,
+      running: { vacancies: [7] },
+      // La abrió el socio del turno 1, que no es quien pregunta en estas pruebas.
+      originatedBy: 'u-1',
+    }),
   );
   const names: Record<number, [string | null, string | null]> = {
     1: ['María José', 'Rojas'],
@@ -143,5 +150,21 @@ describe('Detalle de mi círculo (COPAYNI-88)', () => {
     await expect(useCase.execute(ANA, 'c-otro')).rejects.toMatchObject({
       code: 'CIRCLE_NOT_FOUND',
     });
+  });
+});
+
+/**
+ * Quién puede invitar (COPAYNI-161): el detalle dice si la junta la abrió quien pregunta.
+ *
+ * Es lo único que la app necesita para no ofrecerle «Invitaciones» a un miembro que no la abrió.
+ * Se comprueba aquí y no en la pantalla porque el dato lo decide el servidor: el cliente no tiene
+ * forma de saberlo, y si lo adivinara acabaría enseñando un callejón que termina en 403.
+ */
+describe('Detalle de mi círculo, quién la abrió (COPAYNI-161)', () => {
+  it('es false para un miembro que no la abrió y true para quien sí', async () => {
+    const useCase = setup();
+
+    expect((await useCase.execute({ userId: 'u-2' }, 'c-1')).originatedByMe).toBe(false);
+    expect((await useCase.execute({ userId: 'u-1' }, 'c-1')).originatedByMe).toBe(true);
   });
 });
