@@ -23,11 +23,12 @@ const membership = (options: { currentPeriod?: string } = {}) =>
 
 async function renderDetail(circleMembership = membership(), circleId = 'c-1') {
   const onPay = jest.fn();
+  const onOpenInvitations = jest.fn();
   await renderWithProviders(
-    <CircleDetailScreen circleId={circleId} onPay={onPay} />,
+    <CircleDetailScreen circleId={circleId} onPay={onPay} onOpenInvitations={onOpenInvitations} />,
     createTestContainer({ circleMembership }),
   );
-  return { onPay, circleMembership };
+  return { onPay, onOpenInvitations, circleMembership };
 }
 
 describe('Detalle de mi junta (D8, COPAYNI-88)', () => {
@@ -170,6 +171,30 @@ describe('Detalle de mi junta (D8, COPAYNI-88)', () => {
       .mockRejectedValue(new AppError('not_found', 'x', { code: 'CIRCLE_NOT_FOUND' }));
     await renderDetail(circleMembership);
     expect(await screen.findByRole('button', { name: 'Reintentar' })).toBeTruthy();
+  });
+
+  it('solo quien abrió una junta privada ve la puerta a las invitaciones (COPAYNI-161)', async () => {
+    // El detalle del falso marca como privadas y abiertas por mí las de `privateCircleIds`.
+    const { onOpenInvitations } = await renderDetail(
+      new InMemoryCircleMembershipRepository({
+        latencyMs: 0,
+        circles: [myCircle()],
+        currentPeriod: '2027-01',
+        privateCircleIds: ['c-1'],
+      }),
+    );
+
+    await fireEvent.press(await screen.findByTestId('circle-detail-invitations'));
+
+    expect(onOpenInvitations).toHaveBeenCalledWith('c-1');
+  });
+
+  it('en una junta pública no se ofrece invitar a nadie (COPAYNI-161)', async () => {
+    // Enseñar una puerta que termina en 403 no informa a nadie: en la pública no se enseña.
+    await renderDetail();
+
+    expect(await screen.findByTestId('circle-detail-summary')).toBeTruthy();
+    expect(screen.queryByTestId('circle-detail-invitations')).toBeNull();
   });
 
   it('desde Circles, tocar la tarjeta abre el detalle del círculo', async () => {

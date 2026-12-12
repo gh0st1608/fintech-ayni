@@ -140,7 +140,8 @@
       "optionTurns": "for {{turns}}",
       "cadenceChanged": "You changed the frequency: these are the new options.",
       "amountChanged": "You changed the amount: these are the new options.",
-      "dismiss": "Got it"
+      "dismiss": "Got it",
+      "visibilityChanged": "You changed who you want to save with: the instalments and turns were worked out again."
     },
     "slot": {
       "title": "Payout Slot",
@@ -262,6 +263,23 @@
       "editA11y": "Change the frequency",
       "turnEvery": "One turn every {{days}} days",
       "changed": "You changed the frequency: choose the amount and the turns again."
+    },
+    "who": {
+      "title": "Who do you want to save with?",
+      "question": "Who do you want to save with?",
+      "hint": "You can change this until you confirm.",
+      "optionsLabel": "Who you want to save with",
+      "public": {
+        "title": "Anyone",
+        "description": "Ayni matches you with other people looking for the same thing. It starts as soon as the turns fill up."
+      },
+      "private": {
+        "title": "Only people I invite",
+        "badge": "New",
+        "description": "You pick the members. Nobody else can join or see it, and it doesn't start until they accept."
+      },
+      "same": "Either way, the instalments, the pot and the promissory note work the same.",
+      "next": "Continue"
     }
   },
   "circles": {
@@ -368,6 +386,53 @@
         "upcoming": "Upcoming"
       },
       "installmentValue": "{{amount}} {{perUnit}}"
+    },
+    "invitations": {
+      "title": "Invitations",
+      "action": "Invite someone",
+      "accepted": "{{accepted}} of {{turns}}",
+      "freeTurns_one": "{{count}} turn still free",
+      "freeTurns_other": "{{count}} turns still free",
+      "startsWhenFull": "The circle starts once every turn is taken.",
+      "moreThanTurns": "You invited more people than free turns: the first ones to accept get in.",
+      "emptyTitle": "You haven't invited anyone yet",
+      "emptyDescription": "The circle starts when the people you invite accept.",
+      "sent": "Sent on {{date}} · expires on {{expires}}",
+      "revokedOn": "Revoked on {{date}}",
+      "acceptedOn": "Accepted on {{date}}",
+      "expiredOn": "Expired on {{date}}",
+      "revoke": "Revoke",
+      "revokeLabel": "Revoke the invitation for {{label}}",
+      "resend": "Send again",
+      "resendLabel": "Invite {{label}} again",
+      "revokeFailed": "We couldn't revoke it. Please try again.",
+      "alreadyUsed": "Someone used that invitation before you revoked it.",
+      "alreadyRevoked": "That invitation was already revoked.",
+      "status": {
+        "pending": "Sent",
+        "accepted": "Accepted",
+        "revoked": "Revoked",
+        "expired": "Expired"
+      }
+    },
+    "invite": {
+      "title": "Invite someone",
+      "close": "Close",
+      "label": "Who are you inviting?",
+      "labelPlaceholder": "Brother",
+      "labelHelp": "Only you will see it, so you know who accepted. A nickname works.",
+      "labelRequired": "Write a name so you can tell who you invited.",
+      "preview": "This is what you'll send",
+      "message": "I'm inviting you to my Ayni circle: {{payout}} over {{turns}} turns, {{installment}} per instalment. Join with this link.",
+      "share": "Share",
+      "copy": "Copy the link",
+      "copied": "Link copied",
+      "copyFailed": "We couldn't copy the link.",
+      "shareFailed": "We couldn't share the invitation.",
+      "issueFailed": "We couldn't create the invitation. Please try again.",
+      "expires": "Expires on {{date}}, when the circle starts.",
+      "notPrivate": "This circle is public: anyone can join without an invitation.",
+      "codeLabel": "Invitation code: {{code}}"
     }
   },
   "saving": {

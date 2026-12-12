@@ -60,6 +60,13 @@ import {
   SignInWithProviderUseCase,
   UnlinkSocialProviderUseCase,
 } from '@/application/auth/usecases/socialLoginUseCases';
+import {
+  CopyCircleInvitationLinkUseCase,
+  IssueCircleInvitationUseCase,
+  ListCircleInvitationsUseCase,
+  RevokeCircleInvitationUseCase,
+  ShareCircleInvitationUseCase,
+} from '@/application/circles/usecases/circleInvitationUseCases';
 import { ConfirmSlotSelectionUseCase } from '@/application/circles/usecases/ConfirmSlotSelectionUseCase';
 import { GetJoinConfigUseCase } from '@/application/circles/usecases/GetJoinConfigUseCase';
 import { ListAvailableSlotsUseCase } from '@/application/circles/usecases/ListAvailableSlotsUseCase';
@@ -141,6 +148,7 @@ import type {
 import type { PasscodeRepositoryPort } from '@/domain/auth/ports/PasscodeRepositoryPort';
 import type { TokenStoragePort } from '@/domain/auth/ports/TokenStoragePort';
 import type { SocialAuthApiPort, SocialSignInPort } from '@/domain/auth/ports/SocialAuthPorts';
+import type { CircleInvitationsRepositoryPort } from '@/domain/circles/ports/CircleInvitationsRepositoryPort';
 import type { CircleMembershipRepositoryPort } from '@/domain/circles/ports/CircleMembershipRepositoryPort';
 import type { CircleQuoteRepositoryPort } from '@/domain/circles/ports/CircleQuoteRepositoryPort';
 import type { JoinConfigRepositoryPort } from '@/domain/circles/ports/JoinConfigRepositoryPort';
@@ -176,8 +184,10 @@ import { SocialAuthApiRepository } from '@/infrastructure/auth/SocialAuthApiRepo
 import { InMemoryAuthApi } from '@/infrastructure/auth/InMemoryAuthApi';
 import { InMemoryPasscodeRepository } from '@/infrastructure/auth/InMemoryPasscodeRepository';
 import { PasscodeApiRepository } from '@/infrastructure/auth/PasscodeApiRepository';
+import { CircleInvitationsApiRepository } from '@/infrastructure/circles/CircleInvitationsApiRepository';
 import { CircleMembershipApiRepository } from '@/infrastructure/circles/CircleMembershipApiRepository';
 import { CircleQuoteApiRepository } from '@/infrastructure/circles/CircleQuoteApiRepository';
+import { InMemoryCircleInvitationsRepository } from '@/infrastructure/circles/InMemoryCircleInvitationsRepository';
 import { InMemoryCircleMembershipRepository } from '@/infrastructure/circles/InMemoryCircleMembershipRepository';
 import { InMemoryCircleQuoteRepository } from '@/infrastructure/circles/InMemoryCircleQuoteRepository';
 import { InMemoryJoinConfigRepository } from '@/infrastructure/circles/InMemoryJoinConfigRepository';
@@ -280,6 +290,8 @@ export interface ContainerAdapters {
   identityVerification: IdentityVerificationRepositoryPort;
   webAuthSession: WebAuthSessionPort;
   fileCleaner: LocalFileCleanerPort;
+  /** Invitaciones a una junta privada (COPAYNI-161). */
+  circleInvitations: CircleInvitationsRepositoryPort;
   referrals: ReferralRepositoryPort;
   sharer: SharePort;
   clipboard: ClipboardPort;
@@ -337,6 +349,10 @@ export function createContainer(
       env.circlesApi === 'fake'
         ? new InMemoryCircleMembershipRepository()
         : new CircleMembershipApiRepository(http),
+    circleInvitations:
+      env.circlesApi === 'fake'
+        ? new InMemoryCircleInvitationsRepository()
+        : new CircleInvitationsApiRepository(http),
     userProfile:
       env.profileApi === 'fake'
         ? new InMemoryUserProfileRepository({ currency: env.defaultCurrency })
@@ -493,6 +509,11 @@ export function createContainer(
       listRecommended: new ListRecommendedCirclesUseCase(adapters.circleQuote),
       listStartProposals: new ListStartProposalsUseCase(adapters.circleMembership),
       respondStartProposal: new RespondStartProposalUseCase(adapters.circleMembership),
+      issueInvitation: new IssueCircleInvitationUseCase(adapters.circleInvitations),
+      listInvitations: new ListCircleInvitationsUseCase(adapters.circleInvitations),
+      revokeInvitation: new RevokeCircleInvitationUseCase(adapters.circleInvitations),
+      shareInvitation: new ShareCircleInvitationUseCase(adapters.sharer),
+      copyInvitationLink: new CopyCircleInvitationLinkUseCase(adapters.clipboard),
     },
     payments: {
       getSummary: new GetPaymentSummaryUseCase(adapters.payments),

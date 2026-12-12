@@ -4,6 +4,10 @@ import type { JoinCircleRequest, JoinedCircle } from '@/domain/circles/JoinedCir
 import type { MyCirclesPage, MyCircleStatus } from '@/domain/circles/MyCircle';
 import type { MyCircleDetail } from '@/domain/circles/MyCircleDetail';
 import type { CircleMembershipRepositoryPort } from '@/domain/circles/ports/CircleMembershipRepositoryPort';
+import {
+  CIRCLE_VISIBILITIES,
+  DEFAULT_CIRCLE_VISIBILITY,
+} from '@/domain/circles/value-objects/CircleVisibility';
 import type { StartDecision, StartProposal } from '@/domain/circles/StartProposal';
 import type { HttpClientPort } from '@/domain/shared/ports/HttpClientPort';
 
@@ -26,6 +30,15 @@ const myCircleDetailDto = z.object({
   // alias `months` que sigue enviando el servidor no se lee: la app habla de turnos.
   turnCount: z.number().int().positive(),
   cadence: z.enum(['monthly', 'biweekly', 'weekly']),
+  /*
+   * Los dos son opcionales y caen en «pública» y «no la abrí» (COPAYNI-161): una app publicada
+   * contra un servidor que todavía no manda los campos no debe quedarse sin pantalla de detalle,
+   * y «no sé» se parece mucho más a «no» que a lo contrario en los dos casos. Lo que se pierde
+   * así es el acceso a las invitaciones, no una garantía: la de verdad la pone el backend, que
+   * responde 403 a quien no abrió la junta.
+   */
+  visibility: z.enum(CIRCLE_VISIBILITIES).optional(),
+  originatedByMe: z.boolean().optional(),
   startsOn: z.string().regex(PERIOD),
   startsOnDate: z.string().regex(DATE),
   endsOn: z.string().regex(PERIOD),
@@ -147,6 +160,13 @@ export class CircleMembershipApiRepository implements CircleMembershipRepository
         months: request.months,
         position: request.position,
         termsVersion: request.termsVersion,
+        /*
+         * Solo viajan al abrir una privada (COPAYNI-161). El backend ignora `visibility` sin
+         * `originate`, así que o van las dos o no va ninguna; mandarlas en el camino público
+         * encendería puertas que ese camino hoy no comprueba.
+         */
+        ...(request.intent && { intent: request.intent }),
+        ...(request.visibility && { visibility: request.visibility }),
       },
       parse: (data) => joinedCircleDto.parse(data),
     });
@@ -198,6 +218,8 @@ export class CircleMembershipApiRepository implements CircleMembershipRepository
       netPayout: toMoney(dto.netPayout),
       retention: toMoney(dto.retention),
       nextDue: dto.nextDue && { ...dto.nextDue, amount: toMoney(dto.nextDue.amount) },
+      visibility: dto.visibility ?? DEFAULT_CIRCLE_VISIBILITY,
+      originatedByMe: dto.originatedByMe ?? false,
     };
   }
 

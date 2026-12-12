@@ -1,6 +1,7 @@
 import type { DuePayment } from '@/domain/payments/PaymentSummary';
 import type { Money } from '@/domain/shared/value-objects/Money';
 
+import type { CircleVisibility } from './value-objects/CircleVisibility';
 import type { SlotType } from './value-objects/Slot';
 
 /** Estado del ciclo del círculo (docs/api/circles.md, COPAYNI-56). */
@@ -69,4 +70,17 @@ export interface MyCircleDetail {
   retention: Money;
   nextDue: CircleNextDue | null;
   turns: CircleTurn[];
+  /**
+   * Pública o privada (COPAYNI-160). Lo ve el miembro, que ya está dentro: no es un camino por el
+   * que alguien pueda encontrar una junta privada.
+   */
+  visibility: CircleVisibility;
+  /**
+   * Si esta junta la abrió quien pregunta (COPAYNI-161).
+   *
+   * Es lo que decide si se le ofrecen las invitaciones: en una privada solo invita quien la
+   * abrió. Lo manda el servidor porque la app no tiene forma de saberlo, y adivinarlo acabaría
+   * enseñando un camino que termina en 403.
+   */
+  originatedByMe: boolean;
 }

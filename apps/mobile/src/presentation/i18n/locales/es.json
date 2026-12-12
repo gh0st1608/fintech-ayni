@@ -140,7 +140,8 @@
       "optionTurns": "por {{turns}}",
       "cadenceChanged": "Cambiaste la frecuencia: estas son las opciones nuevas.",
       "amountChanged": "Cambiaste el monto: estas son las opciones nuevas.",
-      "dismiss": "Entendido"
+      "dismiss": "Entendido",
+      "visibilityChanged": "Cambiaste con quién quieres ahorrar: las cuotas y los turnos se calcularon otra vez."
     },
     "slot": {
       "title": "Turno de cobro",
@@ -262,6 +263,23 @@
       "editA11y": "Cambiar la frecuencia",
       "turnEvery": "Un turno cada {{days}} días",
       "changed": "Cambiaste la frecuencia: vuelve a elegir el monto y los turnos."
+    },
+    "who": {
+      "title": "¿Con quién quieres ahorrar?",
+      "question": "¿Con quién quieres ahorrar?",
+      "hint": "Puedes cambiarlo mientras no hayas confirmado.",
+      "optionsLabel": "Con quién quieres ahorrar",
+      "public": {
+        "title": "Con quien sea",
+        "description": "Ayni te junta con otras personas que buscan lo mismo. Empieza en cuanto se llenen los turnos."
+      },
+      "private": {
+        "title": "Solo con gente que yo invite",
+        "badge": "Nuevo",
+        "description": "Tú eliges a los miembros. Nadie más puede entrar ni verla, y no empieza hasta que acepten."
+      },
+      "same": "En las dos, las cuotas, el pozo y el pagaré funcionan igual.",
+      "next": "Continuar"
     }
   },
   "circles": {
@@ -368,6 +386,53 @@
         "upcoming": "Próximo"
       },
       "installmentValue": "{{amount}} {{perUnit}}"
+    },
+    "invitations": {
+      "title": "Invitaciones",
+      "action": "Invitar a alguien",
+      "accepted": "{{accepted}} de {{turns}}",
+      "freeTurns_one": "Te queda {{count}} turno libre",
+      "freeTurns_other": "Te quedan {{count}} turnos libres",
+      "startsWhenFull": "La junta empieza cuando se llenen todos.",
+      "moreThanTurns": "Invitaste a más personas que turnos libres: entran las primeras que acepten.",
+      "emptyTitle": "Todavía no invitaste a nadie",
+      "emptyDescription": "La junta empieza cuando las personas que invites acepten.",
+      "sent": "Enviada el {{date}} · vence el {{expires}}",
+      "revokedOn": "Anulada el {{date}}",
+      "acceptedOn": "Aceptó el {{date}}",
+      "expiredOn": "Venció el {{date}}",
+      "revoke": "Anular",
+      "revokeLabel": "Anular la invitación de {{label}}",
+      "resend": "Reenviar",
+      "resendLabel": "Volver a invitar a {{label}}",
+      "revokeFailed": "No se pudo anular. Vuelve a intentarlo.",
+      "alreadyUsed": "Alguien entró con esa invitación antes de que la anularas.",
+      "alreadyRevoked": "Esa invitación ya estaba anulada.",
+      "status": {
+        "pending": "Enviada",
+        "accepted": "Aceptó",
+        "revoked": "Anulada",
+        "expired": "Vencida"
+      }
+    },
+    "invite": {
+      "title": "Invitar a alguien",
+      "close": "Cerrar",
+      "label": "¿A quién invitas?",
+      "labelPlaceholder": "Hermano",
+      "labelHelp": "Solo lo verás tú, para saber quién aceptó. Puedes poner un apodo.",
+      "labelRequired": "Escribe un nombre para reconocer a quién invitas.",
+      "preview": "Se enviará esto",
+      "message": "Te invito a mi junta en Ayni: {{payout}} en {{turns}} turnos, cuota de {{installment}}. Entra con este enlace.",
+      "share": "Compartir",
+      "copy": "Copiar el enlace",
+      "copied": "Enlace copiado",
+      "copyFailed": "No se pudo copiar el enlace.",
+      "shareFailed": "No se pudo compartir la invitación.",
+      "issueFailed": "No se pudo crear la invitación. Vuelve a intentarlo.",
+      "expires": "Vence el {{date}}, cuando empieza la junta.",
+      "notPrivate": "Esta junta es pública: cualquiera puede entrar sin invitación.",
+      "codeLabel": "Código de la invitación: {{code}}"
     }
   },
   "saving": {

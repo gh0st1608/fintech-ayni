@@ -1,4 +1,5 @@
 import type { CircleQuoteRepositoryPort } from '@/domain/circles/ports/CircleQuoteRepositoryPort';
+import type { CircleVisibility } from '@/domain/circles/value-objects/CircleVisibility';
 import type { InstallmentOption } from '@/domain/circles/value-objects/InstallmentOption';
 import { SlotNoLongerAvailableError, type Slot } from '@/domain/circles/value-objects/Slot';
 import type { Money } from '@/domain/shared/value-objects/Money';
@@ -16,6 +17,7 @@ export class ConfirmSlotSelectionUseCase {
     position: number,
     signal?: AbortSignal,
     circleId?: string | null,
+    visibility?: CircleVisibility,
   ): Promise<Slot> {
     const { slots } = await this.repository.listSlots({
       payout,
@@ -23,6 +25,7 @@ export class ConfirmSlotSelectionUseCase {
       cadence: option.cadence,
       signal,
       circleId,
+      visibility,
     });
     const current = slots.find((slot) => slot.position === position);
     if (!current?.selectable) {

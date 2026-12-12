@@ -83,10 +83,14 @@ describe('shell de navegación', () => {
     await waitFor(() => expect(screen).toHavePathname('/join'));
   });
 
-  it('Elige un servicio → Game’ya → monto (paso 1) → cuota (paso 2) → turno (paso 3) → paso 4', async () => {
+  it('Elige un servicio → con quién → monto (paso 1) → cuota (paso 2) → turno (paso 3) → paso 4', async () => {
     await storeSession();
     await renderRouter(APP_DIR, { initialUrl: '/join' });
     await fireEvent.press(await screen.findByRole('button', { name: /Unirme a una junta/ }));
+    // Con quién se ahorra es lo primero (COPAYNI-161): arranca en «con quien sea», que es lo que
+    // eran todas las juntas, y continuar sin tocar nada sigue el camino público de siempre.
+    await waitFor(() => expect(screen).toHavePathname('/join/who'));
+    await fireEvent.press(await screen.findByTestId('join-who-next'));
     await waitFor(() => expect(screen).toHavePathname('/join/payout-amount'));
 
     expect(await screen.findByTestId('payout-slider', {}, { timeout: 5000 })).toBeTruthy();

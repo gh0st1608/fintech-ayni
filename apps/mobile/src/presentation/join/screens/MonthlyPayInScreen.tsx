@@ -19,8 +19,15 @@ import { colors, MIN_TOUCH_TARGET, radius, spacing } from '@/presentation/theme/
 import { JoinSummary, type JoinSummaryRow } from '../components/JoinSummary';
 import { useInstallmentOptions } from '../hooks/useInstallmentOptions';
 import { useJoinConfig } from '../hooks/useJoinConfig';
-import { useJoinFlow } from '../JoinFlowProvider';
+import { type JoinDiscarded, useJoinFlow } from '../JoinFlowProvider';
 import { JOIN_FLOW_STEPS } from './PayoutAmountScreen';
+
+/** Qué texto explica el recálculo, según el paso que cambió. */
+const DISCARD_MESSAGE = {
+  visibility: 'join.monthlyPayIn.visibilityChanged',
+  cadence: 'join.monthlyPayIn.cadenceChanged',
+  amount: 'join.monthlyPayIn.amountChanged',
+} as const satisfies Record<NonNullable<JoinDiscarded>, string>;
 
 interface MonthlyPayInScreenProps {
   /** Vuelve al paso 1; el borrador conserva el monto elegido. */
@@ -143,17 +150,14 @@ function InstallmentPicker({
         })}
       </AppText>
       {/*
-        Cambiar la frecuencia o el monto recalcula las combinaciones y descarta el turno: se dice
-        cuál de los dos cambió, en lugar de que la lista cambie sin explicación (COPAYNI-116).
+        Cambiar con quién se ahorra, la frecuencia o el monto recalcula las combinaciones y
+        descarta el turno: se dice cuál de los tres cambió, en lugar de que la lista cambie sin
+        explicación (COPAYNI-116, COPAYNI-161).
       */}
       {discarded !== null && (
         <View style={styles.notice} testID="installment-recalculated">
           <AppText accessibilityRole="alert" variant="caption">
-            {t(
-              discarded === 'cadence'
-                ? 'join.monthlyPayIn.cadenceChanged'
-                : 'join.monthlyPayIn.amountChanged',
-            )}
+            {t(DISCARD_MESSAGE[discarded])}
           </AppText>
           <Button
             label={t('join.monthlyPayIn.dismiss')}

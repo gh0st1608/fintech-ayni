@@ -36,6 +36,13 @@ export interface InMemoryCircleMembershipOptions {
   startProposals?: StartProposal[];
   /** Círculos por página de mis círculos; por defecto 20, como el backend. */
   pageSize?: number;
+  /**
+   * Juntas que el falso presenta como privadas y abiertas por el usuario (COPAYNI-161).
+   *
+   * Así se pueden ver las invitaciones en dev sobre una junta sembrada. Las que se abren por el
+   * flujo no la necesitan: el falso recuerda lo que se le pidió al unirse.
+   */
+  privateCircleIds?: readonly string[];
 }
 
 function nextMonth(): string {
@@ -71,6 +78,8 @@ export class InMemoryCircleMembershipRepository implements CircleMembershipRepos
   private readonly joins = new Map<string, JoinedCircle>();
   private rejection: JoinRejection | undefined;
   private readonly mine: MyCircle[];
+  /** Las juntas que este falso tiene por privadas y abiertas por el usuario (COPAYNI-161). */
+  private readonly privateCircles = new Set<string>();
   readonly startProposals: StartProposal[];
 
   constructor(private readonly options: InMemoryCircleMembershipOptions = {}) {
@@ -78,6 +87,7 @@ export class InMemoryCircleMembershipRepository implements CircleMembershipRepos
     this.rejection = options.rejectWith;
     this.mine = [...(options.circles ?? [])];
     this.startProposals = [...(options.startProposals ?? [])];
+    for (const circleId of options.privateCircleIds ?? []) this.privateCircles.add(circleId);
   }
 
   /**
@@ -116,6 +126,13 @@ export class InMemoryCircleMembershipRepository implements CircleMembershipRepos
       netPayout: circle.netPayout,
       retention: Money.of(0, circle.payout.currency),
       nextDue: null,
+      /*
+       * El falso solo sabe de privadas las que se abrieron por su propio flujo o las sembradas:
+       * en los dos casos las abrió esta persona, que es justo lo que hace visible el camino de
+       * las invitaciones en dev.
+       */
+      visibility: this.privateCircles.has(circleId) ? 'private' : 'public',
+      originatedByMe: this.privateCircles.has(circleId),
       turns: Array.from({ length: circle.months }, (_, index) => {
         const period = addMonths(circle.startsOn, index);
         const isMe = index + 1 === circle.position;
@@ -218,6 +235,7 @@ export class InMemoryCircleMembershipRepository implements CircleMembershipRepos
       retention: Money.of(0, payout.currency),
       created: true,
     };
+    if (request.visibility === 'private') this.privateCircles.add(joined.circleId);
     this.joins.set(idempotencyKey, joined);
     this.mine.unshift({
       ...joined,

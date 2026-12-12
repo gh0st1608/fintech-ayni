@@ -37,6 +37,13 @@ import type {
   RequestSignatureCodeUseCase,
   SignAgreementUseCase,
 } from '@/application/agreements/usecases/agreementUseCases';
+import type {
+  CopyCircleInvitationLinkUseCase,
+  IssueCircleInvitationUseCase,
+  ListCircleInvitationsUseCase,
+  RevokeCircleInvitationUseCase,
+  ShareCircleInvitationUseCase,
+} from '@/application/circles/usecases/circleInvitationUseCases';
 import type { ConfirmSlotSelectionUseCase } from '@/application/circles/usecases/ConfirmSlotSelectionUseCase';
 import type { GetJoinConfigUseCase } from '@/application/circles/usecases/GetJoinConfigUseCase';
 import type { ListAvailableSlotsUseCase } from '@/application/circles/usecases/ListAvailableSlotsUseCase';
@@ -172,6 +179,12 @@ export interface AppContainer {
     listRecommended: ListRecommendedCirclesUseCase;
     listStartProposals: ListStartProposalsUseCase;
     respondStartProposal: RespondStartProposalUseCase;
+    /** Invitar a una junta privada (COPAYNI-161): solo las usa quien la abrió. */
+    issueInvitation: IssueCircleInvitationUseCase;
+    listInvitations: ListCircleInvitationsUseCase;
+    revokeInvitation: RevokeCircleInvitationUseCase;
+    shareInvitation: ShareCircleInvitationUseCase;
+    copyInvitationLink: CopyCircleInvitationLinkUseCase;
   };
   /** Firma del contrato y del pagaré al unirse (COPAYNI-89). */
   agreements: {

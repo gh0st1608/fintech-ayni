@@ -37,6 +37,7 @@ export default function PrivateLayout() {
       <Stack>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="join/index" options={joinOptions.chooseService} />
+        <Stack.Screen name="join/who" options={joinOptions.who} />
         <Stack.Screen name="join/frequency" options={joinOptions.frequency} />
         <Stack.Screen name="join/payout-amount" options={joinOptions.payoutAmount} />
         <Stack.Screen name="join/monthly-pay-in" options={joinOptions.monthlyPayIn} />
@@ -46,6 +47,12 @@ export default function PrivateLayout() {
         <Stack.Screen name="join/saving-program" options={joinOptions.savingProgram} />
         <Stack.Screen name="join/saving-confirm" options={joinOptions.savingConfirm} />
         <Stack.Screen name="circles/[circleId]" options={circleOptions.detail} />
+        {/*
+          Sin `/index` en el nombre: la carpeta `[circleId]/` no tiene layout propio, así que
+          expo-router aplana su `index.tsx` al nombre de la carpeta. Nombrarla
+          `circles/[circleId]/index` deja la pantalla sin declarar y el stack sin construir.
+        */}
+        <Stack.Screen name="circles/[circleId]/invitations" options={circleOptions.invitations} />
         <Stack.Screen name="notifications/index" options={notificationOptions.inbox} />
         <Stack.Screen name="notifications/settings" options={notificationOptions.settings} />
         <Stack.Screen name="payment/history" options={paymentOptions.history} />

@@ -2,6 +2,12 @@ import { Money } from '@/domain/shared/value-objects/Money';
 import { myCircle } from '@test/fakes/myCircles';
 
 import {
+  INVITATION_LABEL_MAX_LENGTH,
+  InvitationLabelRequiredError,
+  moreInvitationsThanTurns,
+  parseInvitationLabel,
+} from './CircleInvitation';
+import {
   IncompleteJoinDraftError,
   JoinCircleDraft,
   joinRequestFingerprint,
@@ -192,12 +198,71 @@ describe('JoinCircleDraft', () => {
       cadence: 'monthly',
     });
     // La cadencia entra en la huella: el mismo monto y turno en otra frecuencia es otra unión.
-    expect(joinRequestFingerprint(request)).toBe('c-1|PEN|600000|6|3|monthly');
+    expect(joinRequestFingerprint(request)).toBe('c-1|PEN|600000|6|3|monthly|public');
     expect(joinRequestFingerprint({ ...request, circleId: null })).toBe(
-      'new|PEN|600000|6|3|monthly',
+      'new|PEN|600000|6|3|monthly|public',
     );
     expect(joinRequestFingerprint({ ...request, cadence: 'weekly' })).toBe(
-      'c-1|PEN|600000|6|3|weekly',
+      'c-1|PEN|600000|6|3|weekly|public',
+    );
+    // Y la visibilidad: la misma cesta en privada es otra junta, no la unión pública ya hecha.
+    expect(joinRequestFingerprint({ ...request, circleId: null, visibility: 'private' })).toBe(
+      'new|PEN|600000|6|3|monthly|private',
+    );
+  });
+
+  it('una junta privada se pide como nueva, y declara con qué intención (COPAYNI-161)', () => {
+    const slot = Slot.create({
+      position: 2,
+      payoutPeriod: '2027-01',
+      type: 'lowestFees',
+      fee: pen(0),
+      discount: pen(0),
+      available: true,
+      // El slot viene de una cotización emparejada; en privada ese círculo no se usa.
+      circleId: 'c-1',
+    });
+    const request = JoinCircleDraft.empty()
+      .withVisibility('private')
+      .withPayoutAmount(pen(6000))
+      .withInstallment(sixMonths)
+      .withSlot(slot)
+      .withPayoutMethod('bankAccount')
+      .joinRequest();
+
+    expect(request).toEqual({
+      // Nueva siempre: la privada no se empareja con ninguna junta existente.
+      circleId: null,
+      payout: pen(6000),
+      months: 6,
+      position: 2,
+      cadence: 'monthly',
+      intent: 'originate',
+      visibility: 'private',
+    });
+  });
+
+  it('elegir con quién se ahorra descarta la cuota y el turno (COPAYNI-161)', () => {
+    const draft = JoinCircleDraft.empty().withPayoutAmount(pen(6000)).withInstallment(sixMonths);
+    const toPrivate = draft.withVisibility('private');
+    // El monto se conserva —la cesta es la misma—, pero la cuota y el turno se recotizan.
+    expect(toPrivate.payoutAmount).toEqual(pen(6000));
+    expect(toPrivate.installment).toBeNull();
+    expect(toPrivate.visibility).toBe('private');
+    // Repetir la misma elección no descarta nada: no cambió con quién se ahorra.
+    expect(draft.withVisibility('public')).toBe(draft);
+  });
+
+  it('en privada no se manda ningún círculo a la cotización (COPAYNI-161)', () => {
+    // Un recomendado llega del pool y es público: pasar a privada lo suelta.
+    const recommended = JoinCircleDraft.forTarget(pen(6000), { circleId: 'c-1', months: 6 });
+    expect(recommended.visibility).toBe('public');
+    expect(recommended.withInstallment(sixMonths).slotsCircleId()).toBe('c-1');
+
+    const toPrivate = recommended.withVisibility('private');
+    expect(toPrivate.target).toBeNull();
+    expect(toPrivate.withPayoutAmount(pen(6000)).withInstallment(sixMonths).slotsCircleId()).toBe(
+      null,
     );
   });
 
@@ -250,5 +315,35 @@ describe('installmentFor', () => {
     expect(installmentFor(circle, '2027-01').equals(pen(5_000))).toBe(true);
     expect(installmentFor(circle, '2026-03').equals(pen(5_600))).toBe(true);
     expect(installmentFor(circle, '2028-01').equals(pen(5_000))).toBe(true);
+  });
+});
+
+describe('CircleInvitation (COPAYNI-161)', () => {
+  it('normaliza el nombre igual que el backend', () => {
+    expect(parseInvitationLabel('  Tía   Rosa  ')).toBe('Tía Rosa');
+    expect(parseInvitationLabel('a'.repeat(INVITATION_LABEL_MAX_LENGTH))).toHaveLength(
+      INVITATION_LABEL_MAX_LENGTH,
+    );
+  });
+
+  it('un nombre vacío o demasiado largo no sale de la app', () => {
+    // Se comprueba aquí para no mandar lo que el backend rechazaría con un 422.
+    expect(() => parseInvitationLabel('   ')).toThrow(InvitationLabelRequiredError);
+    expect(() => parseInvitationLabel('a'.repeat(INVITATION_LABEL_MAX_LENGTH + 1))).toThrow(
+      InvitationLabelRequiredError,
+    );
+  });
+
+  it('advierte cuando las invitaciones vivas pasan de los turnos libres', () => {
+    const counts = (freeTurns: number, pending: number) => ({
+      invitations: [],
+      freeTurns,
+      pending,
+    });
+    expect(moreInvitationsThanTurns(counts(2, 2))).toBe(false);
+    expect(moreInvitationsThanTurns(counts(1, 2))).toBe(true);
+    // Sin turnos libres, cualquier invitación viva sobra; sin invitaciones, no hay nada que avisar.
+    expect(moreInvitationsThanTurns(counts(0, 1))).toBe(true);
+    expect(moreInvitationsThanTurns(counts(0, 0))).toBe(false);
   });
 });

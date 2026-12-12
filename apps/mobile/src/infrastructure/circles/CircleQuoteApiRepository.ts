@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import type { CircleQuoteRepositoryPort } from '@/domain/circles/ports/CircleQuoteRepositoryPort';
+import type { CircleVisibility } from '@/domain/circles/value-objects/CircleVisibility';
 import type { RecommendedCircle } from '@/domain/circles/RecommendedCircle';
 import type { Cadence } from '@/domain/circles/MyCircleDetail';
 import { InstallmentOption } from '@/domain/circles/value-objects/InstallmentOption';
@@ -182,12 +183,14 @@ export class CircleQuoteApiRepository implements CircleQuoteRepositoryPort {
     cadence,
     signal,
     circleId,
+    visibility,
   }: {
     payout: Money;
     turns: number;
     cadence?: Cadence;
     signal?: AbortSignal;
     circleId?: string | null;
+    visibility?: CircleVisibility;
   }): Promise<SlotsQuote> {
     const dto = await this.http.get('/circles/slots', {
       query: {
@@ -196,6 +199,8 @@ export class CircleQuoteApiRepository implements CircleQuoteRepositoryPort {
         ...(circleId && { circleId }),
         currency: payout.currency,
         ...(cadence && { cadence }),
+        // Solo cuando no es la pública: el servidor la supone, y mandarla siempre haría ruido.
+        ...(visibility && visibility !== 'public' && { visibility }),
       },
       signal,
       parse: (data) => slotsDto.parse(data),

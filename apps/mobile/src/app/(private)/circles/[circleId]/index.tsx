@@ -10,6 +10,9 @@ export default function CircleDetailRoute() {
       onPay={(installmentId) =>
         router.push({ pathname: '/payment/pay/[installmentId]', params: { installmentId } })
       }
+      onOpenInvitations={() =>
+        router.push({ pathname: '/circles/[circleId]/invitations', params: { circleId } })
+      }
     />
   );
 }

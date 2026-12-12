@@ -1,5 +1,6 @@
 import type { Money } from '@/domain/shared/value-objects/Money';
 
+import type { CircleVisibility } from '../value-objects/CircleVisibility';
 import type { RecommendedCircle } from '../RecommendedCircle';
 import type { InstallmentOption } from '../value-objects/InstallmentOption';
 import type { SlotsQuote } from '../value-objects/Slot';
@@ -30,6 +31,12 @@ export interface CircleQuoteRepositoryPort {
     cadence?: Cadence;
     signal?: AbortSignal;
     circleId?: string | null;
+    /**
+     * Para qué clase de junta se piden (COPAYNI-161); la pública si falta. Con `private` el
+     * backend no empareja ninguna junta existente y resuelve la regla de confianza con el perfil
+     * privado, así que `selectable` es lo que esa persona podrá tomar de verdad (COPAYNI-168).
+     */
+    visibility?: CircleVisibility;
   }): Promise<SlotsQuote>;
   /** Círculos abiertos que se le recomiendan al usuario; vacío si no hay. */
   listRecommended(signal?: AbortSignal): Promise<RecommendedCircle[]>;
