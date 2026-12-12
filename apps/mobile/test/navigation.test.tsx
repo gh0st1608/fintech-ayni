@@ -25,6 +25,11 @@ afterEach(() => jest.restoreAllMocks());
 beforeEach(async () => {
   await SecureStore.deleteItemAsync('auth.accessToken');
   await SecureStore.deleteItemAsync('auth.refreshToken');
+  /*
+   * Y el código de una invitación pendiente: si se quedara guardado, la zona privada de la prueba
+   * siguiente lo recogería y la llevaría a una invitación que esa prueba no pidió (COPAYNI-162).
+   */
+  await AsyncStorage.removeItem('circleInvitation.pendingCode');
 });
 
 describe('shell de navegación', () => {
@@ -202,6 +207,27 @@ describe('shell de navegación', () => {
     await renderRouter(APP_DIR, { initialUrl: '/invite?code=<script>' });
     expect(await screen.findByText('Bienvenido a Ayni')).toBeTruthy();
     expect(await AsyncStorage.getItem('referral.pendingCode')).toBeNull();
+  });
+
+  it('el enlace de una junta privada guarda el código hasta que haya sesión', async () => {
+    await renderRouter(APP_DIR, { initialUrl: '/junta?code=ayna2345' });
+
+    /*
+     * La invitación se mira con sesión abierta —entrar abre un pagaré a nombre de una persona—,
+     * así que el enlace solo guarda el código y sigue a la ruta ancla. La zona privada lo recoge
+     * al entrar y lleva a verla: abrir un enlace no acepta nada.
+     */
+    expect(await screen.findByText('Bienvenido a Ayni')).toBeTruthy();
+    await waitFor(async () =>
+      expect(await AsyncStorage.getItem('circleInvitation.pendingCode')).toBe('AYNA2345'),
+    );
+  });
+
+  it('el enlace de una junta con un código roto se ignora sin romper la navegación', async () => {
+    await renderRouter(APP_DIR, { initialUrl: '/junta?code=AYNAO345' });
+
+    expect(await screen.findByText('Bienvenido a Ayni')).toBeTruthy();
+    expect(await AsyncStorage.getItem('circleInvitation.pendingCode')).toBeNull();
   });
 
   it('en el comprobante de ingresos, atrás vuelve al paso anterior y desde el primero sale', async () => {

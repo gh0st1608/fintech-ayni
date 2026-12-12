@@ -5,21 +5,14 @@ import type { CircleVisibility } from '@/domain/circles/value-objects/CircleVisi
 import type { RecommendedCircle } from '@/domain/circles/RecommendedCircle';
 import type { Cadence } from '@/domain/circles/MyCircleDetail';
 import { InstallmentOption } from '@/domain/circles/value-objects/InstallmentOption';
-import {
-  Slot,
-  type SlotRestriction,
-  type SlotsQuote,
-  type SlotType,
-} from '@/domain/circles/value-objects/Slot';
+import { type SlotsQuote } from '@/domain/circles/value-objects/Slot';
 import type { HttpClientPort } from '@/domain/shared/ports/HttpClientPort';
 import type { Money } from '@/domain/shared/value-objects/Money';
 
 import { moneyDto, toMoney } from './moneyDto';
+import { cadenceDto, slotsDto, toSlotsQuote } from './slotsDto';
 
 /** DTO de GET /circles/installment-options (docs/api/circles.md). */
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
-
-const cadenceDto = z.enum(['monthly', 'biweekly', 'weekly']);
 
 const installmentOptionsDto = z.object({
   payout: moneyDto,
@@ -55,55 +48,6 @@ const installmentOptionsDto = z.object({
       }),
     )
     .default([]),
-});
-
-export const SLOT_TYPE_BY_DTO = {
-  fastest_payout: 'fastestPayout',
-  lowest_fees: 'lowestFees',
-  highest_return: 'highestReturn',
-} as const satisfies Record<string, SlotType>;
-
-const RESTRICTION_BY_DTO = {
-  trust_required: 'trustRequired',
-  identity_required: 'identityRequired',
-  income_required: 'incomeRequired',
-} as const satisfies Record<string, SlotRestriction>;
-
-/** DTO de GET /circles/slots (docs/api/circles.md). */
-const slotsDto = z.object({
-  /** Círculo ofrecido; `null` si es uno nuevo. */
-  circleId: z.string().min(1).nullable(),
-  payout: moneyDto,
-  months: z.number().int().positive(),
-  /** Condiciones reales de la junta (COPAYNI-116); un backend anterior no las envía. */
-  turns: z.number().int().positive().optional(),
-  cadence: cadenceDto.optional(),
-  unit: z.string().min(1).optional(),
-  startsOn: z.string().min(1).optional(),
-  endsOn: z.string().min(1).optional(),
-  startsOnDate: z.string().regex(DAY).optional(),
-  endsOnDate: z.string().regex(DAY).optional(),
-  durationDays: z.number().int().positive().optional(),
-  slots: z.array(
-    z.object({
-      position: z.number().int().positive(),
-      payoutPeriod: z.string(),
-      /** Día real de cobro (COPAYNI-116); un backend anterior no lo envía. */
-      payoutOn: z.string().regex(DAY).optional(),
-      type: z.enum(['fastest_payout', 'lowest_fees', 'highest_return']),
-      fee: moneyDto,
-      discount: moneyDto,
-      /** COPAYNI-59; un backend anterior no lo envía. */
-      catchUp: moneyDto.optional(),
-      /** COPAYNI-60; un backend anterior no los envía. */
-      retention: moneyDto.optional(),
-      notAllowedReason: z
-        .enum(['trust_required', 'identity_required', 'income_required'])
-        .nullable()
-        .optional(),
-      available: z.boolean(),
-    }),
-  ),
 });
 
 const PERIOD = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -205,32 +149,6 @@ export class CircleQuoteApiRepository implements CircleQuoteRepositoryPort {
       signal,
       parse: (data) => slotsDto.parse(data),
     });
-    const slots = dto.slots.map((slot) =>
-      Slot.create({
-        position: slot.position,
-        payoutPeriod: slot.payoutPeriod,
-        payoutOn: slot.payoutOn,
-        type: SLOT_TYPE_BY_DTO[slot.type],
-        fee: toMoney(slot.fee),
-        discount: toMoney(slot.discount),
-        available: slot.available,
-        circleId: dto.circleId,
-        ...(slot.catchUp && { catchUp: toMoney(slot.catchUp) }),
-        ...(slot.retention && { retention: toMoney(slot.retention) }),
-        notAllowedReason: slot.notAllowedReason ? RESTRICTION_BY_DTO[slot.notAllowedReason] : null,
-      }),
-    );
-    const resolved = dto.cadence ?? 'monthly';
-    return {
-      circleId: dto.circleId,
-      cadence: resolved,
-      unit: dto.unit ?? 'Mes',
-      turns: dto.turns ?? dto.months,
-      // Un backend anterior no envía las fechas reales; en mensual el arranque es el día 1.
-      startsOnDate: dto.startsOnDate ?? `${dto.startsOn}-01`,
-      endsOnDate: dto.endsOnDate ?? `${dto.endsOn ?? dto.startsOn}-01`,
-      durationDays: dto.durationDays ?? (dto.turns ?? dto.months) * 30,
-      slots,
-    };
+    return toSlotsQuote(dto);
   }
 }

@@ -3,8 +3,11 @@ import { myCircle } from '@test/fakes/myCircles';
 
 import {
   INVITATION_LABEL_MAX_LENGTH,
+  InvalidInvitationCodeError,
   InvitationLabelRequiredError,
+  invitationCodeFromLink,
   moreInvitationsThanTurns,
+  parseInvitationCode,
   parseInvitationLabel,
 } from './CircleInvitation';
 import {
@@ -345,5 +348,31 @@ describe('CircleInvitation (COPAYNI-161)', () => {
     // Sin turnos libres, cualquier invitación viva sobra; sin invitaciones, no hay nada que avisar.
     expect(moreInvitationsThanTurns(counts(0, 1))).toBe(true);
     expect(moreInvitationsThanTurns(counts(0, 0))).toBe(false);
+  });
+});
+
+describe('El código de una invitación (COPAYNI-162)', () => {
+  it('se normaliza como lo escribe quien lo recibió dictado', () => {
+    // Espacios, guiones y minúsculas: así se teclea un código que se dicta por teléfono.
+    expect(parseInvitationCode(' ayna-2345 ')).toBe('AYNA2345');
+    expect(parseInvitationCode('AYNA 2345')).toBe('AYNA2345');
+  });
+
+  it('no se adivina una letra que no está en el alfabeto', () => {
+    /*
+     * Una O por un cero, o una I por un uno: corregirlo sería adivinar, y el código adivinado
+     * podría ser el de la junta de otra persona.
+     */
+    for (const wrong of ['AYNAO345', 'AYNA1345', 'AYNAL345', 'AYNA234', 'AYNA23456']) {
+      expect(() => parseInvitationCode(wrong)).toThrow(InvalidInvitationCodeError);
+    }
+  });
+
+  it('un enlace con un código roto no rompe la navegación: devuelve nulo', () => {
+    expect(invitationCodeFromLink('ayna2345')).toBe('AYNA2345');
+    // expo-router entrega los parámetros repetidos como lista: se toma el primero.
+    expect(invitationCodeFromLink(['ayna2345', 'otro'])).toBe('AYNA2345');
+    expect(invitationCodeFromLink('AYNAO345')).toBeNull();
+    expect(invitationCodeFromLink(undefined)).toBeNull();
   });
 });

@@ -25,6 +25,7 @@ function setup(options: { turns?: number; taken?: number; private?: boolean } = 
   });
   const circleInvitations = new InMemoryCircleInvitationsRepository({
     latencyMs: 0,
+    currency: 'PEN',
     turns: options.turns ?? 6,
     taken: options.taken ?? 1,
   });

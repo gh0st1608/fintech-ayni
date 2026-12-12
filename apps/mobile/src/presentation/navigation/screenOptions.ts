@@ -37,6 +37,15 @@ export function useCircleScreenOptions() {
       title: t('circles.invitations.title'),
       headerBackButtonDisplayMode: 'minimal',
     },
+    /** El otro lado: quien recibió la invitación (COPAYNI-162). */
+    invitation: {
+      title: t('circles.invitation.title'),
+      headerBackButtonDisplayMode: 'minimal',
+    },
+    invitationCode: {
+      title: t('circles.invitation.enter.title'),
+      headerBackButtonDisplayMode: 'minimal',
+    },
   } as const;
 }
 

@@ -387,6 +387,95 @@
       },
       "installmentValue": "{{amount}} {{perUnit}}"
     },
+    "invitation": {
+      "title": "Invitación",
+      "heading": "Te invitaron a una junta",
+      "intro": "Mira las condiciones antes de aceptar.",
+      "payout": "Recibes",
+      "installment": "Pagas {{per}}",
+      "duration": "Durante",
+      "turn": "Tu turno",
+      "turnValue": "El {{position}}.º",
+      "turnValueFirst": "El {{position}}.º, el primero",
+      "turnValueLast": "El {{position}}.º, el último",
+      "payoutOn": "Cobras el",
+      "onlyTurn": "Es el único turno que queda libre.",
+      "chooseTurn": "Elige tu turno",
+      "rules": "Entrar con una invitación no cambia las reglas: hace falta tu identidad verificada y que la cuota quepa en tu límite mensual.",
+      "accept": "Aceptar y entrar",
+      "decline": "No, gracias",
+      "declineFailed": "No se pudo rechazar. Vuelve a intentarlo.",
+      "browse": "Ver otras juntas",
+      "openCircle": "Ver la junta",
+      "enterAnotherCode": "Escribir otro código",
+      "declined": {
+        "title": "Rechazaste la invitación",
+        "description": "No queda nada registrado contra ti. Si cambias de idea, pide otra a quien te invitó."
+      },
+      "alreadyMember": {
+        "title": "Ya estás en esta junta",
+        "description": "Usaste esta invitación o entraste por otro camino. No hace falta hacer nada más."
+      },
+      "states": {
+        "alreadyUsed": {
+          "title": "Esta invitación ya se usó",
+          "description": "Alguien entró con ella. Pide otra a quien te invitó."
+        },
+        "revoked": {
+          "title": "Esta invitación fue anulada",
+          "description": "Habla con quien te invitó si crees que fue un error."
+        },
+        "declined": {
+          "title": "Esta invitación ya se rechazó",
+          "description": "Si fue un error, pide otra a quien te invitó."
+        },
+        "expired": {
+          "title": "Esta invitación venció",
+          "description": "La junta ya empezó. Pide una nueva a quien te invitó."
+        },
+        "alreadyStarted": {
+          "title": "La junta ya empezó",
+          "description": "Arrancó hoy y ya no hay dónde entrar. Pide otra invitación cuando abra la siguiente."
+        },
+        "full": {
+          "title": "La junta ya no tiene turnos libres",
+          "description": "Se llenó antes de que aceptaras. No te metimos en ninguna otra."
+        },
+        "notFound": {
+          "title": "No encontramos esa invitación",
+          "description": "Revisa el código con quien te invitó: son ocho caracteres y no lleva ceros ni las letras O, I o L."
+        },
+        "invalidCode": {
+          "title": "Ese código no tiene la forma de una invitación",
+          "description": "Revisa el código con quien te invitó: son ocho caracteres y no lleva ceros ni las letras O, I o L."
+        }
+      },
+      "requirements": {
+        "kept": "Tu turno sigue guardado. Vuelve cuando termines y entras directo, sin pedir otra invitación.",
+        "later": "Lo hago después",
+        "identityRequired": {
+          "title": "Falta verificar tu identidad",
+          "description": "La invitación te espera. Verificar tu documento toma unos minutos y sirve para todas tus juntas.",
+          "action": "Verificar mi identidad"
+        },
+        "trustRequired": {
+          "title": "Este turno pide una junta terminada",
+          "description": "El turno que queda libre se abre al completar tu primera junta. La invitación te espera."
+        },
+        "incomeRequired": {
+          "title": "Falta declarar tu ingreso",
+          "description": "El turno que queda libre lo pide. La invitación te espera."
+        }
+      },
+      "enter": {
+        "title": "Entrar con una invitación",
+        "label": "Código de la invitación",
+        "placeholder": "R7KQ2MXH",
+        "help": "Ocho caracteres. Lo tiene quien te invitó, y se puede dictar por teléfono.",
+        "action": "Ver la invitación",
+        "invalid": "Revisa el código: son ocho caracteres y no lleva ceros ni las letras O, I o L."
+      }
+    },
     "invitations": {
       "title": "Invitaciones",
       "action": "Invitar a alguien",
@@ -400,6 +489,7 @@
       "sent": "Enviada el {{date}} · vence el {{expires}}",
       "revokedOn": "Anulada el {{date}}",
       "acceptedOn": "Aceptó el {{date}}",
+      "declinedOn": "Rechazó el {{date}}",
       "expiredOn": "Venció el {{date}}",
       "revoke": "Anular",
       "revokeLabel": "Anular la invitación de {{label}}",
@@ -411,6 +501,7 @@
       "status": {
         "pending": "Enviada",
         "accepted": "Aceptó",
+        "declined": "Rechazó",
         "revoked": "Anulada",
         "expired": "Vencida"
       }

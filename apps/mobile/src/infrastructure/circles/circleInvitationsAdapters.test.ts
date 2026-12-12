@@ -104,7 +104,8 @@ describe('CircleInvitationsApiRepository (COPAYNI-161)', () => {
 });
 
 describe('InMemoryCircleInvitationsRepository (COPAYNI-161)', () => {
-  const repository = () => new InMemoryCircleInvitationsRepository({ latencyMs: 0 });
+  const repository = () =>
+    new InMemoryCircleInvitationsRepository({ latencyMs: 0, currency: 'PEN' });
 
   it('empieza vacía, con los turnos libres de la junta', async () => {
     // Seis turnos y uno tomado —el de quien la abrió—: quedan cinco.
@@ -151,6 +152,248 @@ describe('InMemoryCircleInvitationsRepository (COPAYNI-161)', () => {
 
   it('anular una que no existe da «no encontrada»', async () => {
     await expect(repository().revoke('c-1', 'inv-nope')).rejects.toMatchObject({
+      code: 'INVITATION_NOT_FOUND',
+    });
+  });
+});
+
+/** La junta de una invitación, en la misma forma que `GET /circles/slots`. */
+const CIRCLE = {
+  circleId: 'c-1',
+  payout: { amount: 300000, currency: 'PEN' },
+  months: 6,
+  turns: 6,
+  baseInstallment: { amount: 50000, currency: 'PEN' },
+  cadence: 'monthly',
+  unit: 'Mes',
+  startsOnDate: '2027-06-01',
+  endsOnDate: '2027-11-01',
+  durationDays: 180,
+  slots: [
+    {
+      position: 6,
+      payoutPeriod: '2027-11',
+      payoutOn: '2027-11-01',
+      type: 'highest_return',
+      fee: { amount: 0, currency: 'PEN' },
+      discount: { amount: 15000, currency: 'PEN' },
+      available: true,
+      notAllowedReason: null,
+    },
+  ],
+};
+
+describe('CircleInvitationsApiRepository, el lado de quien la recibió (COPAYNI-162)', () => {
+  it('mira la invitación por su código y lee las condiciones de la junta', async () => {
+    const { fetchImpl, repository } = setup({
+      body: { success: true, data: { state: 'open', memberOfCircleId: null, circle: CIRCLE } },
+    });
+
+    const preview = await repository.preview('A3K9MXPQ');
+
+    const [url, init] = fetchImpl.mock.calls[0]!;
+    // El código es la única llave: no viaja ningún identificador de junta.
+    expect(url).toBe('https://api.test/v1/invitations/A3K9MXPQ');
+    expect(init?.method ?? 'GET').toBe('GET');
+    expect(preview.state).toBe('open');
+    expect(preview.circle?.payout.amount).toBe(300_000);
+    expect(preview.circle?.baseInstallment.amount).toBe(50_000);
+    expect(preview.circle?.slots[0]!.position).toBe(6);
+    expect(preview.circle?.slots[0]!.payoutOn).toBe('2027-11-01');
+  });
+
+  it('traduce los estados del servidor y no trae condiciones cuando no hay nada que decidir', async () => {
+    const { repository } = setup({
+      body: { success: true, data: { state: 'already_used', circle: null } },
+    });
+
+    const preview = await repository.preview('A3K9MXPQ');
+
+    expect(preview).toEqual({
+      code: 'A3K9MXPQ',
+      state: 'alreadyUsed',
+      memberOfCircleId: null,
+      circle: null,
+    });
+  });
+
+  it('a quien ya está dentro le dice en qué junta está', async () => {
+    const { repository } = setup({
+      body: {
+        success: true,
+        data: { state: 'already_member', memberOfCircleId: 'c-1', circle: null },
+      },
+    });
+
+    expect(await repository.preview('A3K9MXPQ')).toMatchObject({
+      state: 'alreadyMember',
+      memberOfCircleId: 'c-1',
+    });
+  });
+
+  it('un estado que la app no conoce no se dibuja como otro: falla al leerlo', async () => {
+    const { repository } = setup({
+      body: { success: true, data: { state: 'quien_sabe', circle: null } },
+    });
+
+    await expect(repository.preview('A3K9MXPQ')).rejects.toThrow();
+  });
+
+  it('acepta con el turno, los términos y la clave de idempotencia, y nada más', async () => {
+    const { fetchImpl, repository } = setup({
+      status: 201,
+      body: {
+        success: true,
+        data: {
+          circleId: 'c-1',
+          startsOn: '2027-06',
+          payout: { amount: 300000, currency: 'PEN' },
+          months: 6,
+          position: 6,
+          payoutPeriod: '2027-11',
+          type: 'highest_return',
+          installments: [{ amount: 50000, currency: 'PEN' }],
+          netPayout: { amount: 300000, currency: 'PEN' },
+          created: true,
+        },
+      },
+    });
+
+    const joined = await repository.accept(
+      'A3K9MXPQ',
+      { position: 6, termsVersion: '2026-11' },
+      'idem-1',
+    );
+
+    const [url, init] = fetchImpl.mock.calls[0]!;
+    expect(url).toBe('https://api.test/v1/invitations/A3K9MXPQ/accept');
+    expect(init?.method).toBe('POST');
+    // Las condiciones de la junta no se mandan: son las suyas, y mandar otras sería entrar a otra.
+    expect(JSON.parse(init?.body as string)).toEqual({ position: 6, termsVersion: '2026-11' });
+    expect(new Headers(init?.headers).get('Idempotency-Key')).toBe('idem-1');
+    expect(joined.circleId).toBe('c-1');
+    expect(joined.position).toBe(6);
+    expect(joined.created).toBe(true);
+  });
+
+  it('rechaza sin cuerpo y sin esperar nada de vuelta', async () => {
+    const { fetchImpl, repository } = setup({ status: 204 });
+
+    await repository.decline('A3K9MXPQ');
+
+    const [url, init] = fetchImpl.mock.calls[0]!;
+    expect(url).toBe('https://api.test/v1/invitations/A3K9MXPQ/decline');
+    expect(init?.method).toBe('POST');
+  });
+});
+
+describe('InMemoryCircleInvitationsRepository, el lado de quien la recibió (COPAYNI-162)', () => {
+  const repository = () =>
+    new InMemoryCircleInvitationsRepository({ latencyMs: 0, currency: 'PEN' });
+
+  it('cada estado de la maqueta 4b tiene su código sembrado, y solo el abierto trae condiciones', async () => {
+    const invitations = repository();
+
+    const states = await Promise.all(
+      (
+        [
+          'AYNA2345',
+          'AYNA2346',
+          'AYNA2347',
+          'AYNA2348',
+          'AYNA2349',
+          'AYNA2352',
+          'AYNA2353',
+          'AYNA2354',
+        ] as const
+      ).map((code) => invitations.preview(code)),
+    );
+
+    expect(states.map((one) => one.state)).toEqual([
+      'open',
+      'revoked',
+      'expired',
+      'declined',
+      'alreadyUsed',
+      'full',
+      'alreadyStarted',
+      'alreadyMember',
+    ]);
+    expect(states[0]!.circle).not.toBeNull();
+    expect(states.slice(1).every((one) => one.circle === null)).toBe(true);
+  });
+
+  it('una invitación emitida se puede abrir con su código, y mirarla no la consume', async () => {
+    const invitations = repository();
+    const { invitation } = await invitations.issue('c-1', 'Hermano');
+
+    expect((await invitations.preview(invitation.code)).state).toBe('open');
+    expect((await invitations.preview(invitation.code)).state).toBe('open');
+  });
+
+  it('entrar la consume y aparece aceptada en la lista de quien invitó', async () => {
+    const invitations = repository();
+    const { invitation } = await invitations.issue('c-1', 'Hermano');
+
+    const joined = await invitations.accept(
+      invitation.code,
+      { position: 2, termsVersion: '2026-11' },
+      'idem-1',
+    );
+
+    expect(joined.position).toBe(2);
+    expect((await invitations.preview(invitation.code)).state).toBe('alreadyMember');
+    expect((await invitations.listOf('c-1')).invitations[0]!.status).toBe('accepted');
+    // Y el reintento con la misma clave no crea otra membresía.
+    const retry = await invitations.accept(
+      invitation.code,
+      { position: 2, termsVersion: '2026-11' },
+      'idem-1',
+    );
+    expect(retry.created).toBe(false);
+  });
+
+  it('rechazar deja de servir y quien invitó lo ve, sin guardar quién rechazó', async () => {
+    const invitations = repository();
+    const { invitation } = await invitations.issue('c-1', 'Hermano');
+
+    await invitations.decline(invitation.code);
+
+    const listed = (await invitations.listOf('c-1')).invitations[0]!;
+    expect(listed.status).toBe('declined');
+    expect(JSON.stringify(listed)).not.toContain('declinedBy');
+    await expect(invitations.decline(invitation.code)).rejects.toMatchObject({
+      code: 'INVITATION_NOT_USABLE',
+      fieldErrors: { reason: 'declined' },
+    });
+  });
+
+  it('una anulada no se acepta, y dice cuál de las cosas pasó', async () => {
+    const invitations = repository();
+
+    await expect(
+      invitations.accept('AYNA2346', { position: 2, termsVersion: '2026-11' }, 'idem-1'),
+    ).rejects.toMatchObject({ code: 'INVITATION_NOT_USABLE', fieldErrors: { reason: 'revoked' } });
+  });
+
+  it('con la junta llena no se entra ni se crea ninguna otra', async () => {
+    const invitations = repository();
+
+    await expect(
+      invitations.accept('AYNA2352', { position: 2, termsVersion: '2026-11' }, 'idem-1'),
+    ).rejects.toMatchObject({ code: 'SLOT_TAKEN' });
+  });
+
+  it('un código que no existe da «no encontrada» por los tres caminos', async () => {
+    const invitations = repository();
+
+    await expect(invitations.preview('ZZZZ2345')).rejects.toMatchObject({
+      code: 'INVITATION_NOT_FOUND',
+    });
+    await expect(
+      invitations.accept('ZZZZ2345', { position: 2, termsVersion: '2026-11' }, 'idem-1'),
+    ).rejects.toMatchObject({ code: 'INVITATION_NOT_FOUND' });
+    await expect(invitations.decline('ZZZZ2345')).rejects.toMatchObject({
       code: 'INVITATION_NOT_FOUND',
     });
   });

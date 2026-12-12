@@ -17,7 +17,7 @@ async function renderCircles(
   const onJoin = jest.fn();
   const onJoinCircle = jest.fn();
   const view = await renderWithProviders(
-    <CirclesScreen onJoin={onJoin} onJoinCircle={onJoinCircle} />,
+    <CirclesScreen onJoin={onJoin} onJoinCircle={onJoinCircle} onEnterInvitation={jest.fn()} />,
     createTestContainer({ circleMembership, circleQuote }),
   );
   return { ...view, onJoin, onJoinCircle, circleMembership };

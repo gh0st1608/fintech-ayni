@@ -200,7 +200,12 @@ describe('Detalle de mi junta (D8, COPAYNI-88)', () => {
   it('desde Circles, tocar la tarjeta abre el detalle del círculo', async () => {
     const onOpenCircle = jest.fn();
     await renderWithProviders(
-      <CirclesScreen onJoin={jest.fn()} onJoinCircle={jest.fn()} onOpenCircle={onOpenCircle} />,
+      <CirclesScreen
+        onJoin={jest.fn()}
+        onJoinCircle={jest.fn()}
+        onOpenCircle={onOpenCircle}
+        onEnterInvitation={jest.fn()}
+      />,
       createTestContainer({
         circleMembership: new InMemoryCircleMembershipRepository({
           latencyMs: 0,

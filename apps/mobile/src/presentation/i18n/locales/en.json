@@ -387,6 +387,95 @@
       },
       "installmentValue": "{{amount}} {{perUnit}}"
     },
+    "invitation": {
+      "title": "Invitation",
+      "heading": "You've been invited to a circle",
+      "intro": "Check the terms before you accept.",
+      "payout": "You receive",
+      "installment": "You pay {{per}}",
+      "duration": "For",
+      "turn": "Your turn",
+      "turnValue": "Turn {{position}}",
+      "turnValueFirst": "Turn {{position}}, the first one",
+      "turnValueLast": "Turn {{position}}, the last one",
+      "payoutOn": "You collect on",
+      "onlyTurn": "It's the only turn still free.",
+      "chooseTurn": "Choose your turn",
+      "rules": "An invitation doesn't change the rules: you still need your identity verified and the instalment to fit your monthly limit.",
+      "accept": "Accept and join",
+      "decline": "No, thanks",
+      "declineFailed": "We couldn't decline it. Please try again.",
+      "browse": "See other circles",
+      "openCircle": "See the circle",
+      "enterAnotherCode": "Type another code",
+      "declined": {
+        "title": "You declined the invitation",
+        "description": "Nothing is recorded against you. If you change your mind, ask whoever invited you for another one."
+      },
+      "alreadyMember": {
+        "title": "You're already in this circle",
+        "description": "You used this invitation, or you joined another way. There's nothing else to do."
+      },
+      "states": {
+        "alreadyUsed": {
+          "title": "This invitation was already used",
+          "description": "Someone joined with it. Ask whoever invited you for another one."
+        },
+        "revoked": {
+          "title": "This invitation was revoked",
+          "description": "Talk to whoever invited you if you think it was a mistake."
+        },
+        "declined": {
+          "title": "This invitation was already declined",
+          "description": "If that was a mistake, ask whoever invited you for another one."
+        },
+        "expired": {
+          "title": "This invitation has expired",
+          "description": "The circle has already started. Ask whoever invited you for a new one."
+        },
+        "alreadyStarted": {
+          "title": "The circle has already started",
+          "description": "It started today and there's no turn left to take. Ask for another invitation when the next one opens."
+        },
+        "full": {
+          "title": "The circle has no free turns left",
+          "description": "It filled up before you accepted. We didn't put you in any other one."
+        },
+        "notFound": {
+          "title": "We couldn't find that invitation",
+          "description": "Check the code with whoever invited you: eight characters, with no zeros and no O, I or L."
+        },
+        "invalidCode": {
+          "title": "That code isn't shaped like an invitation",
+          "description": "Check the code with whoever invited you: eight characters, with no zeros and no O, I or L."
+        }
+      },
+      "requirements": {
+        "kept": "Your turn is still saved. Come back when you're done and you're in, with no need for another invitation.",
+        "later": "I'll do it later",
+        "identityRequired": {
+          "title": "Your identity isn't verified yet",
+          "description": "The invitation will wait. Verifying your document takes a few minutes and works for every circle.",
+          "action": "Verify my identity"
+        },
+        "trustRequired": {
+          "title": "This turn needs a finished circle",
+          "description": "The free turn opens up once you complete your first circle. The invitation will wait."
+        },
+        "incomeRequired": {
+          "title": "Your income isn't declared yet",
+          "description": "The free turn asks for it. The invitation will wait."
+        }
+      },
+      "enter": {
+        "title": "Join with an invitation",
+        "label": "Invitation code",
+        "placeholder": "R7KQ2MXH",
+        "help": "Eight characters. Whoever invited you has it, and it can be read out over the phone.",
+        "action": "See the invitation",
+        "invalid": "Check the code: eight characters, with no zeros and no O, I or L."
+      }
+    },
     "invitations": {
       "title": "Invitations",
       "action": "Invite someone",
@@ -400,6 +489,7 @@
       "sent": "Sent on {{date}} · expires on {{expires}}",
       "revokedOn": "Revoked on {{date}}",
       "acceptedOn": "Accepted on {{date}}",
+      "declinedOn": "Declined on {{date}}",
       "expiredOn": "Expired on {{date}}",
       "revoke": "Revoke",
       "revokeLabel": "Revoke the invitation for {{label}}",
@@ -411,6 +501,7 @@
       "status": {
         "pending": "Sent",
         "accepted": "Accepted",
+        "declined": "Declined",
         "revoked": "Revoked",
         "expired": "Expired"
       }

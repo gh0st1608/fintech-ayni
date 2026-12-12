@@ -34,7 +34,10 @@ function setup(proposals: StartProposal[] = [PROPOSAL]) {
 }
 
 const render = (container: ReturnType<typeof setup>) =>
-  renderWithProviders(<CirclesScreen onJoin={jest.fn()} onJoinCircle={jest.fn()} />, container);
+  renderWithProviders(
+    <CirclesScreen onJoin={jest.fn()} onJoinCircle={jest.fn()} onEnterInvitation={jest.fn()} />,
+    container,
+  );
 
 describe('StartProposals (COPAYNI-62)', () => {
   it('muestra el pozo, la cuota y el turno nuevos', async () => {

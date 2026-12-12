@@ -32,6 +32,12 @@ const STATUS_TONE = {
   pending: 'subtle',
   accepted: 'successSubtle',
   revoked: 'subtle',
+  /*
+   * Rechazar tampoco se pinta de rojo (COPAYNI-162). Es una respuesta legítima, no un fallo: el
+   * criterio de la historia es que rechazar no deje nada registrado contra quien rechaza, y
+   * señalarlo con el color del error sería la versión visual de ese registro.
+   */
+  declined: 'subtle',
   expired: 'subtle',
 } as const;
 
@@ -236,7 +242,9 @@ function InvitationRow({ invitation, date, onRevoke, onResend, revoking }: Invit
         ? t('circles.invitations.acceptedOn', { date: date(invitation.createdAt) })
         : invitation.status === 'revoked'
           ? t('circles.invitations.revokedOn', { date: date(invitation.createdAt) })
-          : t('circles.invitations.expiredOn', { date: date(atNoon(invitation.expiresOn)) });
+          : invitation.status === 'declined'
+            ? t('circles.invitations.declinedOn', { date: date(invitation.createdAt) })
+            : t('circles.invitations.expiredOn', { date: date(atNoon(invitation.expiresOn)) });
 
   return (
     <Card testID={`invitation-${invitation.id}`}>
@@ -262,7 +270,13 @@ function InvitationRow({ invitation, date, onRevoke, onResend, revoking }: Invit
           testID={`invitation-revoke-${invitation.id}`}
         />
       )}
-      {(invitation.status === 'revoked' || invitation.status === 'expired') && (
+      {/*
+        Y se puede volver a invitar a quien rechazó: puede haber dicho que no por el momento, no
+        por la junta, y nada limita emitir otra invitación.
+      */}
+      {(invitation.status === 'revoked' ||
+        invitation.status === 'declined' ||
+        invitation.status === 'expired') && (
         <Button
           label={t('circles.invitations.resend')}
           accessibilityLabel={t('circles.invitations.resendLabel', { label: invitation.label })}

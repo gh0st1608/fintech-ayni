@@ -11,8 +11,8 @@ import {
 import type { StartDecision, StartProposal } from '@/domain/circles/StartProposal';
 import type { HttpClientPort } from '@/domain/shared/ports/HttpClientPort';
 
-import { SLOT_TYPE_BY_DTO } from './CircleQuoteApiRepository';
-import { Money } from '@/domain/shared/value-objects/Money';
+import { joinedCircleDto, toJoinedCircle } from './joinedCircleDto';
+import { SLOT_TYPE_BY_DTO } from './slotsDto';
 
 import { moneyDto, toMoney } from './moneyDto';
 
@@ -71,24 +71,6 @@ const myCircleDetailDto = z.object({
       status: z.enum(['paid', 'current', 'upcoming', 'vacant']),
     }),
   ),
-});
-
-/** DTO de POST /circles/join (docs/api/circles.md). */
-const joinedCircleDto = z.object({
-  circleId: z.string().min(1),
-  startsOn: z.string().regex(PERIOD),
-  payout: moneyDto,
-  months: z.number().int().positive(),
-  position: z.number().int().positive(),
-  payoutPeriod: z.string().regex(PERIOD),
-  type: slotTypeDto,
-  installments: z.array(moneyDto).min(1),
-  netPayout: moneyDto,
-  /** COPAYNI-59; un backend anterior no lo envía. */
-  catchUp: moneyDto.optional(),
-  /** COPAYNI-60; un backend anterior no lo envía. */
-  retention: moneyDto.optional(),
-  created: z.boolean(),
 });
 
 const startTermsDto = z.object({
@@ -170,15 +152,7 @@ export class CircleMembershipApiRepository implements CircleMembershipRepository
       },
       parse: (data) => joinedCircleDto.parse(data),
     });
-    return {
-      ...dto,
-      payout: toMoney(dto.payout),
-      type: SLOT_TYPE_BY_DTO[dto.type],
-      installments: dto.installments.map(toMoney),
-      netPayout: toMoney(dto.netPayout),
-      catchUp: dto.catchUp ? toMoney(dto.catchUp) : Money.of(0, dto.payout.currency),
-      retention: dto.retention ? toMoney(dto.retention) : Money.of(0, dto.payout.currency),
-    };
+    return toJoinedCircle(dto);
   }
 
   async listMine(

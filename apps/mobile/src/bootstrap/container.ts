@@ -61,11 +61,16 @@ import {
   UnlinkSocialProviderUseCase,
 } from '@/application/auth/usecases/socialLoginUseCases';
 import {
+  AcceptCircleInvitationUseCase,
+  CapturePendingInvitationUseCase,
   CopyCircleInvitationLinkUseCase,
+  DeclineCircleInvitationUseCase,
   IssueCircleInvitationUseCase,
   ListCircleInvitationsUseCase,
+  PreviewCircleInvitationUseCase,
   RevokeCircleInvitationUseCase,
   ShareCircleInvitationUseCase,
+  TakePendingInvitationUseCase,
 } from '@/application/circles/usecases/circleInvitationUseCases';
 import { ConfirmSlotSelectionUseCase } from '@/application/circles/usecases/ConfirmSlotSelectionUseCase';
 import { GetJoinConfigUseCase } from '@/application/circles/usecases/GetJoinConfigUseCase';
@@ -184,6 +189,8 @@ import { SocialAuthApiRepository } from '@/infrastructure/auth/SocialAuthApiRepo
 import { InMemoryAuthApi } from '@/infrastructure/auth/InMemoryAuthApi';
 import { InMemoryPasscodeRepository } from '@/infrastructure/auth/InMemoryPasscodeRepository';
 import { PasscodeApiRepository } from '@/infrastructure/auth/PasscodeApiRepository';
+import type { PendingInvitationPort } from '@/domain/circles/ports/PendingInvitationPort';
+import { AsyncStoragePendingInvitation } from '@/infrastructure/circles/AsyncStoragePendingInvitation';
 import { CircleInvitationsApiRepository } from '@/infrastructure/circles/CircleInvitationsApiRepository';
 import { CircleMembershipApiRepository } from '@/infrastructure/circles/CircleMembershipApiRepository';
 import { CircleQuoteApiRepository } from '@/infrastructure/circles/CircleQuoteApiRepository';
@@ -292,6 +299,8 @@ export interface ContainerAdapters {
   fileCleaner: LocalFileCleanerPort;
   /** Invitaciones a una junta privada (COPAYNI-161). */
   circleInvitations: CircleInvitationsRepositoryPort;
+  /** El código de una invitación abierta por un enlace sin sesión (COPAYNI-162). */
+  pendingInvitation: PendingInvitationPort;
   referrals: ReferralRepositoryPort;
   sharer: SharePort;
   clipboard: ClipboardPort;
@@ -316,6 +325,14 @@ export function createContainer(
     renewSession: () => refreshSession.execute(),
     onUnauthorized: () => void refreshSession.expire(),
   });
+
+  /**
+   * En modo fake, las invitaciones entran a la **misma** memoria que mis juntas (COPAYNI-162): la
+   * junta a la que se entra con una invitación tiene que aparecer después en la lista, que es la
+   * mitad del camino que hay que poder probar en dev sin backend.
+   */
+  const fakeMembership =
+    env.circlesApi === 'fake' ? new InMemoryCircleMembershipRepository() : undefined;
 
   const adapters: ContainerAdapters = {
     tokenStorage,
@@ -345,14 +362,13 @@ export function createContainer(
       env.circlesApi === 'fake'
         ? new InMemoryCircleQuoteRepository()
         : new CircleQuoteApiRepository(http),
-    circleMembership:
-      env.circlesApi === 'fake'
-        ? new InMemoryCircleMembershipRepository()
-        : new CircleMembershipApiRepository(http),
-    circleInvitations:
-      env.circlesApi === 'fake'
-        ? new InMemoryCircleInvitationsRepository()
-        : new CircleInvitationsApiRepository(http),
+    circleMembership: fakeMembership ?? new CircleMembershipApiRepository(http),
+    circleInvitations: fakeMembership
+      ? new InMemoryCircleInvitationsRepository({
+          currency: env.defaultCurrency,
+          membership: fakeMembership,
+        })
+      : new CircleInvitationsApiRepository(http),
     userProfile:
       env.profileApi === 'fake'
         ? new InMemoryUserProfileRepository({ currency: env.defaultCurrency })
@@ -418,6 +434,7 @@ export function createContainer(
     clipboard: new ExpoClipboard(),
     fileShare: new ExpoFileShare(),
     pendingReferral: new AsyncStoragePendingReferral(),
+    pendingInvitation: new AsyncStoragePendingInvitation(),
     savings:
       env.savingsApi === 'fake'
         ? new InMemorySavingPlanRepository({ currency: env.defaultCurrency })
@@ -514,6 +531,11 @@ export function createContainer(
       revokeInvitation: new RevokeCircleInvitationUseCase(adapters.circleInvitations),
       shareInvitation: new ShareCircleInvitationUseCase(adapters.sharer),
       copyInvitationLink: new CopyCircleInvitationLinkUseCase(adapters.clipboard),
+      previewInvitation: new PreviewCircleInvitationUseCase(adapters.circleInvitations),
+      acceptInvitation: new AcceptCircleInvitationUseCase(adapters.circleInvitations, adapters.ids),
+      declineInvitation: new DeclineCircleInvitationUseCase(adapters.circleInvitations),
+      capturePendingInvitation: new CapturePendingInvitationUseCase(adapters.pendingInvitation),
+      takePendingInvitation: new TakePendingInvitationUseCase(adapters.pendingInvitation),
     },
     payments: {
       getSummary: new GetPaymentSummaryUseCase(adapters.payments),

@@ -38,11 +38,16 @@ import type {
   SignAgreementUseCase,
 } from '@/application/agreements/usecases/agreementUseCases';
 import type {
+  AcceptCircleInvitationUseCase,
+  CapturePendingInvitationUseCase,
   CopyCircleInvitationLinkUseCase,
+  DeclineCircleInvitationUseCase,
   IssueCircleInvitationUseCase,
   ListCircleInvitationsUseCase,
+  PreviewCircleInvitationUseCase,
   RevokeCircleInvitationUseCase,
   ShareCircleInvitationUseCase,
+  TakePendingInvitationUseCase,
 } from '@/application/circles/usecases/circleInvitationUseCases';
 import type { ConfirmSlotSelectionUseCase } from '@/application/circles/usecases/ConfirmSlotSelectionUseCase';
 import type { GetJoinConfigUseCase } from '@/application/circles/usecases/GetJoinConfigUseCase';
@@ -185,6 +190,13 @@ export interface AppContainer {
     revokeInvitation: RevokeCircleInvitationUseCase;
     shareInvitation: ShareCircleInvitationUseCase;
     copyInvitationLink: CopyCircleInvitationLinkUseCase;
+    /** Entrar con la invitación que me enviaron (COPAYNI-162): las usa quien la recibió. */
+    previewInvitation: PreviewCircleInvitationUseCase;
+    acceptInvitation: AcceptCircleInvitationUseCase;
+    declineInvitation: DeclineCircleInvitationUseCase;
+    /** El código de un enlace abierto antes de iniciar sesión: se guarda y se recoge una vez. */
+    capturePendingInvitation: CapturePendingInvitationUseCase;
+    takePendingInvitation: TakePendingInvitationUseCase;
   };
   /** Firma del contrato y del pagaré al unirse (COPAYNI-89). */
   agreements: {

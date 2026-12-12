@@ -36,6 +36,14 @@ interface CirclesScreenProps {
   onOpenCircle?: (circleId: string) => void;
   /** "Únete ahora" de un recomendado: el flujo de unión con ese payout precargado. */
   onJoinCircle: (payout: Money, target?: JoinTarget) => void;
+  /**
+   * Entrar con una invitación (COPAYNI-162): la pantalla que pide el código.
+   *
+   * Hace falta un sitio visible desde el que llegar: una junta privada no aparece en ninguna
+   * lista —no se descubre, es su definición— y los enlaces universales no existen todavía
+   * (COPAYNI-12), así que teclear el código es hoy el único camino que funciona siempre.
+   */
+  onEnterInvitation: () => void;
 }
 
 /** Primer día del mes `YYYY-MM`, para formatearlo con el idioma activo. */
@@ -55,7 +63,12 @@ function currentPeriod(): string {
  * Active muestra los recomendados debajo de las juntas propias, y también cuando no hay
  * ninguna (COPAYNI-25, COPAYNI-128).
  */
-export function CirclesScreen({ onJoin, onJoinCircle, onOpenCircle }: CirclesScreenProps) {
+export function CirclesScreen({
+  onJoin,
+  onJoinCircle,
+  onOpenCircle,
+  onEnterInvitation,
+}: CirclesScreenProps) {
   const { t } = useTranslation();
   const [status, setStatus] = useState<MyCircleStatus>('active');
 
@@ -85,6 +98,7 @@ export function CirclesScreen({ onJoin, onJoinCircle, onOpenCircle }: CirclesScr
         onJoin={onJoin}
         onJoinCircle={onJoinCircle}
         onOpenCircle={onOpenCircle}
+        onEnterInvitation={onEnterInvitation}
       />
     </Screen>
   );
@@ -95,6 +109,7 @@ function MyCirclesList({
   onJoin,
   onJoinCircle,
   onOpenCircle,
+  onEnterInvitation,
 }: { status: MyCircleStatus } & CirclesScreenProps) {
   const { t } = useTranslation();
   const circles = useMyCircles(status);
@@ -175,6 +190,14 @@ function MyCirclesList({
             las de los demás, y cada persona se quedaba viendo solo la suya.
           */}
           {status === 'active' && <RecommendedCircles onJoin={onJoinCircle} />}
+          {status === 'active' && (
+            <Button
+              label={t('circles.invitation.enter.title')}
+              variant="secondary"
+              onPress={onEnterInvitation}
+              testID="circles-enter-invitation"
+            />
+          )}
         </View>
       }
       onEndReached={() => {

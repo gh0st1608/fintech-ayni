@@ -164,6 +164,9 @@ export class InMemoryCircleQuoteRepository implements CircleQuoteRepositoryPort 
         : addDays(first, (months - 1) * TURN_DAYS[cadence]);
     return {
       circleId: this.options.circleId ?? null,
+      payout,
+      // El pozo se reparte exacto entre los turnos: es la invariante de toda junta.
+      baseInstallment: Money.of(Math.round(payout.amount / months), payout.currency),
       cadence,
       unit: TURN_UNIT[cadence],
       turns: months,
