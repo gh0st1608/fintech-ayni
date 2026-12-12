@@ -867,6 +867,19 @@ export class EnvironmentVariables {
   REFERRAL_LINK_BASE_URL: string = 'ayni://invite';
 
   /**
+   * Base del enlace para invitar a una junta privada (COPAYNI-161).
+   *
+   * Aparte del de referidos a propósito: `ayni://invite` invita a la aplicación y lo consume
+   * `CapturePendingReferralUseCase`; este invita a **una junta concreta**, y confundirlos haría
+   * que un código de junta se guardara como código de referido. Hoy es un esquema propio, que no
+   * abre de forma fiable desde WhatsApp; cuando exista el dominio de los enlaces universales
+   * (D17-4, COPAYNI-12) esto pasa a ser una URL https y no hay que desplegar para cambiarlo.
+   */
+  @IsString()
+  @IsNotEmpty()
+  CIRCLE_INVITE_LINK_BASE_URL: string = 'ayni://junta';
+
+  /**
    * Planes de ahorro (COPAYNI-32): `clave:monto` en unidades menores, separados por comas.
    * Provisional, del Figma (R6, R12, M6); los dos últimos se llamaban "Silver" (duplicado).
    */

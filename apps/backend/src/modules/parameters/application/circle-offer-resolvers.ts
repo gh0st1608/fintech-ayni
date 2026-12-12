@@ -161,3 +161,32 @@ export class OriginatorSettingsResolver implements OriginatorSettingsResolverPor
     };
   }
 }
+
+export const CIRCLE_INVITATION_SETTINGS_RESOLVER = Symbol('CIRCLE_INVITATION_SETTINGS_RESOLVER');
+
+export interface CircleInvitationSettings {
+  /**
+   * Base del enlace que se comparte al invitar a una junta privada (COPAYNI-161).
+   *
+   * Es un parámetro y no una constante porque el enlace que funciona hoy —el esquema propio de
+   * la app— no es el que va a funcionar mañana: cuando exista el dominio de los enlaces
+   * universales (D17-4, COPAYNI-12), cambiar la base no debería requerir desplegar. Es distinta
+   * de la de referidos: aquella invita a la aplicación, esta a una junta concreta, y el día que
+   * una se mueva la otra no tiene por qué moverse con ella.
+   */
+  readonly linkBaseUrl: string;
+}
+
+export interface CircleInvitationSettingsResolverPort {
+  current(): Promise<CircleInvitationSettings>;
+}
+
+/** La base del enlace de invitación **vigente**. */
+@Injectable()
+export class CircleInvitationSettingsResolver implements CircleInvitationSettingsResolverPort {
+  constructor(@Inject(BUSINESS_PARAMETERS) private readonly parameters: BusinessParametersPort) {}
+
+  async current(): Promise<CircleInvitationSettings> {
+    return { linkBaseUrl: await this.parameters.valueOf('CIRCLE_INVITE_LINK_BASE_URL') };
+  }
+}

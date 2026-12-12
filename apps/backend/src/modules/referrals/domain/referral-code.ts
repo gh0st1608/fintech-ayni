@@ -1,11 +1,7 @@
-import { randomInt } from 'node:crypto';
-
+import { makeShortCode } from '../../../shared/domain/value-objects/short-code';
 import { ValidationError } from '../../../shared/errors/app-error';
 
-/** Sin 0, O, 1, I ni L: se dictan y se copian sin confusión. */
-const ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
 const LENGTH = 8;
-const FORMAT = new RegExp(`^[${ALPHABET}]{${LENGTH}}$`);
 
 export class InvalidReferralCodeError extends ValidationError {
   constructor() {
@@ -13,15 +9,12 @@ export class InvalidReferralCodeError extends ValidationError {
   }
 }
 
-/** Código de invitación del usuario (COPAYNI-51): 8 caracteres sin ambigüedades, en mayúsculas. */
-export const ReferralCode = {
-  generate(): string {
-    return Array.from({ length: LENGTH }, () => ALPHABET[randomInt(ALPHABET.length)]).join('');
-  },
-  /** Normaliza lo que escribió o pegó el usuario; rechaza un formato inválido. */
-  parse(value: string): string {
-    const code = value.trim().toUpperCase();
-    if (!FORMAT.test(code)) throw new InvalidReferralCodeError();
-    return code;
-  },
-};
+/**
+ * Código de invitación del usuario (COPAYNI-51): 8 caracteres sin ambigüedades, en mayúsculas.
+ *
+ * El alfabeto y el generador son los compartidos (`short-code`), los mismos que usa la invitación
+ * a una junta privada. Lo que **no** se comparte es la semántica: un código de referido invita a
+ * la aplicación y lo tiene una persona para siempre; el de una junta invita a una junta concreta,
+ * es de un solo uso y caduca.
+ */
+export const ReferralCode = makeShortCode(LENGTH, () => new InvalidReferralCodeError());

@@ -10,7 +10,7 @@
  * 2026-12-03: una junta que ya aporta no cambia de parámetros por nada; una que todavía no empezó
  * sí, aunque se reduzca.
  *
- * Son **61**: 10 que se congelan al aceptar, 10 que relee el motor y 41 de puerta de entrada.
+ * Son **62**: 10 que se congelan al aceptar, 10 que relee el motor y 42 de puerta de entrada.
  *
  * Lo que **no** está aquí, a propósito: OTP, passcode, base de datos, JWT, CORS, rate limits,
  * observabilidad, pasarelas, proveedores y secretos. Se quedan en el pipeline, como decidió
@@ -324,6 +324,13 @@ const ENTRY_GATE: readonly ParameterDefinition[] = [
   gate('SAVING_PROGRAM_MAX', 'commercial', 'integer', 'unidades menores'),
   gate('REFERRAL_MAX_REWARDED_INVITES', 'commercial', 'integer', 'invitaciones'),
   gate('REFERRAL_LINK_BASE_URL', 'commercial', 'string'),
+  gate(
+    'CIRCLE_INVITE_LINK_BASE_URL',
+    'commercial',
+    'string',
+    undefined,
+    'Base del enlace de invitación a una junta privada (COPAYNI-161). Aparte de la de referidos: aquella invita a la app, esta a una junta concreta, y cambiará cuando existan los enlaces universales',
+  ),
   gate('NOTIFICATION_DUE_SOON_DAYS', 'operational', 'integer', 'días'),
   gate('NOTIFICATION_DUE_SOON_DAYS_BY_CADENCE', 'operational', 'map', 'cadencia:días'),
   gate('IDENTITY_CONSENT_VERSION', 'identity', 'string'),

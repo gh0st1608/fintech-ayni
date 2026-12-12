@@ -18,6 +18,10 @@ import {
 } from '../../../application/use-cases/join-circle.use-case';
 import { catchUpTotal, SLOT_TYPES, type SlotType } from '../../../domain/services/slot-pricing';
 import { CADENCE_IDS, type CadenceId } from '../../../domain/value-objects/cadence';
+import {
+  CIRCLE_VISIBILITIES,
+  type CircleVisibility,
+} from '../../../domain/value-objects/circle-visibility';
 import { MoneyResponse } from './join-config.response';
 
 export class JoinCircleRequest {
@@ -43,6 +47,20 @@ export class JoinCircleRequest {
   @IsOptional()
   @IsIn(JOIN_INTENTS)
   intent?: JoinIntent;
+
+  @ApiProperty({
+    required: false,
+    enum: CIRCLE_VISIBILITIES,
+    description:
+      'Con quién se comparte la junta (COPAYNI-160, COPAYNI-161). Solo significa algo con ' +
+      '"originate": al unirse a una junta que existe, la visibilidad es la suya y este campo se ' +
+      'ignora, nunca la cambia. Pública si falta, que es lo que eran todas antes. Una privada no ' +
+      'se recomienda, no se empareja y no se alcanza por su identificador si no eres miembro; ' +
+      'solo se entra por invitación, y exige el perfil de originar privadas (COPAYNI-163)',
+  })
+  @IsOptional()
+  @IsIn(CIRCLE_VISIBILITIES)
+  visibility?: CircleVisibility;
 
   @ApiProperty({ example: 3000000, description: 'Payout elegido, en unidades menores' })
   @IsInt()
