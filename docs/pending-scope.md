@@ -444,6 +444,8 @@ Revisadas una por una en [design/figma-correcciones.md](design/figma-correccione
 
 **Hecho el 9/12/2026:** el archivo nuevo existe y está construido —`5t4foJFcsN4l61zqHNfuOE`—, con las fundaciones (31 colores), los 27 componentes, las 42 pantallas y una página por propuesta. Las tres comprobaciones de F6-1 están pasadas y documentadas en [ayni-peru §4](design/ayni-peru/README.md#4--cómo-se-sabe-que-funcionó). **Queda** lo que no se puede hacer desde el repositorio, porque vive en la cuenta de Figma: **F6-6**, congelar el heredado `wu18eeCY4284Te2ITa8W5X` —renombrarlo y pasarlo a solo lectura—, y **F6-7**, publicar la biblioteca, que solo hace falta si otro archivo va a consumir los componentes.
 
+**Hecho el 12/12/2026:** se añadió la página **D17 · Juntas privadas por invitación** con sus seis maquetas (3a, 3b y 3c de crear e invitar; 4a, 4b y 4c de entrar con la invitación), construidas con los componentes y las variables del archivo. La 4c se dibujó ya con la decisión de COPAYNI-168 aplicada: un solo requisito, la identidad. Era la única propuesta del catálogo que no estaba en el archivo.
+
 De las seis de abajo, lo que queda vivo es solo el punto 2:
 
 1. Unificar la moneda del banner de referidos (150 USD frente a 150 MAD).

@@ -89,17 +89,17 @@ Cada paso sirve por sí solo; el siguiente se apoya en el anterior.
 | 1 | Fundaciones: variables y estilos                                          | [tokens.json](tokens.json)          | **Hecho**                        |
 | 2 | Biblioteca de componentes                                                 | [componentes.md](componentes.md)    | **Hecha**; falta publicarla (§6) |
 | 3 | Las 42 pantallas que la app ya tiene                                      | [pantallas.md](pantallas.md)        | **Hechas**                       |
-| 4 | Las pantallas propuestas y no construidas: D4, D9, D10, D13/BO7, D15, D16 | [las propuestas](../README.md)      | **Hechas** como páginas aparte   |
+| 4 | Las pantallas propuestas y no construidas: D4, D9, D10, D13/BO7, D15, D16, D17 | [las propuestas](../README.md)      | **Hechas** como páginas aparte   |
 | 5 | Las ocho ilustraciones de D16 (D16-1 aprobada)                            | [ilustraciones/](ilustraciones/)    | **Hechas**                       |
 
-Las 27 páginas del archivo, en el orden en que están:
+Las 27 páginas del archivo, en el orden en que están (la de D17 se añadió el 12/12/2026):
 
 | Bloque      | Páginas                                                                                                            |
 | ----------- | ------------------------------------------------------------------------------------------------------------------ |
 | Portada     | Portada, Fundaciones                                                                                                 |
 | Componentes | Acción (3), Contenedores (5), Listas y filas (4), Formularios (7), Señales y estados (6), más TabBar y StackHeader    |
 | Pantallas   | Entrada (4), Inicio y juntas (3), Unirse (9), Pagos (11), Perfil y documentos (9), Acuerdos (3), Avisos (2), Catálogo (1) |
-| Propuestas  | Cadencias, D4, D9, D10, D14, D15, D16, D13/BO7                                                                       |
+| Propuestas  | Cadencias, D4, D9, D10, D14, D15, D16, D13/BO7, D17                                                                  |
 
 **No se dibuja la hoja de selección de país** (D14): la decisión D14-1 dejó solo Perú al lanzar, con
 prefijo fijo 🇵🇪 +51. Su página documenta la hoja para cuando exista la opción B de
