@@ -1,4 +1,5 @@
 import { DomainError } from '../../../../shared/errors/app-error';
+import { type CircleVisibility } from '../value-objects/circle-visibility';
 
 /** Por qué un usuario todavía no puede originar una junta (COPAYNI-153). */
 export const ORIGINATOR_RESTRICTIONS = [
@@ -16,10 +17,29 @@ export interface OriginatorProfile {
 }
 
 export interface OriginatorSettings {
-  /** Cuotas consecutivas pagadas sin mora que habilitan a originar (decidido: 6). */
+  /**
+   * Cuotas consecutivas pagadas sin mora que habilitan a originar (decidido: 6).
+   *
+   * Una sola cifra para las dos visibilidades, y no un umbral por cada una: lo que el PO decidió
+   * el 2026-12-02 es que la privada pide **menos**, no que pida otra cosa, y la regla propuesta en
+   * COPAYNI-163 mantiene estas seis cuotas en los dos perfiles. El día que quiera separarlas es
+   * una clave más, no otra forma de este tipo.
+   */
   readonly minPaidInstallments: number;
-  /** Juntas terminadas sin expulsión que pide una junta pública (decidido: 1). */
-  readonly minCompletedCircles: number;
+  /**
+   * Juntas terminadas sin expulsión que pide cada visibilidad (COPAYNI-163).
+   *
+   * Un valor por visibilidad y no un número con una excepción escrita en el código: así los dos
+   * perfiles se leen de configuración, que es lo que pide el ticket, y Riesgo puede mover el de la
+   * privada sin desplegar si decide que el grupo no basta como garantía.
+   *
+   * Es un `Record` completo y no un parcial a propósito: el día que `CIRCLE_VISIBILITIES` gane un
+   * tercer valor, esto deja de compilar hasta que alguien decida qué historial pide esa forma de
+   * llegar. Con un número suelto y una excepción para `private`, la visibilidad nueva heredaría el
+   * umbral de la pública en silencio —o el de la privada, según cómo estuviera escrito el `if`—, y
+   * nadie se enteraría de que nunca lo decidió.
+   */
+  readonly minCompletedCircles: Readonly<Record<CircleVisibility, number>>;
 }
 
 /**
@@ -49,9 +69,17 @@ export class OriginateNotAllowedError extends DomainError {
  * 2. **Una junta pública exige además una junta terminada sin expulsión.** La privada no, porque
  *    allí la garantía la aporta el grupo que invita (COPAYNI-151).
  *
- * Hoy todas las juntas son públicas —la visibilidad no existe en el modelo todavía—, así que se
- * aplican las dos y el segundo umbral es un parámetro: el día que lleguen las privadas, lo que
- * cambia es qué umbral se le pasa a esta función, no la función.
+ * La segunda decisión es la que llega aquí con COPAYNI-163, y por eso la visibilidad es un
+ * argumento y no un valor por omisión: cada camino que abre una junta tiene que **declarar** cuál
+ * está abriendo. Un argumento opcional con `public` por defecto haría que el camino que olvidase
+ * pasarla midiera a un originador privado con la vara de la pública —le exigiría una junta
+ * terminada que la decisión del PO le perdona—, y eso no falla en ninguna prueba: simplemente
+ * bloquea al usuario que esta épica existe para habilitar.
+ *
+ * Lo que **no** cambia por ser privada: las cuotas sin mora, la ausencia de mora activa —que vive
+ * en `assertNotBlocked`, antes de esta puerta— y la identidad verificada. El perfil privado es más
+ * ligero, no inexistente: la plataforma mantiene su exposición porque el fondo de garantía
+ * responde igual si alguien deja de pagar después de cobrar.
  *
  * El orden de las comprobaciones es el de las decisiones: primero el historial de pago, que es el
  * requisito base y el que la mayoría no cumplirá al principio. Devuelve el motivo, o `null`.
@@ -59,14 +87,21 @@ export class OriginateNotAllowedError extends DomainError {
 export function originatorRestriction(
   profile: OriginatorProfile,
   settings: OriginatorSettings,
+  visibility: CircleVisibility,
 ): OriginatorRestriction | null {
   if (profile.paidInstallments < settings.minPaidInstallments) return 'payment_history_required';
-  if (profile.completedCircles < settings.minCompletedCircles) return 'completed_circle_required';
+  if (profile.completedCircles < settings.minCompletedCircles[visibility]) {
+    return 'completed_circle_required';
+  }
   return null;
 }
 
-export function assertCanOriginate(profile: OriginatorProfile, settings: OriginatorSettings): void {
-  const restriction = originatorRestriction(profile, settings);
+export function assertCanOriginate(
+  profile: OriginatorProfile,
+  settings: OriginatorSettings,
+  visibility: CircleVisibility,
+): void {
+  const restriction = originatorRestriction(profile, settings, visibility);
   if (restriction === 'payment_history_required') {
     throw new OriginateNotAllowedError(
       restriction,
@@ -77,7 +112,7 @@ export function assertCanOriginate(profile: OriginatorProfile, settings: Origina
   if (restriction === 'completed_circle_required') {
     throw new OriginateNotAllowedError(
       restriction,
-      settings.minCompletedCircles,
+      settings.minCompletedCircles[visibility],
       profile.completedCircles,
     );
   }

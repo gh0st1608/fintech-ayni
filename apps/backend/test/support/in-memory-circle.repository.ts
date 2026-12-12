@@ -296,4 +296,16 @@ export class InMemoryCircleRepository implements CircleRepositoryPort {
   originatorOf(circleId: string): string | null {
     return this.circles.get(circleId)?.originatedBy ?? null;
   }
+
+  /**
+   * Con qué visibilidad quedó guardada la junta (COPAYNI-163).
+   *
+   * Lo que se guarda es lo que el agregado resolvió, no lo que el comando trajo: `insertCircle`
+   * escribe `circle.visibility` siempre, así que una junta que no declaró nada queda `public` y la
+   * columna no es nula nunca. Vale la pena poder comprobarlo desde fuera: una junta abierta con el
+   * perfil ligero de la privada y guardada pública acabaría en el emparejamiento automático.
+   */
+  visibilityOf(circleId: string): CircleVisibility | undefined {
+    return this.circles.get(circleId)?.visibility;
+  }
 }

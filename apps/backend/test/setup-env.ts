@@ -37,6 +37,7 @@ export const TEST_ENV = {
    */
   ORIGINATE_MIN_PAID_INSTALLMENTS: '0',
   ORIGINATE_MIN_COMPLETED_CIRCLES: '0',
+  ORIGINATE_PRIVATE_MIN_COMPLETED_CIRCLES: '0',
   SAVING_PROGRAM_MAX: '100000000',
   CIRCLE_DURATION_OPTIONS: '6,10,12',
   // PostgreSQL de compose.yaml (npm run db:up) o el service de CI. Credenciales solo de prueba.

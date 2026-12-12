@@ -7,3 +7,9 @@
  */
 process.env.ORIGINATE_MIN_PAID_INSTALLMENTS = '6';
 process.env.ORIGINATE_MIN_COMPLETED_CIRCLES = '1';
+/*
+ * El umbral de la privada queda en cero, que es lo decidido (COPAYNI-163): allí la garantía la
+ * aporta el grupo que invita. Se escribe aunque sea el valor por omisión para que este archivo
+ * diga los **dos** perfiles; leer solo dos líneas haría pensar que hay un único umbral.
+ */
+process.env.ORIGINATE_PRIVATE_MIN_COMPLETED_CIRCLES = '0';

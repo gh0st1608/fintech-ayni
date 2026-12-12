@@ -250,7 +250,13 @@ export const paidInstallmentsBefore = (
 export const originatorResolver = (
   settings: Partial<OriginatorSettings> = {},
 ): OriginatorSettingsResolverPort => ({
-  current: () => Promise.resolve({ minPaidInstallments: 6, minCompletedCircles: 1, ...settings }),
+  current: () =>
+    Promise.resolve({
+      minPaidInstallments: 6,
+      // Lo decidido por el PO: la junta terminada solo la pide la pública (COPAYNI-163).
+      minCompletedCircles: { public: 1, private: 0 },
+      ...settings,
+    }),
 });
 
 /** Sin deudas por impago: nadie está bloqueado. */
