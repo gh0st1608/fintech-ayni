@@ -155,6 +155,16 @@ export class SlotsResponse {
   @ApiProperty({ example: 10, description: 'Turnos de la junta, que son sus puestos y sus cuotas' })
   turns!: number;
 
+  @ApiProperty({
+    type: MoneyResponse,
+    description:
+      'Cuota base de la junta (pozo ÷ turnos), antes del fee o el descuento del turno. La misma ' +
+      'que ofrece installment-options para esa duración. Va aquí desde COPAYNI-162, porque quien ' +
+      'abre una invitación no pidió ninguna duración: recibe una junta hecha, y la cuota es parte ' +
+      'de lo que tiene que ver antes de aceptar',
+  })
+  baseInstallment!: MoneyResponse;
+
   @ApiProperty({ enum: CADENCE_IDS, description: 'Frecuencia de los turnos' })
   cadence!: CadenceId;
 
@@ -215,6 +225,7 @@ export class SlotsResponse {
       payout: MoneyResponse.from(terms.payout),
       months: terms.months,
       turns: terms.turns,
+      baseInstallment: MoneyResponse.from(terms.baseInstallment),
       cadence: terms.cadence.id,
       unit: terms.cadence.turnLabel(),
       endsOn: terms.endsOn.toString(),
