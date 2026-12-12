@@ -475,7 +475,7 @@ La firma del contrato y del pagaré se hace al unirse (COPAYNI-89, [agreements.m
 
 ## Invitaciones de una junta privada (COPAYNI-161)
 
-**Estado:** implementado en el backend. Lo que todavía no existe es **entrar** con la invitación: eso es [COPAYNI-162](https://copayni.atlassian.net/browse/COPAYNI-162).
+**Estado:** implementado en el backend, las dos mitades: emitir, listar y anular (COPAYNI-161), y mirar, aceptar y rechazar (COPAYNI-162, [más abajo](#entrar-con-la-invitación-copayni-162)).
 
 Una invitación es **de una persona y de un solo uso**. No es una forma de guardar la misma información con más filas: con un enlace único para toda la junta no se podría anular el de una sola persona ni decir quién aceptó y quién falta —dos criterios de la historia—, y un reenvío daría entrada a un desconocido a la junta entera, que es la fuga que COPAYNI-164 cerró. Con una por persona, lo peor que hace un reenvío es gastar **un** turno, y quien invitó lo ve.
 
@@ -515,7 +515,7 @@ La invitación **no reserva el turno**. Se elige al aceptar, por dos razones: re
 
 - `code`: ocho caracteres del alfabeto sin ambigüedades (sin `0`, `O`, `1`, `I` ni `L`), para poder dictarlo por teléfono. Comparte el generador con el código de referido ([referrals.md](referrals.md)), no su significado: un código de referido invita a la app y es permanente, este invita a **una** junta, es de un solo uso y caduca.
 - `link`: la base sale del parámetro `CIRCLE_INVITE_LINK_BASE_URL` ([admin.md](admin.md)), de puerta de entrada: cambiarlo no reescribe los enlaces ya compartidos, que siguen llevando el código.
-- `status`: `pending` si sirve, `accepted` si alguien entró con ella, `revoked` si se anuló, `expired` si la junta ya empezó.
+- `status`: `pending` si sirve, `accepted` si alguien entró con ella, `revoked` si la anulaste, `declined` si quien la recibió la rechazó (COPAYNI-162), `expired` si la junta ya empezó.
 
 ### `GET /v1/circles/:circleId/invitations`
 
@@ -529,7 +529,7 @@ La invitación **no reserva el turno**. Se elige al aceptar, por dos razones: re
 }
 ```
 
-`invitations` va de la más reciente a la más antigua, con los mismos campos que la respuesta de arriba. `freeTurns` son los turnos que todavía no tiene nadie; `pending`, las invitaciones vivas: ni usadas, ni anuladas, ni vencidas.
+`invitations` va de la más reciente a la más antigua, con los mismos campos que la respuesta de arriba. `freeTurns` son los turnos que todavía no tiene nadie; `pending`, las invitaciones vivas: ni usadas, ni anuladas, ni rechazadas, ni vencidas.
 
 ### `DELETE /v1/circles/:circleId/invitations/:invitationId`
 
@@ -545,6 +545,80 @@ Anular una **ya aceptada** no es anular: la persona está dentro de la junta, y 
 | `CIRCLE_NOT_PRIVATE`    | 403  | La junta es pública. Solo al emitir: listar y anular no lo comprueban, porque una junta pública no tiene invitaciones que ver.  |
 | `INVITATION_NOT_USABLE` | 409  | `details.reason`: `expired` al emitir si la junta ya empezó; al anular, `revoked` si ya estaba anulada y `already_used` si alguien entró con ella —incluso si lo hizo entre la lectura y la escritura, que es lo que detecta el UPDATE condicional—. |
 | `INVITATION_CODE_TAKEN` | 409  | El generador repitió un código tres veces seguidas. Con 8,5 × 10¹¹ combinaciones no debería pasar; lo detecta el índice único. |
+
+## Entrar con la invitación (COPAYNI-162)
+
+**Estado:** implementado en el backend.
+
+Los tres endpoints viven en `/v1/invitations/:code` y **no** bajo `circles/:circleId`. No es una cuestión de gusto: quien recibe una invitación no conoce el identificador de la junta —tiene un código de ocho caracteres— y tampoco debe conocerlo antes de que la invitación se compruebe, porque una junta privada no se alcanza por su identificador (COPAYNI-164). El código es la única llave. No distingue mayúsculas y se normaliza como el de referido.
+
+Los tres exigen sesión. Entrar a una junta abre un pagaré a nombre de una persona, así que la invitación se mira con sesión abierta; guardar el código hasta que haya sesión es trabajo de la app.
+
+**Lo que la invitación no exime.** Abre la puerta de **esa junta**, no de las reglas del producto. Quien entra por invitación sigue pasando la verificación de identidad, las reglas del tipo de turno que elija y su propio límite mensual. Importa decirlo porque la expectativa de quien invita es la contraria —«ya le dije que entre»—, y la pantalla tiene que explicarlo sin culparle. Lo que **sí** se relaja, por la decisión de COPAYNI-168, es el comprobante de ingresos de los turnos intermedios y el umbral de juntas terminadas del turno rápido: dentro de una junta privada no se piden, así que la restricción que un invitado puede ver es, en la práctica, solo `identity_required`.
+
+### `GET /v1/invitations/:code`
+
+Las condiciones antes de decidir. **No consume la invitación ni escribe nada:** mirarla dos veces da lo mismo, porque entre mirarla y decidir hay una persona pensando, y porque la invitación tiene que seguir sirviendo cuando vuelva de verificar su identidad.
+
+Es también la única lectura por la que una junta privada se deja ver por quien no es miembro. Lo que la abre no es el identificador, es la invitación comprobada.
+
+**200**:
+
+```json
+{
+  "state": "open",
+  "memberOfCircleId": null,
+  "circle": { "circleId": "0b9e…", "payout": { "…": "…" }, "slots": ["…"] }
+}
+```
+
+`circle` es **la misma forma** que [`GET /v1/circles/slots`](#get-v1circlesslots): el pozo, la duración, la cadencia y, por cada turno, su cuota, su fecha de cobro (`payoutOn`), si está libre (`available`) y si la regla de confianza lo permite (`allowed` y `notAllowedReason`). Lo que hay que ver antes de aceptar es lo mismo que antes de unirse, y dos formas distintas de lo mismo serían dos sitios donde una cambiara sin la otra. `match` es siempre `exact`: la invitación nombra su junta, no se empareja ninguna.
+
+`state` dice qué dibujar, y es excluyente: `circle` solo viene con `open`.
+
+| `state`           | Qué pasó                                                                                                                                                   |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `open`            | Sirve y se puede entrar. El único estado con condiciones.                                                                                                   |
+| `already_member`  | Ya estás dentro de esa junta: usaste esta invitación, o entraste por otro camino. Trae `memberOfCircleId`. No es un error, y va **antes** que cualquier motivo: es lo que le pasa a quien vuelve a abrir el enlace que ya usó, y decirle «la usó otro» le haría creer que se quedó fuera. |
+| `already_used`    | Entró **otra** persona con ella. Es el reenvío que llegó a quien no debía (D17-3).                                                                           |
+| `revoked`         | Quien invitó la anuló.                                                                                                                                      |
+| `declined`        | Se rechazó.                                                                                                                                                 |
+| `expired`         | La junta ya arrancó: una invitación vence el día del arranque.                                                                                              |
+| `already_started` | La junta arrancó hoy. Solo se ve **ese** día: la invitación todavía sirve y ya no hay dónde entrar.                                                          |
+| `full`            | Nadie la anuló y nadie la usó, pero los turnos se agotaron. Aquí **no se empareja ni se crea nada**, que es el criterio de la historia.                      |
+
+Los cuatro motivos de invitación —`already_used`, `revoked`, `declined`, `expired`— se responden **sin condiciones**. Quien invitó anuló ese enlace precisamente para cerrarle la puerta a esa persona, y enseñarle el pozo y la duración después de anularlo sería dejarla entreabierta.
+
+### `POST /v1/invitations/:code/accept`
+
+```json
+{ "position": 3, "termsVersion": "2026-11" }
+```
+
+Cabecera `Idempotency-Key` obligatoria, igual que al unirse. **No se mandan las condiciones de la junta:** son las suyas, quien entra no las conoce —acaba de recibir un código— y, si pudiera mandarlas, mandar otras sería la forma de entrar a una junta distinta de la que le invitaron.
+
+**201** con el mismo cuerpo que [`POST /v1/circles/join`](#post-v1circlesjoin), y **200** si es un reintento de una unión ya hecha. Reutiliza la unión de siempre, con su precio congelado y su pagaré: entrar por invitación no es otra forma de ser miembro, es la misma con otra puerta.
+
+**El orden es consumir y después unirse**, no al revés. Consumir primero es lo que impide que un enlace reenviado meta a dos personas: la escritura condicional deja pasar a una sola, y la que pierde lo sabe antes de que se le haya unido a nada. Si la unión falla después —identidad sin verificar, la cuota no cabe en el límite, otro tomó el turno—, **la invitación se suelta y vuelve a servir**, que es lo que promete el criterio de volver de verificar la identidad. El orden contrario tendría el riesgo peor: dejaría la invitación reutilizable en cuanto un fallo impidiera marcarla, y con ella a un desconocido más dentro de una junta familiar.
+
+### `POST /v1/invitations/:code/decline`
+
+**204** si la deja sin servir. Quien invitó lo ve, con el nombre que él mismo escribió y la fecha.
+
+**No se guarda quién rechazó**, solo cuándo. El criterio de la historia es que rechazar no deje nada registrado contra quien rechaza, y ese registro sería exactamente una fila que dice «esta persona dijo no». Quien invitó no la necesita, porque ya sabe a quién mandó cada enlace.
+
+Rechazar una **vencida** se admite, y su motivo pasa a ser el rechazo: la persona contestó, y «dijo que no» describe mejor lo que pasó que «se le pasó el plazo». Lo que no se admite es rechazar lo que ya terminó de otra forma, porque eso no es contestar.
+
+**Hueco conocido, el mismo que aceptar:** quien tenga el código puede rechazar, y una invitación reenviada la puede rechazar la persona equivocada. Es la cara barata de D17-3 —la cara cara es que se la quede y entre— y se recupera emitiendo otra, que nada limita.
+
+| Error                   | HTTP | Cuándo                                                                                                                                                      |
+| ----------------------- | ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `VALIDATION_ERROR`      | 400  | El código no tiene la forma de una invitación: `details.code` = `invalid`.                                                                                  |
+| `INVITATION_NOT_FOUND`  | 404  | No existe ninguna invitación con ese código.                                                                                                                |
+| `CIRCLE_NOT_FOUND`      | 404  | La junta de la invitación no existe. La clave ajena lo hace imposible; si pasa, no hay condiciones que mostrar ni junta a la que entrar.                     |
+| `INVITATION_NOT_USABLE` | 409  | Al aceptar o rechazar. `details.reason`: `already_used`, `revoked`, `declined` o `expired`. En `accept` también cuando la pierde una carrera, que es el reenvío que llegó a dos personas a la vez. |
+
+Al aceptar valen además todos los errores de `POST /v1/circles/join`, y por la misma razón: es la misma unión.
 
 ## La cola de una cesta: la junta nace completa (COPAYNI-157)
 

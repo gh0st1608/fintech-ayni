@@ -40,8 +40,9 @@ export class InvitationResponse {
   @ApiProperty({
     enum: INVITATION_STATUSES,
     description:
-      'pending si sirve; accepted si alguien entró con ella; revoked si se anuló; expired si la ' +
-      'junta ya empezó. expired se deriva, no se guarda',
+      'pending si sirve; accepted si alguien entró con ella; revoked si la anulaste; declined si ' +
+      'quien la recibió la rechazó (COPAYNI-162); expired si la junta ya empezó. expired se ' +
+      'deriva, no se guarda',
   })
   status!: InvitationStatus;
 

@@ -96,6 +96,52 @@ describe('La invitación a una junta privada (COPAYNI-161)', () => {
     expect(revoked.blockerOn(AFTER)).toBe('revoked');
   });
 
+  it('rechazarla la deja sin servir, y guarda cuándo y no quién (COPAYNI-162)', () => {
+    const declined = invitation().decline(NOW, BEFORE);
+
+    expect(declined.statusOn(BEFORE)).toBe('declined');
+    expect(declined.isUsableOn(BEFORE)).toBe(false);
+    expect(declined.declinedAt).toEqual(NOW);
+    // «No queda nada registrado contra mí»: la fecha es todo lo que se guarda.
+    expect(declined.acceptedBy).toBeNull();
+  });
+
+  it('una rechazada no se acepta, ni se anula, ni se vuelve a rechazar', () => {
+    const declined = invitation().decline(NOW, BEFORE);
+
+    expect(() => declined.accept('hermano', NOW, BEFORE)).toThrow(
+      expect.objectContaining({ blocker: 'declined' }),
+    );
+    expect(() => declined.revoke(NOW, BEFORE)).toThrow(
+      expect.objectContaining({ blocker: 'declined' }),
+    );
+    expect(() => declined.decline(NOW, BEFORE)).toThrow(
+      expect.objectContaining({ blocker: 'declined' }),
+    );
+  });
+
+  /*
+   * Rechazar una vencida sí se admite, y el motivo pasa a ser el rechazo: la persona contestó, y
+   * «dijo que no» describe mejor lo que pasó que «se le pasó el plazo».
+   */
+  it('una vencida se puede rechazar, y entonces dice que se rechazó', () => {
+    const declined = invitation().decline(NOW, AFTER);
+
+    expect(declined.blockerOn(AFTER)).toBe('declined');
+  });
+
+  /*
+   * Quien vuelve a abrir el enlace que ya usó no es quien recibió un reenvío: para él la
+   * invitación no está «usada por otro», está usada por él, y la pantalla dice que está dentro.
+   */
+  it('distingue a quien la usó de cualquier otro (COPAYNI-162)', () => {
+    const accepted = invitation().accept('hermano', NOW, BEFORE);
+
+    expect(accepted.wasAcceptedBy('hermano')).toBe(true);
+    expect(accepted.wasAcceptedBy('otro')).toBe(false);
+    expect(invitation().wasAcceptedBy('hermano')).toBe(false);
+  });
+
   it('el nombre es obligatorio: sin él la pantalla no puede decir quién falta', () => {
     expect(() => invitation({ label: '   ' })).toThrow(InvitationLabelRequiredError);
     expect(() => invitation({ label: 'x'.repeat(61) })).toThrow(InvitationLabelRequiredError);

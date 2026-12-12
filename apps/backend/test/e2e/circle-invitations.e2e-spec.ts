@@ -36,7 +36,7 @@ const LAST_POSITION = TURNS;
  * dominio ya sabía, pero ningún DTO lo exponía— y que los tres endpoints de invitaciones son
  * solo de quien la abrió, con los dos errores distintos que eso exige.
  */
-describe('Crear una junta privada e invitar (COPAYNI-161)', () => {
+describe('Juntas privadas por invitación (COPAYNI-161, COPAYNI-162)', () => {
   let app: NestExpressApplication;
   let database: DataSource;
   const http = () => request(app.getHttpServer());
@@ -230,6 +230,171 @@ describe('Crear una junta privada e invitar (COPAYNI-161)', () => {
     const response = await invite(suToken, circleId, 'Tía Rosa').expect(403);
 
     expect(response.body.error.code).toBe('NOT_CIRCLE_ORIGINATOR');
+  });
+
+  /**
+   * Entrar con la invitación (COPAYNI-162), de punta a punta.
+   *
+   * Lo que solo se puede comprobar aquí es la frontera: que la **misma** junta que no existe para
+   * quien tiene su identificador sí se deja ver y entrar a quien tiene el código, y que la unión
+   * que ocurre es la de siempre, con su pagaré y su precio congelado.
+   */
+  describe('Entrar con la invitación (COPAYNI-162)', () => {
+    const preview = (token: string, code: string) =>
+      http().get(`/v1/invitations/${code}`).set('Authorization', `Bearer ${token}`);
+
+    const acceptInvitation = (token: string, code: string, position: number) =>
+      http()
+        .post(`/v1/invitations/${code}/accept`)
+        .set('Authorization', `Bearer ${token}`)
+        .set('Idempotency-Key', randomUUID())
+        .send({ position, termsVersion: TERMS_VERSION });
+
+    const declineInvitation = (token: string, code: string) =>
+      http().post(`/v1/invitations/${code}/decline`).set('Authorization', `Bearer ${token}`);
+
+    /** Una junta privada recién abierta y una invitación viva para alguien. */
+    async function invited(): Promise<{
+      dueño: string;
+      invitada: string;
+      circleId: string;
+      code: string;
+      invitationId: string;
+    }> {
+      const dueño = await signIn();
+      const invitada = await signIn();
+      const circleId = await originate(dueño, {
+        payoutAmount: PRIVATE_PAYOUT,
+        visibility: 'private',
+      });
+      const invitation = await invite(dueño, circleId, 'Rosa').expect(201);
+      return {
+        dueño,
+        invitada,
+        circleId,
+        code: invitation.body.data.code as string,
+        invitationId: invitation.body.data.id as string,
+      };
+    }
+
+    it('la junta que no existe para quien tiene su identificador se deja ver y entrar con el código', async () => {
+      const { dueño, invitada, circleId, code } = await invited();
+
+      /*
+       * Antes de usar el código, la junta no existe para ella por ningún camino (COPAYNI-164).
+       * Es la mitad que esta historia tenía que abrir, y comprobarla aquí es lo que demuestra que
+       * lo que abre la puerta es la invitación y no el identificador.
+       */
+      await http()
+        .get('/v1/circles/slots')
+        .query({ payoutAmount: PRIVATE_PAYOUT, months: TURNS, circleId })
+        .set('Authorization', `Bearer ${invitada}`)
+        .expect(404);
+
+      const shown = await preview(invitada, code).expect(200);
+      expect(shown.body.data.state).toBe('open');
+      const circle = shown.body.data.circle as {
+        circleId: string;
+        payout: { amount: number };
+        turns: number;
+        match: string;
+        slots: { payoutOn: string; available: boolean }[];
+      };
+      expect(circle.circleId).toBe(circleId);
+      expect(circle.payout.amount).toBe(PRIVATE_PAYOUT);
+      expect(circle.turns).toBe(TURNS);
+      expect(circle.match).toBe('exact');
+      // Cada turno con su fecha de cobro, que es lo que cambia el valor de entrar (maqueta 4a).
+      expect(circle.slots).toHaveLength(TURNS);
+      expect(circle.slots[1]!.payoutOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      // El primero lo tomó quien abrió la junta; los otros cinco están libres.
+      expect(circle.slots.filter((slot) => slot.available)).toHaveLength(5);
+
+      const entered = await acceptInvitation(invitada, code, 2).expect(201);
+      expect(entered.body.data.circleId).toBe(circleId);
+      expect(entered.body.data.position).toBe(2);
+      // La unión de siempre: con su precio congelado en la membresía (COPAYNI-55).
+      const [row] = await database.query<{ price: unknown; terms_version: string }[]>(
+        'SELECT price, terms_version FROM circle_memberships WHERE circle_id = $1 AND position = 2',
+        [circleId],
+      );
+      expect(row!.price).not.toBeNull();
+      expect(row!.terms_version).toBe(TERMS_VERSION);
+
+      // Y quien invitó ve que entró, con el nombre que él mismo escribió.
+      const listed = await listInvitations(dueño, circleId).expect(200);
+      expect(listed.body.data.invitations[0].status).toBe('accepted');
+      expect(listed.body.data.invitations[0].label).toBe('Rosa');
+      expect(listed.body.data.pending).toBe(0);
+      expect(listed.body.data.freeTurns).toBe(4);
+
+      // Volver a abrir el enlace que ya usó no le dice que otro la usó: le dice que está dentro.
+      const again = await preview(invitada, code).expect(200);
+      expect(again.body.data.state).toBe('already_member');
+      expect(again.body.data.memberOfCircleId).toBe(circleId);
+      expect(again.body.data.circle).toBeNull();
+    });
+
+    it('la segunda persona con el mismo código se queda fuera', async () => {
+      const { invitada, code } = await invited();
+      const reenviada = await signIn();
+      await acceptInvitation(invitada, code, 2).expect(201);
+
+      const second = await acceptInvitation(reenviada, code, 3).expect(409);
+
+      expect(second.body.error.code).toBe('INVITATION_NOT_USABLE');
+      expect(second.body.error.details.reason).toBe('already_used');
+    });
+
+    it('rechazarla la deja sin servir, quien invitó lo ve y no se guarda quién rechazó', async () => {
+      const { dueño, invitada, circleId, code, invitationId } = await invited();
+
+      await declineInvitation(invitada, code).expect(204);
+
+      const listed = await listInvitations(dueño, circleId).expect(200);
+      expect(listed.body.data.invitations[0].status).toBe('declined');
+      expect(listed.body.data.pending).toBe(0);
+      const [row] = await database.query<{ declined_at: Date; accepted_by: string | null }[]>(
+        'SELECT declined_at, accepted_by FROM circle_invitations WHERE id = $1',
+        [invitationId],
+      );
+      expect(row!.declined_at).not.toBeNull();
+      // «No queda nada registrado contra mí»: la fecha es todo lo que se guarda.
+      expect(row!.accepted_by).toBeNull();
+
+      const after = await acceptInvitation(invitada, code, 2).expect(409);
+      expect(after.body.error.details.reason).toBe('declined');
+    });
+
+    it('una invitación anulada no muestra las condiciones ni deja entrar', async () => {
+      const { dueño, invitada, circleId, code, invitationId } = await invited();
+      await revoke(dueño, circleId, invitationId).expect(204);
+
+      const shown = await preview(invitada, code).expect(200);
+      expect(shown.body.data.state).toBe('revoked');
+      /*
+       * Y sin condiciones: quien invitó anuló ese enlace para cerrarle la puerta a esa persona, y
+       * enseñarle el pozo y la duración después de anularlo la dejaría entreabierta.
+       */
+      expect(shown.body.data.circle).toBeNull();
+
+      const denied = await acceptInvitation(invitada, code, 2).expect(409);
+      expect(denied.body.error.details.reason).toBe('revoked');
+    });
+
+    it('un código que no existe no revela nada, y uno mal formado se rechaza antes', async () => {
+      const token = await signIn();
+
+      const missing = await preview(token, 'R7KQ2MXH').expect(404);
+      expect(missing.body.error.code).toBe('INVITATION_NOT_FOUND');
+
+      const malformed = await preview(token, 'no-vale').expect(400);
+      expect(malformed.body.error.code).toBe('VALIDATION_ERROR');
+    });
+
+    it('sin sesión no se mira una invitación: entrar a una junta abre un pagaré', async () => {
+      await http().get('/v1/invitations/R7KQ2MXH').expect(401);
+    });
   });
 
   /** Un token para un usuario que ya existe en la base: se le pone un correo y se entra con él. */

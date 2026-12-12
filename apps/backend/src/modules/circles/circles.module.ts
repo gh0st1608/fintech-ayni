@@ -106,6 +106,11 @@ import {
   ListCircleInvitationsUseCase,
   RevokeCircleInvitationUseCase,
 } from './application/use-cases/circle-invitations.use-cases';
+import {
+  AcceptCircleInvitationUseCase,
+  DeclineCircleInvitationUseCase,
+  PreviewCircleInvitationUseCase,
+} from './application/use-cases/circle-invitation-entry.use-cases';
 import { ListMyCirclesUseCase } from './application/use-cases/list-my-circles.use-case';
 import { SettleMemberDebtUseCase } from './application/use-cases/settle-member-debt.use-case';
 import { ListRecommendedCirclesUseCase } from './application/use-cases/list-recommended-circles.use-case';
@@ -139,6 +144,7 @@ import { TypeOrmCircleInvitationsRepository } from './infrastructure/persistence
 import { TypeOrmCircleRepository } from './infrastructure/persistence/typeorm/typeorm-circle.repository';
 import { TypeOrmMemberDebts } from './infrastructure/persistence/typeorm/typeorm-member-debts.repository';
 import { CircleInvitationsController } from './presentation/http/controllers/circle-invitations.controller';
+import { InvitationsController } from './presentation/http/controllers/invitations.controller';
 import { CirclesController } from './presentation/http/controllers/circles.controller';
 import { MyCirclesController } from './presentation/http/controllers/my-circles.controller';
 
@@ -160,6 +166,7 @@ import { MyCirclesController } from './presentation/http/controllers/my-circles.
   controllers: [
     CirclesController,
     CircleInvitationsController,
+    InvitationsController,
     MyCirclesController,
     MyPaymentsController,
     MercadoPagoWebhookController,
@@ -188,6 +195,9 @@ import { MyCirclesController } from './presentation/http/controllers/my-circles.
     IssueCircleInvitationUseCase,
     ListCircleInvitationsUseCase,
     RevokeCircleInvitationUseCase,
+    PreviewCircleInvitationUseCase,
+    AcceptCircleInvitationUseCase,
+    DeclineCircleInvitationUseCase,
     TypeOrmCircleInvitationsRepository,
     { provide: CIRCLE_INVITATIONS, useExisting: TypeOrmCircleInvitationsRepository },
     ListMyCirclesUseCase,

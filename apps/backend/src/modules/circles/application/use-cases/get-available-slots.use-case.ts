@@ -12,16 +12,12 @@ import { CLOCK, type ClockPort } from '../../../../shared/application/ports/cloc
 import { LocalDate } from '../../../../shared/domain/value-objects/local-date';
 import { type Money } from '../../../../shared/domain/value-objects/money';
 import { NotFoundError, ValidationError } from '../../../../shared/errors/app-error';
-import {
-  AlreadyMemberError,
-  type Circle,
-  CircleAlreadyStartedError,
-} from '../../domain/entities/circle';
+import { AlreadyMemberError, CircleAlreadyStartedError } from '../../domain/entities/circle';
 import {
   SLOT_PRICING_RESOLVER,
   type SlotPricingResolverPort,
 } from '../../../parameters/application/slot-pricing-resolver';
-import { type SlotPricing, type SlotQuote } from '../../domain/services/slot-pricing';
+import { type SlotQuote } from '../../domain/services/slot-pricing';
 import { nextStart } from '../../domain/services/circle-start';
 import { assertSupportedByClient, requestedCadence } from '../../domain/services/client-capability';
 import { Cadence, type CadenceId } from '../../domain/value-objects/cadence';
@@ -32,7 +28,7 @@ import {
   DEFAULT_CIRCLE_VISIBILITY,
   isDiscoverable,
 } from '../../domain/value-objects/circle-visibility';
-import { openVacancies } from '../../domain/services/vacancy';
+import { openVacancies, regularSlots } from '../../domain/services/vacancy';
 import { CircleTerms } from '../../domain/value-objects/circle-terms';
 import { CIRCLE_REPOSITORY, type CircleRepositoryPort } from '../ports/circle-repository.port';
 import { JOIN_ELIGIBILITY, type JoinEligibilityPort } from '../ports/join-eligibility.port';
@@ -302,7 +298,7 @@ export class GetAvailableSlotsUseCase {
         terms: circle.terms,
         ...NAMED_MATCH,
         visibility: circle.visibility,
-        slots: this.regularSlots(circle, pricing),
+        slots: regularSlots(circle, pricing),
       };
     }
     const { dueDay } = await this.cycleSettings.current();
@@ -324,13 +320,5 @@ export class GetAvailableSlotsUseCase {
             };
       }),
     };
-  }
-
-  /** Recibe las reglas en lugar de pedirlas: así sigue siendo una función del estado que le dan. */
-  private regularSlots(circle: Circle, pricing: SlotPricing): Omit<AvailableSlot, 'restriction'>[] {
-    return pricing.quoteAll(circle.terms).map((quote) => ({
-      ...quote,
-      available: !circle.isTaken(quote.position),
-    }));
   }
 }

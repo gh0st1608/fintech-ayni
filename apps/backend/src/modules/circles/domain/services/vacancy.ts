@@ -40,6 +40,26 @@ export function openVacancies(circle: Circle, today: LocalDate, dueDay: number):
   });
 }
 
+/** Un turno cotizado, con si alguien lo ocupa ya. */
+export interface QuotedSlot extends SlotQuote {
+  available: boolean;
+}
+
+/**
+ * Los turnos de un círculo que **no empezó**, cotizados, con los que siguen libres.
+ *
+ * Vive aquí y no en el caso de uso que cotiza porque lo necesitan dos caminos: los turnos que se
+ * ofrecen al elegir una junta (COPAYNI-30) y los que se le muestran a quien abre una invitación
+ * (COPAYNI-162). Son la misma cotización y tienen que seguir siéndolo: dos copias darían un
+ * precio distinto en la pantalla de la invitación que en la de la unión, sobre el mismo turno.
+ */
+export function regularSlots(circle: Circle, pricing: SlotPricing): QuotedSlot[] {
+  return pricing.quoteAll(circle.terms).map((quote) => ({
+    ...quote,
+    available: !circle.isTaken(quote.position),
+  }));
+}
+
 /**
  * Precio del slot para unirse hoy: el normal en un círculo que no empezó, o el de la vacante con
  * su puesta al día en uno en curso. Rechaza un turno ocupado (SLOT_TAKEN) y una vacante cuyo

@@ -22,10 +22,12 @@ const STARTS_ON = '2027-03-01';
  *    respondería invitaciones sin fecha de vencimiento.
  * 2. Que el código repetido lo rechaza el índice único de la base, que es el único sitio donde
  *    dos peticiones simultáneas se pueden cruzar de verdad.
- * 3. Que anular es **condicional en la propia escritura**: una invitación ya aceptada no se
- *    anula, y eso lo decide el `WHERE` del UPDATE, no una lectura previa.
+ * 3. Que los tres desenlaces son **condicionales en la propia escritura**: una invitación ya
+ *    aceptada no se anula, y dos personas con el mismo código no entran las dos. Lo decide el
+ *    `WHERE` del UPDATE, no una lectura previa, porque es el único sitio donde dos peticiones
+ *    simultáneas se cruzan de verdad.
  */
-describe('TypeOrmCircleInvitationsRepository (COPAYNI-161)', () => {
+describe('TypeOrmCircleInvitationsRepository (COPAYNI-161, COPAYNI-162)', () => {
   let dataSource: DataSource;
   let repository: TypeOrmCircleInvitationsRepository;
   let circleId: string;
@@ -143,12 +145,8 @@ describe('TypeOrmCircleInvitationsRepository (COPAYNI-161)', () => {
   it('una invitación ya aceptada no se anula: lo impide el WHERE del UPDATE', async () => {
     const invitation = await issue('Cuñado');
     const invitado = await insertTestUser(dataSource);
-    // Se acepta por SQL porque consumirla es COPAYNI-162 y este puerto todavía no la escribe.
-    await dataSource.query(
-      'UPDATE circle_invitations SET accepted_by = $1, accepted_at = now() WHERE id = $2',
-      [invitado, invitation.id],
-    );
 
+    expect(await repository.accept(invitation.id, invitado, new Date())).toBe(true);
     expect(await repository.revoke(invitation.id, new Date())).toBe(false);
 
     const read = await repository.byId(circleId, invitation.id);
@@ -156,10 +154,78 @@ describe('TypeOrmCircleInvitationsRepository (COPAYNI-161)', () => {
     expect(read!.acceptedBy).toBe(invitado);
   });
 
+  /*
+   * La escritura que impide que un enlace reenviado meta a dos personas (COPAYNI-162). Es el
+   * `WHERE` y no una lectura previa: dos peticiones simultáneas leen las dos la misma fila
+   * pendiente, y solo una la escribe.
+   */
+  it('consumirla funciona una vez: la segunda persona con el mismo código se queda fuera', async () => {
+    const invitation = await issue('Rosa');
+    const rosa = await insertTestUser(dataSource);
+    const ana = await insertTestUser(dataSource);
+
+    expect(await repository.accept(invitation.id, rosa, new Date())).toBe(true);
+    expect(await repository.accept(invitation.id, ana, new Date())).toBe(false);
+
+    expect((await repository.byId(circleId, invitation.id))!.acceptedBy).toBe(rosa);
+  });
+
+  /*
+   * Soltarla es lo que cumple el criterio de «se me lleva a verificar la identidad y la
+   * invitación sigue válida al volver»: se consume antes de unirse, así que una unión que falla
+   * tiene que devolverla a pendiente.
+   */
+  it('soltar la aceptación la devuelve a pendiente, y solo la suelta quien la consumió', async () => {
+    const invitation = await issue('Tío');
+    const rosa = await insertTestUser(dataSource);
+    const ana = await insertTestUser(dataSource);
+    await repository.accept(invitation.id, rosa, new Date());
+
+    // Una llamada tardía de otra persona no suelta la aceptación ajena.
+    await repository.releaseAcceptance(invitation.id, ana);
+    expect((await repository.byId(circleId, invitation.id))!.acceptedBy).toBe(rosa);
+
+    await repository.releaseAcceptance(invitation.id, rosa);
+    const read = await repository.byId(circleId, invitation.id);
+    expect(read!.acceptedBy).toBeNull();
+    expect(read!.statusOn(LocalDate.parse('2027-02-01'))).toBe('pending');
+  });
+
+  it('rechazarla la deja sin servir, y guarda cuándo y no quién', async () => {
+    const invitation = await issue('Hermana');
+
+    expect(await repository.decline(invitation.id, new Date())).toBe(true);
+    expect(await repository.decline(invitation.id, new Date())).toBe(false);
+
+    const read = await repository.byId(circleId, invitation.id);
+    expect(read!.statusOn(LocalDate.parse('2027-02-01'))).toBe('declined');
+    expect(read!.declinedAt).not.toBeNull();
+    expect(read!.acceptedBy).toBeNull();
+  });
+
+  /*
+   * El desenlace es excluyente, y lo garantiza la restricción de la tabla: rechazada y anulada a
+   * la vez no significa nada. Las tres escrituras comparten la condición, así que basta
+   * comprobar que la tercera cierra las otras dos.
+   */
+  it('una invitación rechazada no se anula ni se consume', async () => {
+    const invitation = await issue('Sobrino');
+    const invitado = await insertTestUser(dataSource);
+    await repository.decline(invitation.id, new Date());
+
+    expect(await repository.revoke(invitation.id, new Date())).toBe(false);
+    expect(await repository.accept(invitation.id, invitado, new Date())).toBe(false);
+  });
+
   it('un identificador que no es un uuid se responde sin consultar', async () => {
+    const invitado = await insertTestUser(dataSource);
     expect(await repository.byId(circleId, 'no-soy-un-uuid')).toBeNull();
     expect(await repository.ofCircle('no-soy-un-uuid')).toEqual([]);
     expect(await repository.revoke('no-soy-un-uuid', new Date())).toBe(false);
+    expect(await repository.decline('no-soy-un-uuid', new Date())).toBe(false);
+    expect(await repository.accept('no-soy-un-uuid', invitado, new Date())).toBe(false);
+    // Ni con un invitado que no es un uuid, que llegaría de un token manipulado.
+    expect(await repository.accept(randomUUID(), 'no-soy-un-uuid', new Date())).toBe(false);
     // El código no es un uuid: se consulta igual, y simplemente no existe.
     expect(await repository.byCode('ZZZZZZZZ')).toBeNull();
   });

@@ -33,4 +33,26 @@ export interface CircleInvitationsPort {
    * ya ocurrida y dejaría a alguien dentro de la junta con su invitación marcada como anulada.
    */
   revoke(invitationId: string, at: Date): Promise<boolean>;
+  /**
+   * La consume para esa persona **solo si sigue pendiente**, y dice si lo consiguió (COPAYNI-162).
+   *
+   * Condicional en la escritura y no un `save`, por lo mismo que `revoke`: es la única forma de
+   * que dos personas con el mismo enlace reenviado no entren las dos. Quien pierde recibe
+   * `false`, y eso ocurre **antes** de que se le haya unido a nada.
+   */
+  accept(invitationId: string, userId: string, at: Date): Promise<boolean>;
+  /**
+   * Devuelve a pendiente una invitación que esta persona consumió pero no llegó a usar.
+   *
+   * Existe porque consumir va **antes** de unirse: es lo que impide que un enlace reenviado meta a
+   * dos personas. Si la unión falla después —no tiene la identidad verificada, la cuota no le cabe
+   * en el límite, otro tomó el turno—, la invitación tiene que volver a servir, que es lo que
+   * promete el criterio de «se me lleva a verificarla y la invitación sigue válida al volver».
+   *
+   * Solo suelta la que consumió **esta** persona: así una llamada tardía no puede soltar la
+   * aceptación de otro.
+   */
+  releaseAcceptance(invitationId: string, userId: string): Promise<void>;
+  /** La rechaza quien la recibió, **solo si sigue pendiente**, y dice si lo consiguió. */
+  decline(invitationId: string, at: Date): Promise<boolean>;
 }

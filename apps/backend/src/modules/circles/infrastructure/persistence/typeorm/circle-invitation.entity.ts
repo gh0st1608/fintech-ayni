@@ -35,4 +35,8 @@ export class CircleInvitationEntity {
 
   @Column('timestamptz', { name: 'accepted_at', nullable: true })
   acceptedAt!: Date | null;
+
+  /** Cuándo la rechazó quien la recibió (COPAYNI-162): la fecha, sin quién. */
+  @Column('timestamptz', { name: 'declined_at', nullable: true })
+  declinedAt!: Date | null;
 }

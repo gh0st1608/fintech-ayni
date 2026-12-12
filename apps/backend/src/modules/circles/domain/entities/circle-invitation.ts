@@ -4,12 +4,12 @@ import { ConflictError, DomainError } from '../../../../shared/errors/app-error'
 /**
  * Por qué una invitación no se puede usar (COPAYNI-161, COPAYNI-162).
  *
- * Son los tres motivos que dependen de la invitación. El cuarto estado de la maqueta 4b de D17
- * —«la junta ya no tiene turnos libres»— **no** está aquí a propósito: no es una propiedad de la
+ * Son los cuatro motivos que dependen de la invitación. El estado de la maqueta 4b de D17 que no
+ * está aquí —«la junta ya no tiene turnos libres»— falta a propósito: no es una propiedad de la
  * invitación sino de la junta, y puede cambiar entre que se mira y se acepta. Lo decide quien
  * tiene la junta delante, no este agregado.
  */
-export const INVITATION_BLOCKERS = ['already_used', 'revoked', 'expired'] as const;
+export const INVITATION_BLOCKERS = ['already_used', 'revoked', 'declined', 'expired'] as const;
 export type InvitationBlocker = (typeof INVITATION_BLOCKERS)[number];
 
 /**
@@ -19,7 +19,13 @@ export type InvitationBlocker = (typeof INVITATION_BLOCKERS)[number];
  * Guardarlo obligaría a un proceso que recorriera la tabla para caducarlas, y entre una pasada y
  * la siguiente habría invitaciones vencidas que la fila diría que siguen vivas.
  */
-export const INVITATION_STATUSES = ['pending', 'accepted', 'revoked', 'expired'] as const;
+export const INVITATION_STATUSES = [
+  'pending',
+  'accepted',
+  'revoked',
+  'declined',
+  'expired',
+] as const;
 export type InvitationStatus = (typeof INVITATION_STATUSES)[number];
 
 export class InvitationNotUsableError extends ConflictError {
@@ -56,6 +62,16 @@ export interface CircleInvitationProps {
   revokedAt?: Date | null;
   acceptedBy?: string | null;
   acceptedAt?: Date | null;
+  /**
+   * Cuándo la rechazó quien la recibió (COPAYNI-162).
+   *
+   * **La fecha sola, sin quién.** Un criterio de la historia es que rechazar no deje nada
+   * registrado contra quien rechaza, y guardar su identificador sería justo eso: una fila que
+   * dice «esta persona dijo no», consultable para siempre. Quien invitó no la necesita —ya sabe a
+   * quién le mandó cada enlace, por el nombre que él mismo escribió— y con la fecha su pantalla
+   * ya puede decir «el hermano lo rechazó el martes».
+   */
+  declinedAt?: Date | null;
 }
 
 /**
@@ -84,6 +100,7 @@ export class CircleInvitation {
     readonly revokedAt: Date | null,
     readonly acceptedBy: string | null,
     readonly acceptedAt: Date | null,
+    readonly declinedAt: Date | null,
   ) {}
 
   /** Emite una invitación nueva. El código ya viene generado: su unicidad la decide quien guarda. */
@@ -115,6 +132,7 @@ export class CircleInvitation {
       props.revokedAt ?? null,
       props.acceptedBy ?? null,
       props.acceptedAt ?? null,
+      props.declinedAt ?? null,
     );
   }
 
@@ -128,6 +146,7 @@ export class CircleInvitation {
   blockerOn(today: LocalDate): InvitationBlocker | null {
     if (this.acceptedAt) return 'already_used';
     if (this.revokedAt) return 'revoked';
+    if (this.declinedAt) return 'declined';
     if (today.isAfter(this.expiresOn)) return 'expired';
     return null;
   }
@@ -140,8 +159,14 @@ export class CircleInvitation {
     const blocker = this.blockerOn(today);
     if (blocker === 'already_used') return 'accepted';
     if (blocker === 'revoked') return 'revoked';
+    if (blocker === 'declined') return 'declined';
     if (blocker === 'expired') return 'expired';
     return 'pending';
+  }
+
+  /** Si la aceptó esta persona: su reintento no es el reenvío de otro (COPAYNI-162). */
+  wasAcceptedBy(userId: string): boolean {
+    return this.acceptedBy === userId;
   }
 
   /**
@@ -154,27 +179,48 @@ export class CircleInvitation {
    */
   revoke(at: Date, today: LocalDate): CircleInvitation {
     const blocker = this.blockerOn(today);
-    if (blocker === 'already_used' || blocker === 'revoked') {
+    if (blocker === 'already_used' || blocker === 'revoked' || blocker === 'declined') {
       throw new InvitationNotUsableError(blocker);
     }
-    return new CircleInvitation(
-      this.id,
-      this.circleId,
-      this.code,
-      this.label,
-      this.invitedBy,
-      this.createdAt,
-      this.expiresOn,
-      at,
-      null,
-      null,
-    );
+    return this.outcome({ revokedAt: at });
   }
 
   /** La consume quien entra con ella (COPAYNI-162). Quien guarda hace que sea una sola vez. */
   accept(userId: string, at: Date, today: LocalDate): CircleInvitation {
     const blocker = this.blockerOn(today);
     if (blocker) throw new InvitationNotUsableError(blocker);
+    return this.outcome({ acceptedBy: userId, acceptedAt: at });
+  }
+
+  /**
+   * La rechaza quien la recibió (COPAYNI-162): deja de servir y quien invitó lo ve.
+   *
+   * Rechazar una vencida se admite, igual que anularla, y su motivo pasa a ser el rechazo: la
+   * persona contestó, y «dijo que no» describe mejor lo que pasó que «se le pasó el plazo». Lo
+   * que no se admite es rechazar lo que ya terminó de otra forma, porque eso no es contestar.
+   *
+   * No recibe al que rechaza, y no es un olvido: lo que se guarda es la fecha. Ver `declinedAt`.
+   */
+  decline(at: Date, today: LocalDate): CircleInvitation {
+    const blocker = this.blockerOn(today);
+    if (blocker === 'already_used' || blocker === 'revoked' || blocker === 'declined') {
+      throw new InvitationNotUsableError(blocker);
+    }
+    return this.outcome({ declinedAt: at });
+  }
+
+  /**
+   * La misma invitación con un desenlace, que es excluyente: anulada, aceptada o rechazada.
+   *
+   * Excluyente de verdad, y por eso cada desenlace parte de los tres en blanco en lugar de
+   * conservar lo que hubiera: la tabla lo exige con una restricción, y dejar que uno arrastrara
+   * otro daría una fila que la base no acepta y un agregado que dice dos cosas a la vez.
+   */
+  private outcome(
+    outcome: Partial<
+      Pick<CircleInvitationProps, 'revokedAt' | 'acceptedBy' | 'acceptedAt' | 'declinedAt'>
+    >,
+  ): CircleInvitation {
     return new CircleInvitation(
       this.id,
       this.circleId,
@@ -183,9 +229,10 @@ export class CircleInvitation {
       this.invitedBy,
       this.createdAt,
       this.expiresOn,
-      null,
-      userId,
-      at,
+      outcome.revokedAt ?? null,
+      outcome.acceptedBy ?? null,
+      outcome.acceptedAt ?? null,
+      outcome.declinedAt ?? null,
     );
   }
 }

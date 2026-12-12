@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, type Repository } from 'typeorm';
+import { type QueryDeepPartialEntity } from 'typeorm/query-builder/QueryPartialEntity';
 
 import { LocalDate } from '../../../../../shared/domain/value-objects/local-date';
 import {
@@ -32,6 +33,7 @@ function toInvitation(row: InvitationRow): CircleInvitation {
     revokedAt: row.revokedAt,
     acceptedBy: row.acceptedBy,
     acceptedAt: row.acceptedAt,
+    declinedAt: row.declinedAt,
   });
 }
 
@@ -61,6 +63,7 @@ export class TypeOrmCircleInvitationsRepository implements CircleInvitationsPort
         revokedAt: null,
         acceptedBy: null,
         acceptedAt: null,
+        declinedAt: null,
       });
     } catch (error) {
       /*
@@ -92,10 +95,47 @@ export class TypeOrmCircleInvitationsRepository implements CircleInvitationsPort
   }
 
   async revoke(invitationId: string, at: Date): Promise<boolean> {
+    return this.ifPending(invitationId, { revokedAt: at });
+  }
+
+  async accept(invitationId: string, userId: string, at: Date): Promise<boolean> {
+    if (!isUuid(userId)) return false;
+    return this.ifPending(invitationId, { acceptedBy: userId, acceptedAt: at });
+  }
+
+  async releaseAcceptance(invitationId: string, userId: string): Promise<void> {
+    if (!isUuid(invitationId) || !isUuid(userId)) return;
+    await this.invitations.update(
+      { id: invitationId, acceptedBy: userId },
+      { acceptedBy: null, acceptedAt: null },
+    );
+  }
+
+  async decline(invitationId: string, at: Date): Promise<boolean> {
+    return this.ifPending(invitationId, { declinedAt: at });
+  }
+
+  /**
+   * Escribe el desenlace **solo si la invitación sigue pendiente**, y dice si lo consiguió.
+   *
+   * Las tres salidas comparten la condición, y comparten el código por eso y no por brevedad: lo
+   * que hace segura cada una es que los otros dos desenlaces sigan vacíos en el momento de
+   * escribir, y tres copias de ese `WHERE` serían tres sitios donde olvidarse de uno. Olvidarlo
+   * en `accept` dejaría entrar a dos personas con el mismo enlace reenviado.
+   */
+  private async ifPending(
+    invitationId: string,
+    outcome: QueryDeepPartialEntity<CircleInvitationEntity>,
+  ): Promise<boolean> {
     if (!isUuid(invitationId)) return false;
     const result = await this.invitations.update(
-      { id: invitationId, revokedAt: IsNull(), acceptedAt: IsNull() },
-      { revokedAt: at },
+      {
+        id: invitationId,
+        revokedAt: IsNull(),
+        acceptedAt: IsNull(),
+        declinedAt: IsNull(),
+      },
+      outcome,
     );
     return (result.affected ?? 0) > 0;
   }
@@ -107,7 +147,8 @@ export class TypeOrmCircleInvitationsRepository implements CircleInvitationsPort
   ): Promise<InvitationRow[]> {
     const rows = await this.invitations.query<Record<string, unknown>[]>(
       `SELECT i.id, i.circle_id, i.code, i.label, i.invited_by, i.created_at, i.revoked_at,
-              i.accepted_by, i.accepted_at, to_char(c.starts_on, 'YYYY-MM-DD') AS expires_on
+              i.accepted_by, i.accepted_at, i.declined_at,
+              to_char(c.starts_on, 'YYYY-MM-DD') AS expires_on
          FROM circle_invitations i
          JOIN circles c ON c.id = i.circle_id
         WHERE ${where}
@@ -124,6 +165,7 @@ export class TypeOrmCircleInvitationsRepository implements CircleInvitationsPort
       revokedAt: (row.revoked_at as Date | null) ?? null,
       acceptedBy: (row.accepted_by as string | null) ?? null,
       acceptedAt: (row.accepted_at as Date | null) ?? null,
+      declinedAt: (row.declined_at as Date | null) ?? null,
       expiresOn: row.expires_on as string,
     }));
   }
