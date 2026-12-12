@@ -1,0 +1,755 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>D17 · Juntas privadas por invitación — propuesta de diseño</title>
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600&family=Inter:wght@400;500;600&display=swap"
+    />
+    <link rel="stylesheet" href="propuestas.css" />
+  </head>
+  <body>
+    <main class="page">
+      <h1>D17 · Juntas privadas por invitación</h1>
+      <p class="lede">
+        Propuesta de diseño para la épica <strong>COPAYNI-151</strong>, que cubre el «pendiente de
+        diseño» de <strong>COPAYNI-161</strong> (crear una junta privada e invitar) y
+        <strong>COPAYNI-162</strong> (entrar con la invitación). El backend ya tiene la visibilidad
+        en el dominio y la persistencia (COPAYNI-160) y cerrados los caminos por los que una junta
+        privada se filtraba (COPAYNI-164). Tokens de <code>tokens.ts</code>, tipografía
+        <strong>Outfit</strong>, vocabulario de <a href="m4-tono-y-terminologia.md">M4</a>.
+      </p>
+
+      <h2>1 · Qué hay hoy</h2>
+      <p>
+        Unirse a una junta son siete pasos (<a href="ayni-peru/pantallas.md">§3 de pantallas</a>):
+        servicio, frecuencia, monto, cuota, turno, método de cobro y confirmar. No hay en ninguno
+        una elección de «con quién»: el servidor empareja con la junta abierta más antigua que
+        coincida, y si no hay ninguna abre una nueva. Desde COPAYNI-152 la intención se declara
+        (<code>join</code> u <code>originate</code>), pero eso no se ve en pantalla.
+      </p>
+      <p>
+        Del lado del dominio ya está todo lo que una junta privada necesita para existir: la
+        columna de visibilidad, el filtro de descubrimiento en <code>joinable()</code> y la puerta
+        <code>Circle.isReachableBy()</code> para quien la nombra por su identificador. Lo que no
+        existe es el <strong>mecanismo de invitación</strong>, y ahí hay tres hechos medidos que
+        conviene saber antes de diseñar:
+      </p>
+      <table>
+        <thead>
+          <tr><th>Qué se suponía reutilizable</th><th>Qué hay de verdad</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>La infraestructura de referidos (COPAYNI-7)</td>
+            <td>
+              <strong>Reutilizable a medias.</strong> Sirven los tres puertos de dispositivo
+              —<code>SharePort</code> (hoja nativa), <code>ClipboardPort</code> y
+              <code>PendingReferralPort</code> (un código que sobrevive al cierre de la app hasta
+              que la persona inicia sesión)— y sirve el alfabeto de
+              <a href="../../apps/backend/src/modules/referrals/domain/referral-code.ts">
+                <code>ReferralCode</code></a>: 8 caracteres sin 0, O, 1, I ni L, pensados para
+              dictarse por teléfono. No sirve la <em>semántica</em>: un referido invita a la app, no
+              a una junta concreta, y el código pendiente guarda uno solo sin junta asociada.
+            </td>
+          </tr>
+          <tr>
+            <td>Los enlaces profundos</td>
+            <td>
+              <strong>No existen.</strong> <code>app.json</code> declara el esquema
+              <code>ayni://</code> y nada más: sin <code>ios.associatedDomains</code>, sin
+              <code>android.intentFilters</code>, sin <code>apple-app-site-association</code> ni
+              <code>assetlinks.json</code>. Y no hay <em>ningún</em> manejo de enlace entrante en la
+              app: <code>Linking</code> solo se usa para <em>salir</em> (ayuda, ajustes, WhatsApp).
+              <code>CapturePendingReferralUseCase</code> existe y <strong>nadie lo llama</strong>:
+              hoy un código solo se puede teclear a mano.
+            </td>
+          </tr>
+          <tr>
+            <td>El perfil para tomar un turno</td>
+            <td>
+              La regla de confianza no distingue pública de privada. Ver §2: es el bloqueo real de
+              la épica.
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <p class="muted">
+        Consecuencia para la estimación de COPAYNI-162: «abrir una invitación desde el enlace, con
+        la app instalada o no» no es integrar algo que ya está, es construir los
+        <em>universal links</em> de cero, y eso necesita un dominio servido con los dos ficheros de
+        asociación — infraestructura, no diseño, y por tanto atado a COPAYNI-12.
+      </p>
+
+      <h2>2 · El bloqueo real: quién puede tomar un turno</h2>
+      <div class="banner err">
+        <div>
+          <strong>Una familia de cuentas nuevas no puede llenar su junta a ninguna duración.</strong>
+          No es una limitación de las juntas cortas: pasa igual con 6, 10 y 12 turnos, que ya están
+          en producción.
+        </div>
+      </div>
+      <p>
+        La regla de confianza (<code>slotRestriction</code>, COPAYNI-60) pide por tipo de turno:
+        <strong>el de retorno</strong> (los últimos) identidad verificada; <strong>los
+        intermedios</strong> identidad <em>más ingreso declarado</em>; <strong>los rápidos</strong>
+        (los primeros) al menos una junta terminada. Y «declarar ingreso» no es escribir una cifra:
+        es <strong>subir un documento de ingresos</strong>
+        (<a href="../../apps/backend/src/modules/documents/application/documents.use-cases.ts"><code>documents.use-cases.ts</code></a>).
+      </p>
+      <p>
+        Medido con <code>SlotPricing</code> y <code>slotRestriction</code> reales, con las
+        proporciones de prueba (25 % rápidos, 25 % de retorno):
+      </p>
+      <table>
+        <thead>
+          <tr>
+            <th>Turnos</th><th>Reparto</th>
+            <th>Turnos que puede tomar una cuenta con <em>solo identidad</em></th>
+            <th>Con ingreso declarado</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td>2</td><td>1 rápido · 1 retorno</td><td><strong>1</strong></td><td>1</td></tr>
+          <tr><td>3</td><td>1 · 1</td><td><strong>1</strong></td><td>2</td></tr>
+          <tr><td>4</td><td>1 · 1</td><td><strong>1</strong></td><td>3</td></tr>
+          <tr><td>5</td><td>1 · 1</td><td><strong>1</strong></td><td>4</td></tr>
+          <tr><td>6</td><td>1 · 1</td><td><strong>1</strong></td><td>5</td></tr>
+          <tr><td>8</td><td>2 · 2</td><td><strong>2</strong></td><td>6</td></tr>
+          <tr><td>10</td><td>2 · 2</td><td><strong>2</strong></td><td>8</td></tr>
+          <tr><td>12</td><td>3 · 3</td><td><strong>3</strong></td><td>9</td></tr>
+        </tbody>
+      </table>
+      <p>
+        Una familia de tres personas recién verificadas necesita tres turnos tomables y, a
+        cualquier duración ofrecida, solo hay uno. La épica entrega entonces pantallas que mueren en
+        el segundo miembro: el primero entra y los demás ven «todavía no puedes tomar ese tipo de
+        turno» sin que nada de la invitación lo anticipe.
+      </p>
+      <p>
+        <strong>Y COPAYNI-163 no lo arregla</strong>, porque relaja otra puerta: la de quién puede
+        <em>abrir</em> una privada. Nadie relaja la de quién puede <em>tomar un turno</em> dentro de
+        ella. El argumento de la épica —«el juicio de la plataforma se sustituye por el del grupo, y
+        la garantía es el parentesco»— aplica con la misma fuerza a las dos, y solo se escribió para
+        una. Es <strong>D17-1</strong>, y mientras no se decida, 161 y 162 se pueden diseñar pero no
+        terminar.
+      </p>
+
+      <h2>3 · Crear una junta privada (COPAYNI-161)</h2>
+      <p>
+        La elección no se llama «pública o privada» en pantalla. Esas son las palabras del dominio y
+        de la API; las de la persona son <strong>con quién</strong>. Decirlo así no es cosmético:
+        hace visible la consecuencia —a una privada nadie se empareja, y solo arranca cuando los
+        tuyos aceptan— que «privada» deja implícita.
+      </p>
+      <div class="gallery">
+        <figure>
+          <div class="phone">
+            <div class="nav">
+              <button class="back" aria-label="Atrás">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0E0E0F" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+              </button>
+              <span class="t-cap muted">Paso 1 de 7</span>
+            </div>
+            <div class="body">
+              <div class="stack sm">
+                <h5 class="t-title sb" style="margin: 0">¿Con quién quieres ahorrar?</h5>
+                <span class="cap">Puedes cambiarlo mientras no hayas confirmado.</span>
+              </div>
+              <div class="stack">
+                <div style="border: 2px solid var(--primary); border-radius: 14px; padding: 16px; background: var(--surface)">
+                  <div style="display: flex; align-items: center; gap: 10px">
+                    <span class="t-body sb" style="flex: 1">Con quien sea</span>
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#3051BB" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+                  </div>
+                  <span class="cap" style="display: block; margin-top: 6px">
+                    Ayni te junta con otras personas que buscan lo mismo. Empieza en cuanto se
+                    llenen los turnos.
+                  </span>
+                </div>
+                <div style="border: 1px solid var(--secondary-300); border-radius: 14px; padding: 16px; background: var(--surface)">
+                  <div style="display: flex; align-items: center; gap: 10px">
+                    <span class="t-body sb" style="flex: 1">Solo con gente que yo invite</span>
+                    <span class="chip" style="background: var(--primary-100); color: var(--primary)">NUEVO</span>
+                  </div>
+                  <span class="cap" style="display: block; margin-top: 6px">
+                    Tú eliges a los miembros. Nadie más puede entrar ni verla, y no empieza hasta
+                    que acepten.
+                  </span>
+                </div>
+              </div>
+              <span class="foot" style="margin-top: auto">
+                En las dos, las cuotas, el pozo y el pagaré funcionan igual.
+              </span>
+              <button class="btn">Continuar</button>
+            </div>
+          </div>
+          <figcaption>
+            3a · Primer paso del flujo de junta, antes de la frecuencia. Va al principio porque la
+            elección cambia lo de abajo: una privada no se empareja, su duración puede ofrecer más
+            opciones (§5) y exige el permiso de originar. Ponerla al final obligaría a recalcular el
+            borrador entero.
+          </figcaption>
+        </figure>
+
+        <figure>
+          <div class="phone">
+            <div class="nav">
+              <button class="back" aria-label="Atrás">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0E0E0F" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+              </button>
+              <span class="t-cap muted">Junta de la familia</span>
+            </div>
+            <div class="body tight">
+              <div class="card-s">
+                <div style="display: flex; align-items: baseline; gap: 8px">
+                  <span class="t-high sb">S/ 6.000</span>
+                  <span class="cap">en 6 turnos</span>
+                </div>
+                <span class="cap" style="display: block; margin-top: 4px">
+                  Cuota de S/ 1.000 al mes · empieza el 1 de junio
+                </span>
+              </div>
+              <div style="display: flex; align-items: center; gap: 8px">
+                <h5 class="t-high sb" style="margin: 0; flex: 1">Invitaciones</h5>
+                <span class="ticket">2 DE 6</span>
+              </div>
+              <div class="stack sm">
+                <div class="row" style="border-bottom: 0; padding: 12px 14px; border: 1px solid var(--secondary-100); border-radius: 12px; background: var(--surface)">
+                  <span class="t-body" style="flex: 1">Mamá</span>
+                  <span class="chip ok">ACEPTÓ</span>
+                </div>
+                <div class="row" style="border-bottom: 0; padding: 12px 14px; border: 1px solid var(--secondary-100); border-radius: 12px; background: var(--surface)">
+                  <div style="flex: 1">
+                    <span class="t-body" style="display: block">Hermano</span>
+                    <span class="foot">Enviada ayer · vence el 1 de junio</span>
+                  </div>
+                  <button style="border: 0; background: transparent" class="t-cap sb" aria-label="Opciones de la invitación a Hermano">Anular</button>
+                </div>
+                <div class="row" style="border-bottom: 0; padding: 12px 14px; border: 1px solid var(--secondary-100); border-radius: 12px; background: var(--surface)">
+                  <div style="flex: 1">
+                    <span class="t-body muted" style="display: block; text-decoration: line-through">Tía Rosa</span>
+                    <span class="foot">Anulada el 3 de mayo</span>
+                  </div>
+                  <button style="border: 0; background: transparent" class="t-cap sb">Reenviar</button>
+                </div>
+              </div>
+              <div class="banner" style="margin-top: 4px">
+                <div>
+                  <span class="t-cap sb" style="display: block">Te quedan 4 turnos libres</span>
+                  <span class="foot">La junta empieza cuando se llenen todos.</span>
+                </div>
+              </div>
+              <button class="btn" style="margin-top: auto">Invitar a alguien</button>
+            </div>
+          </div>
+          <figcaption>
+            3b · Una invitación <strong>por persona</strong>, con el nombre que puso quien invita. No
+            es un detalle: con un enlace único para la junta no se puede anular el de una sola
+            persona —que el ticket exige— ni decir quién aceptó y quién falta, y un enlace reenviado
+            daría entrada a un desconocido, que es justo la fuga que COPAYNI-164 cerró.
+          </figcaption>
+        </figure>
+
+        <figure>
+          <div class="phone">
+            <div class="body" style="padding: 0">
+              <div style="flex: 1"></div>
+              <div class="sheet-wrap" style="flex: 0 0 auto">
+                <div class="sheet">
+                  <span class="grab"></span>
+                  <h5 class="t-high sb" style="margin: 0">Invitar a alguien</h5>
+                  <div class="field">
+                    <span class="t-cap sb">¿A quién invitas?</span>
+                    <span class="input focus"><span class="t-body">Hermano</span></span>
+                    <span class="t-foot muted">
+                      Solo lo verás tú, para saber quién aceptó. Puedes poner un apodo.
+                    </span>
+                  </div>
+                  <div class="card-s" style="background: var(--secondary-100); border: 0">
+                    <span class="t-cap sb" style="display: block">Se enviará esto</span>
+                    <span class="cap" style="display: block; margin-top: 6px">
+                      «Te invito a mi junta en Ayni: S/ 6.000 en 6 turnos, cuota de S/ 1.000 al mes.
+                      Entra con este enlace.»
+                    </span>
+                    <span class="t-body sb" style="display: block; margin-top: 8px; letter-spacing: 0.08em">
+                      R7KQ2MXH
+                    </span>
+                  </div>
+                  <button class="btn">Compartir</button>
+                  <button class="btn ghost" style="height: 48px">Copiar el enlace</button>
+                  <span class="foot" style="text-align: center">
+                    Vence el 1 de junio, cuando empieza la junta.
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <figcaption>
+            3c · Se comparte por la hoja nativa (<code>SharePort</code>, ya existe). El código de 8
+            caracteres se muestra además del enlace porque en una familia se dicta por teléfono, y
+            el alfabeto de <code>ReferralCode</code> está hecho para eso. «Copiar el enlace» es la
+            salida cuando la hoja nativa no ofrece el canal que la persona usa.
+          </figcaption>
+        </figure>
+      </div>
+
+      <h2>4 · Entrar con la invitación (COPAYNI-162)</h2>
+      <div class="gallery">
+        <figure>
+          <div class="phone">
+            <div class="nav">
+              <span class="t-cap muted">Invitación</span>
+            </div>
+            <div class="body tight">
+              <div class="stack sm">
+                <h5 class="t-title sb" style="margin: 0">Carlos te invita a su junta</h5>
+                <span class="cap">Mira las condiciones antes de aceptar.</span>
+              </div>
+              <div class="card-s">
+                <div class="row">
+                  <span class="t-body" style="flex: 1">Recibes</span>
+                  <span class="t-body sb">S/ 6.000</span>
+                </div>
+                <div class="row">
+                  <span class="t-body" style="flex: 1">Pagas al mes</span>
+                  <span class="t-body sb">S/ 1.120</span>
+                </div>
+                <div class="row">
+                  <span class="t-body" style="flex: 1">Durante</span>
+                  <span class="t-body sb">6 meses</span>
+                </div>
+                <div class="row">
+                  <span class="t-body" style="flex: 1">Tu turno</span>
+                  <span class="t-body sb">El 6.º, el último</span>
+                </div>
+                <div class="row" style="border-bottom: 0">
+                  <span class="t-body" style="flex: 1">Cobras el</span>
+                  <span class="t-body sb">1 de noviembre</span>
+                </div>
+              </div>
+              <span class="foot">
+                La cuota incluye S/ 120 de comisión de administración. Es el único turno que queda
+                libre.
+              </span>
+              <button class="btn" style="margin-top: auto">Aceptar y entrar</button>
+              <button class="btn ghost" style="height: 48px">No, gracias</button>
+            </div>
+          </div>
+          <figcaption>
+            4a · Las condiciones <strong>reales</strong>, no las de la junta en abstracto: el turno
+            que queda y su fecha de cobro, que es lo que cambia el valor de entrar. «Tu turno: el
+            6.º, el último» en vez de «turno 6»: el ordinal solo no dice si cobras pronto o al final.
+            Rechazar no registra nada contra la persona y el originador lo ve en 3b.
+          </figcaption>
+        </figure>
+
+        <figure>
+          <div class="phone">
+            <div class="nav">
+              <span class="t-cap muted">Invitación</span>
+            </div>
+            <div class="body tight">
+              <div class="banner err">
+                <div>
+                  <span class="t-cap sb" style="display: block">Esta invitación ya se usó</span>
+                  <span class="foot">Alguien entró con ella. Pídele otra a Carlos.</span>
+                </div>
+              </div>
+              <div class="banner err">
+                <div>
+                  <span class="t-cap sb" style="display: block">Carlos anuló esta invitación</span>
+                  <span class="foot">Habla con él si crees que fue un error.</span>
+                </div>
+              </div>
+              <div class="banner err">
+                <div>
+                  <span class="t-cap sb" style="display: block">Esta invitación venció el 1 de junio</span>
+                  <span class="foot">La junta ya empezó. Pídele una nueva a Carlos.</span>
+                </div>
+              </div>
+              <div class="banner err">
+                <div>
+                  <span class="t-cap sb" style="display: block">La junta ya no tiene turnos libres</span>
+                  <span class="foot">Se llenó antes de que aceptaras. No te metimos en otra.</span>
+                </div>
+              </div>
+              <div class="card-s" style="background: var(--secondary-100); border: 0; margin-top: 4px">
+                <span class="cap">
+                  Los cuatro dicen <strong>cuál</strong> de las cuatro cosas pasó, y ninguno culpa a
+                  quien invitó ni insinúa que la persona hizo algo mal. El último lo dice explícito
+                  porque la expectativa del producto es al revés: aquí nadie se empareja con otra
+                  junta.
+                </span>
+              </div>
+              <button class="btn ghost" style="margin-top: auto; height: 48px">Ver otras juntas</button>
+            </div>
+          </div>
+          <figcaption>
+            4b · Los cuatro estados de invitación no utilizable, juntos para comparar el tono. En la
+            app es uno por pantalla, con la misma composición: motivo, qué hacer, y una salida que no
+            sea el vacío.
+          </figcaption>
+        </figure>
+
+        <figure>
+          <div class="phone">
+            <div class="nav">
+              <span class="t-cap muted">Invitación</span>
+            </div>
+            <div class="body tight">
+              <div class="stack sm">
+                <h5 class="t-title sb" style="margin: 0">Falta verificar tu identidad</h5>
+                <span class="cap">
+                  La invitación de Carlos te espera. Verificar el DNI toma unos minutos y sirve para
+                  todas tus juntas.
+                </span>
+              </div>
+              <div class="card-s">
+                <div style="display: flex; align-items: center; gap: 10px">
+                  <span class="t-body" style="flex: 1">Verificar mi DNI</span>
+                  <span class="chip" style="background: var(--streak-100); color: var(--streak)">TE FALTA</span>
+                </div>
+              </div>
+              <div class="card-s">
+                <div style="display: flex; align-items: center; gap: 10px">
+                  <span class="t-body" style="flex: 1">Documento de ingresos</span>
+                  <span class="chip" style="background: var(--streak-100); color: var(--streak)">TE FALTA</span>
+                </div>
+                <span class="cap" style="display: block; margin-top: 6px">
+                  Solo si tomas un turno intermedio. El que te guardó Carlos no lo pide.
+                </span>
+              </div>
+              <div class="banner">
+                <div>
+                  <span class="t-cap sb" style="display: block">Tu turno sigue guardado</span>
+                  <span class="foot">
+                    Vuelve cuando termines y entras directo, sin pedir otra invitación.
+                  </span>
+                </div>
+              </div>
+              <button class="btn" style="margin-top: auto">Verificar mi DNI</button>
+              <button class="btn ghost" style="height: 48px">Lo hago después</button>
+            </div>
+          </div>
+          <figcaption>
+            4c · La invitación abre la puerta de <em>esa junta</em>, no de las reglas del producto. La
+            pantalla lo dice sin culpar a quien invitó —que es la reacción natural: «ya le dije que
+            entre»— y sin perder la invitación. El segundo requisito solo aparece cuando el turno
+            libre es intermedio, y por eso depende de <strong>D17-1</strong>.
+          </figcaption>
+        </figure>
+      </div>
+
+      <h2>5 · ¿Se pueden ofrecer juntas de 3, 4 o 5 turnos?</h2>
+      <p>
+        <strong>Sí, y no hay ninguna limitación técnica que lo impida.</strong> Que hoy se ofrezcan
+        <code>4,6,8,10,12</code> en dev y <code>6,10,12</code> en prd
+        (<code>CIRCLE_DURATION_OPTIONS</code>) es una decisión de producto del 2026-12-02, no un
+        límite del sistema. Tres medidas, todas con aserciones vivas en el repositorio:
+      </p>
+      <table>
+        <thead>
+          <tr><th>Qué se temía</th><th>Qué dice el código</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Que la junta no se pueda construir con pocos turnos</td>
+            <td>
+              Lo era, y <strong>se arregló</strong> en COPAYNI-124: el reparto dejaba los dos grupos
+              en cero y todos los turnos quedaban en el tipo que exige ingreso declarado.
+              <a href="../../apps/backend/test/unit/modules/circles/domain/durations-takeable.spec.ts"><code>durations-takeable.spec.ts</code></a>
+              afirma hoy que <strong>toda duración de 2 a 12</strong> deja al menos un turno tomable.
+              El mínimo real es 2, no 4.
+            </td>
+          </tr>
+          <tr>
+            <td>Que la cuota no salga exacta</td>
+            <td>
+              Depende del número, no de su tamaño. Sobre los 235 montos del catálogo de prd
+              (<a href="../../apps/backend/test/unit/modules/circles/domain/divisibility-catalog.spec.ts"><code>divisibility-catalog.spec.ts</code></a>):
+              <strong>4 y 5 turnos admiten los 235 montos</strong> —mejor que 6 y 12, que admiten
+              79— y <strong>3 admite los mismos 79 que 6 y 12</strong>, que ya están en producción.
+              La rejilla es múltiplo de 50.000 = 2⁴ × 5⁵: los turnos hechos solo de 2 y de 5 la
+              dividen siempre; un factor 3, 7, 11 o 13 la desploma.
+            </td>
+          </tr>
+          <tr>
+            <td>Que una junta corta exponga más al fondo de garantía</td>
+            <td>
+              Es al revés. La retención es
+              <code>min(cobertura, tope del pozo, turnos − posición)</code>: el último término es
+              justo lo que la persona debe <em>después</em> de cobrar. Con 3 turnos, quien cobra
+              primero retiene sus <strong>2 cuotas restantes, el 100 % de su deuda</strong>; con 10,
+              retiene 2 de 9. A menos turnos, <strong>más</strong> cubierta queda cada persona.
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <p>
+        El motivo real para acotar la lista es otro y no aplica aquí: en el pool
+        <strong>público</strong>, menos turnos son menos puestos que llenar, y una junta que no se
+        llena no arranca nunca — el problema de densidad de COPAYNI-150. En una junta
+        <strong>privada el grupo ya existe</strong>, así que ese motivo desaparece. Es la misma
+        asimetría sobre la que se construyó la épica.
+      </p>
+      <p>
+        <strong>Propuesta:</strong> en privadas, ofrecer de <strong>3 a 12</strong> turnos,
+        calculados <em>por monto</em> y no filtrando una lista fija —es lo que ya hace
+        <code>installmentOptions</code>—, y dejar la lista pública como está. Con 3 turnos el monto
+        queda restringido a múltiplos de S/ 1.500, y la pantalla debe derivar las duraciones del
+        monto elegido, no al revés. Con 2 turnos no: una junta de dos personas es un préstamo entre
+        dos, y eso cambia el producto y probablemente su marco legal (<strong>D17-6</strong>).
+      </p>
+      <p class="muted">
+        Esto <em>no</em> levanta el bloqueo de §2. Las duraciones cortas son ofrecibles; que una
+        familia entera pueda ocuparlas sigue dependiendo de D17-1.
+      </p>
+
+      <h2>6 · Decisiones que fija la propuesta</h2>
+      <table>
+        <thead><tr><th>#</th><th>Decisión</th><th>Por qué</th></tr></thead>
+        <tbody>
+          <tr>
+            <td>a</td>
+            <td>En pantalla se dice «con quien sea» / «solo con gente que yo invite», no «pública» y «privada»</td>
+            <td>
+              Igual que el glosario de M4: la palabra del dominio no es la de la persona. «Con
+              quién» hace visible la consecuencia —nadie se empareja, no arranca hasta que acepten—
+              que «privada» esconde.
+            </td>
+          </tr>
+          <tr>
+            <td>b</td>
+            <td>La elección es el <strong>primer</strong> paso del flujo de junta</td>
+            <td>
+              Cambia todo lo de abajo: el emparejamiento, el permiso de originar y las duraciones
+              ofrecibles. Al final del flujo obligaría a recalcular el borrador.
+            </td>
+          </tr>
+          <tr>
+            <td>c</td>
+            <td>Una invitación <strong>por persona</strong>, de un solo uso, con nombre puesto por quien invita</td>
+            <td>
+              Es lo que permite anular una sola y mostrar quién aceptó y quién falta, los dos
+              exigidos por COPAYNI-161. Y acota el daño de un enlace reenviado a un turno en lugar
+              de a la junta entera.
+            </td>
+          </tr>
+          <tr>
+            <td>d</td>
+            <td>La invitación <strong>no reserva</strong> el turno; el turno se elige al aceptar</td>
+            <td>
+              Reservar deja que un invitado que no contesta bloquee la junta indefinidamente, y el
+              originador no tiene forma de distinguirlo de uno que va a entrar mañana.
+            </td>
+          </tr>
+          <tr>
+            <td>e</td>
+            <td>Se pueden emitir más invitaciones que turnos libres, con aviso y el número dicho</td>
+            <td>
+              Quien invita conoce a su familia y sabe que dos no van a contestar. Bloquearlo le
+              obliga a adivinar; no decir nada produce el estado «ya no hay turnos» en gente que él
+              invitó. Entran los primeros que acepten, y eso se dice antes de compartir.
+            </td>
+          </tr>
+          <tr>
+            <td>f</td>
+            <td>La invitación vence cuando <strong>empieza la junta</strong></td>
+            <td>
+              Esa fecha ya existe en el dominio (<code>startsOn</code>) y no hay que inventar un
+              plazo. Una invitación a una junta que ya arrancó no significa nada.
+            </td>
+          </tr>
+          <tr>
+            <td>g</td>
+            <td>El enlace lleva además el <strong>código de 8 caracteres</strong> visible</td>
+            <td>
+              Mientras no existan los <em>universal links</em> (§1) el enlace no abre la app a quien
+              no la tiene. El código teclado a mano es el camino que sí funciona hoy, y el alfabeto
+              de <code>ReferralCode</code> ya está pensado para dictarse.
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h2>7 · Textos</h2>
+      <table>
+        <thead><tr><th>Clave</th><th>Español</th></tr></thead>
+        <tbody>
+          <tr><td><code>join.audience.title</code></td><td>¿Con quién quieres ahorrar?</td></tr>
+          <tr><td><code>join.audience.hint</code></td><td>Puedes cambiarlo mientras no hayas confirmado.</td></tr>
+          <tr><td><code>join.audience.anyone</code></td><td>Con quien sea</td></tr>
+          <tr><td><code>join.audience.anyoneHelp</code></td><td>Ayni te junta con otras personas que buscan lo mismo. Empieza en cuanto se llenen los turnos.</td></tr>
+          <tr><td><code>join.audience.invited</code></td><td>Solo con gente que yo invite</td></tr>
+          <tr><td><code>join.audience.invitedHelp</code></td><td>Tú eliges a los miembros. Nadie más puede entrar ni verla, y no empieza hasta que acepten.</td></tr>
+          <tr><td><code>join.audience.sameRules</code></td><td>En las dos, las cuotas, el pozo y el pagaré funcionan igual.</td></tr>
+          <tr><td><code>invitations.title</code></td><td>Invitaciones</td></tr>
+          <tr><td><code>invitations.counter</code></td><td>{{accepted}} de {{turns}}</td></tr>
+          <tr><td><code>invitations.freeTurns</code></td><td>Te quedan {{count}} turnos libres</td></tr>
+          <tr><td><code>invitations.startsWhenFull</code></td><td>La junta empieza cuando se llenen todos.</td></tr>
+          <tr><td><code>invitations.accepted</code></td><td>Aceptó</td></tr>
+          <tr><td><code>invitations.sentOn</code></td><td>Enviada {{when}} · vence el {{date}}</td></tr>
+          <tr><td><code>invitations.revoke</code></td><td>Anular</td></tr>
+          <tr><td><code>invitations.revokedOn</code></td><td>Anulada el {{date}}</td></tr>
+          <tr><td><code>invitations.resend</code></td><td>Reenviar</td></tr>
+          <tr><td><code>invitations.create</code></td><td>Invitar a alguien</td></tr>
+          <tr><td><code>invitations.whoLabel</code></td><td>¿A quién invitas?</td></tr>
+          <tr><td><code>invitations.whoHint</code></td><td>Solo lo verás tú, para saber quién aceptó. Puedes poner un apodo.</td></tr>
+          <tr><td><code>invitations.willSend</code></td><td>Se enviará esto</td></tr>
+          <tr><td><code>invitations.shareMessage</code></td><td>Te invito a mi junta en Ayni: {{payout}} en {{turns}} turnos, cuota de {{installment}} al mes. Entra con este enlace.</td></tr>
+          <tr><td><code>invitations.copyLink</code></td><td>Copiar el enlace</td></tr>
+          <tr><td><code>invitations.expiresOn</code></td><td>Vence el {{date}}, cuando empieza la junta.</td></tr>
+          <tr><td><code>invitations.overInvited</code></td><td>Invitaste a {{invited}} personas para {{turns}} turnos. Entran los primeros que acepten.</td></tr>
+          <tr><td><code>invite.title</code></td><td>{{name}} te invita a su junta</td></tr>
+          <tr><td><code>invite.hint</code></td><td>Mira las condiciones antes de aceptar.</td></tr>
+          <tr><td><code>invite.youReceive</code></td><td>Recibes</td></tr>
+          <tr><td><code>invite.youPay</code></td><td>Pagas al mes</td></tr>
+          <tr><td><code>invite.during</code></td><td>Durante</td></tr>
+          <tr><td><code>invite.yourTurn</code></td><td>Tu turno</td></tr>
+          <tr><td><code>invite.turnLast</code></td><td>El {{ordinal}}.º, el último</td></tr>
+          <tr><td><code>invite.youCollectOn</code></td><td>Cobras el</td></tr>
+          <tr><td><code>invite.onlyTurnLeft</code></td><td>Es el único turno que queda libre.</td></tr>
+          <tr><td><code>invite.accept</code></td><td>Aceptar y entrar</td></tr>
+          <tr><td><code>invite.decline</code></td><td>No, gracias</td></tr>
+          <tr><td><code>invite.used.title</code></td><td>Esta invitación ya se usó</td></tr>
+          <tr><td><code>invite.used.body</code></td><td>Alguien entró con ella. Pídele otra a {{name}}.</td></tr>
+          <tr><td><code>invite.revoked.title</code></td><td>{{name}} anuló esta invitación</td></tr>
+          <tr><td><code>invite.revoked.body</code></td><td>Habla con él si crees que fue un error.</td></tr>
+          <tr><td><code>invite.expired.title</code></td><td>Esta invitación venció el {{date}}</td></tr>
+          <tr><td><code>invite.expired.body</code></td><td>La junta ya empezó. Pídele una nueva a {{name}}.</td></tr>
+          <tr><td><code>invite.full.title</code></td><td>La junta ya no tiene turnos libres</td></tr>
+          <tr><td><code>invite.full.body</code></td><td>Se llenó antes de que aceptaras. No te metimos en otra.</td></tr>
+          <tr><td><code>invite.identity.title</code></td><td>Falta verificar tu identidad</td></tr>
+          <tr><td><code>invite.identity.body</code></td><td>La invitación de {{name}} te espera. Verificar el DNI toma unos minutos y sirve para todas tus juntas.</td></tr>
+          <tr><td><code>invite.identity.held</code></td><td>Tu turno sigue guardado</td></tr>
+          <tr><td><code>invite.identity.heldBody</code></td><td>Vuelve cuando termines y entras directo, sin pedir otra invitación.</td></tr>
+          <tr><td><code>invite.income.hint</code></td><td>Solo si tomas un turno intermedio. El que te guardó {{name}} no lo pide.</td></tr>
+        </tbody>
+      </table>
+      <p class="muted">
+        Las 44 claves van también a <code>en.json</code>: el guardián de i18n exige paridad, y hoy
+        son 849 y 849 sin ninguna suelta.
+      </p>
+
+      <h2>8 · Accesibilidad</h2>
+      <ul>
+        <li>
+          Las dos opciones de 3a son <code>radio</code> con la ayuda asociada por
+          <code>accessibilityHint</code>: la diferencia entre las dos está en el texto de ayuda, así
+          que leer solo los títulos no permite elegir.
+        </li>
+        <li>
+          El estado de cada invitación va en <strong>texto</strong>, no solo en el chip de color ni
+          en el tachado: «Tía Rosa, anulada el 3 de mayo» se lee completo.
+        </li>
+        <li>
+          «Anular» y «Reenviar» llevan etiqueta con el nombre dentro —«Anular la invitación a
+          Hermano»—, porque en una lista de seis todos los botones se llamarían igual.
+        </li>
+        <li>
+          El código de 8 caracteres se anuncia carácter a carácter
+          (<code>accessibilityLabel</code> con los caracteres separados por espacios) y no como una
+          palabra impronunciable.
+        </li>
+        <li>
+          Las cuatro pantallas de 4b tienen rol de alerta y se anuncian al abrirse; el botón de
+          salida recibe el foco, para que la pantalla no sea un callejón.
+        </li>
+        <li>
+          Las filas de condiciones de 4a son pares etiqueta/valor asociados, de modo que se lea
+          «Pagas al mes, 1.120 soles» y no las dos columnas por separado.
+        </li>
+        <li>
+          Todo lo tocable mide 48 px, el <code>MIN_TOUCH_TARGET</code> del sistema; «Anular» dentro
+          de una fila necesita área ampliada porque el texto es pequeño.
+        </li>
+        <li>
+          Contraste: el chip «TE FALTA» usa <code>streak</code> sobre <code>streak100</code>, y el
+          texto secundario <code>neutral600</code>, no <code>neutral500</code>, por el hallazgo que
+          se repite en todas estas propuestas.
+        </li>
+      </ul>
+
+      <h2>9 · Preguntas abiertas</h2>
+      <table>
+        <thead><tr><th>#</th><th>Pregunta</th><th>Para</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><strong>D17-1</strong></td>
+            <td>
+              <strong>Bloqueante.</strong> ¿La regla de confianza se relaja dentro de una junta
+              privada? Medido: una cuenta con solo identidad verificada puede tomar
+              <strong>un solo turno</strong> en juntas de 2 a 6, así que una familia de cuentas
+              nuevas no puede llenar la suya a ninguna duración (§2). El argumento de la épica
+              aplica igual aquí que en COPAYNI-163, que solo relajó quién puede abrir. Sin esta
+              decisión, 161 y 162 entregan pantallas que mueren en el segundo miembro.
+            </td>
+            <td>PO + Riesgo</td>
+          </tr>
+          <tr>
+            <td>D17-2</td>
+            <td>
+              ¿Se ofrecen 3, 4 y 5 turnos en privadas? Técnicamente sí, y 4 y 5 admiten más montos
+              que 6 y 12 (§5). Es decisión de producto, y en privadas el motivo que acotaba la lista
+              —la densidad del pool— no existe.
+            </td>
+            <td>PO</td>
+          </tr>
+          <tr>
+            <td>D17-3</td>
+            <td>
+              Una invitación de un solo uso reenviada la puede consumir la persona equivocada.
+              ¿Basta con que quien invita vea quién aceptó y pueda anular antes, o la aceptación
+              debe atarse a un teléfono que él escriba? Lo segundo es más seguro y mucho más fricción
+              justo en el caso que la épica quiere habilitar.
+            </td>
+            <td>PO + TL</td>
+          </tr>
+          <tr>
+            <td>D17-4</td>
+            <td>
+              ¿Quién paga el dominio y los ficheros de asociación de los <em>universal links</em>?
+              No existen (§1), y sin ellos el enlace no abre la app a quien no la tiene. Atado a
+              COPAYNI-12.
+            </td>
+            <td>TL</td>
+          </tr>
+          <tr>
+            <td>D17-5</td>
+            <td>
+              ¿Puede quien invita <strong>elegir el turno</strong> que le guarda a cada persona? En
+              una familia es lo natural («a mamá el primero»), y choca de frente con la regla de
+              confianza: el primer turno es el que más historial exige.
+            </td>
+            <td>PO</td>
+          </tr>
+          <tr>
+            <td>D17-6</td>
+            <td>
+              ¿Se permiten juntas privadas de <strong>2</strong> turnos? Técnicamente se construyen,
+              pero una junta de dos personas es un préstamo entre dos y eso cambia el producto y
+              quizá su marco legal.
+            </td>
+            <td>PO + Legal</td>
+          </tr>
+          <tr>
+            <td>D17-7</td>
+            <td>
+              ¿Qué pasa con las invitaciones pendientes si quien abrió la junta deja de usar la app?
+              La épica dejó transferir la propiedad fuera de alcance, pero el estado existe desde el
+              primer día.
+            </td>
+            <td>PO</td>
+          </tr>
+        </tbody>
+      </table>
+      <p class="muted">
+        Esta propuesta no está aprobada: fija supuestos explícitos. Lo que D17-1 decida cambia §2,
+        4a y 4c; lo que decida D17-2, el paso de duración y §5.
+      </p>
+    </main>
+  </body>
+</html>
