@@ -282,6 +282,30 @@ describe('LeaveCircleQueueUseCase y GetMyCircleQueueUseCase (COPAYNI-157)', () =
     await expect(leave.execute('ana')).rejects.toThrow(NotFoundError);
   });
 
+  it('la cesta mide con el perfil público aunque la privada esté relajada (COPAYNI-168)', async () => {
+    /*
+     * La relajación de la junta privada se apoya en que el originador elige a los miembros y los
+     * miembros lo conocen. En una cesta no los elige nadie: junta a desconocidos que coincidieron
+     * en condiciones. Por eso la cola pasa `public` escrito, y esta prueba es lo que impide que
+     * alguien lo cambie por «la visibilidad de la junta que va a nacer» sin darse cuenta de que esa
+     * junta no la invitó nadie.
+     */
+    const { useCase, queues } = setup({
+      applicant: { ...ELIGIBLE, incomeDeclared: false },
+      trust: {
+        fastestMinCompletedCircles: { public: 0, private: 0 },
+        lowestFeesRequiresIncome: { public: true, private: false },
+      },
+    });
+
+    // El puesto 3 de 6 es intermedio: el que pide el comprobante de ingresos.
+    await expect(useCase.execute(command('ana', 3))).rejects.toMatchObject({
+      code: 'SLOT_NOT_ALLOWED',
+      details: { reason: 'income_required' },
+    });
+    expect(queues.size).toBe(0);
+  });
+
   it('la cola propia dice cuánto falta, y deja de verse cuando la junta nace', async () => {
     const { useCase, circles, queues, clock } = setup();
     const mine = myQueueUseCase(circles, queues);

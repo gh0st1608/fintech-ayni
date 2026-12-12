@@ -83,7 +83,7 @@ describe('Puntos de lectura de los parámetros (COPAYNI-133, paso 3)', () => {
 
   it('el grupo C solo puede bajar', () => {
     /*
-     * **4 de 38 claves**, y las cuatro están así por un motivo, no por falta de trabajo.
+     * **4 de 41 claves**, y las cuatro están así por un motivo, no por falta de trabajo.
      * Conviene saber cuál antes de bajar este número:
      *
      * - `DEFAULT_CURRENCY` y `BUSINESS_TIME_ZONE` son `editable: false`. Cambiarlas reinterpreta

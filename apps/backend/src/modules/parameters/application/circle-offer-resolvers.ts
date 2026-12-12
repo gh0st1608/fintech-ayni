@@ -86,18 +86,39 @@ export class CircleAssignmentResolver implements CircleAssignmentResolverPort {
 }
 
 /**
- * El umbral de confianza **vigente**. Gobierna qué turno puede tomar alguien al unirse, y lo que
- * ya tomó queda en su membresía: subirlo no revoca ningún turno concedido.
+ * El umbral de confianza **vigente**, uno por visibilidad desde COPAYNI-168. Gobierna qué turno
+ * puede tomar alguien al unirse, y lo que ya tomó queda en su membresía: subirlo no revoca ningún
+ * turno concedido.
+ *
+ * El comprobante de ingresos se guarda como `required | not_required` y no como booleano, igual
+ * que `JOIN_IDENTITY_CHECK`: en el back-office un `true` no dice de qué se está hablando. La
+ * conversión a booleano ocurre aquí y no en el dominio, que es donde debe hablarse de la regla y
+ * no del formato en que se guardó.
  */
 @Injectable()
 export class TrustSettingsResolver implements TrustSettingsResolverPort {
   constructor(@Inject(BUSINESS_PARAMETERS) private readonly parameters: BusinessParametersPort) {}
 
   async current(): Promise<TrustSettings> {
+    const [publicFastest, privateFastest, publicIncome, privateIncome] = await Promise.all([
+      this.parameters.integerOf('TRUST_FASTEST_MIN_COMPLETED_CIRCLES'),
+      this.parameters.integerOf('TRUST_PRIVATE_FASTEST_MIN_COMPLETED_CIRCLES'),
+      this.parameters.valueOf('TRUST_INCOME_CHECK'),
+      this.parameters.valueOf('TRUST_PRIVATE_INCOME_CHECK'),
+    ]);
     return {
-      fastestMinCompletedCircles: await this.parameters.integerOf(
-        'TRUST_FASTEST_MIN_COMPLETED_CIRCLES',
-      ),
+      fastestMinCompletedCircles: { public: publicFastest, private: privateFastest },
+      /*
+       * Cualquier texto que no sea `not_required` **exige** el comprobante. Es el signo seguro del
+       * respaldo: la validación de entorno impone la lista cerrada y vuelve a correr antes de
+       * publicar una versión (COPAYNI-135), así que llegar aquí con otra cosa significa que algo
+       * se saltó las dos puertas, y en ese caso pedir el comprobante es el fallo barato. Con
+       * `=== 'required'` el mismo descuido abriría el turno intermedio a cualquiera.
+       */
+      lowestFeesRequiresIncome: {
+        public: publicIncome !== 'not_required',
+        private: privateIncome !== 'not_required',
+      },
     };
   }
 }

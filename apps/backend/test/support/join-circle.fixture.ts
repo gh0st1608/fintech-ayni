@@ -155,8 +155,17 @@ export const SEED_CAPITAL_SCENARIOS = [
   { name: 'expansión', circles: 20, seed: pen(120_000) },
 ] as const;
 
-/** El valor por defecto de la regla de confianza: Fastest Payout pide 1 círculo completado. */
-export const TEST_TRUST: TrustSettings = { fastestMinCompletedCircles: 1 };
+/**
+ * El valor por defecto de la regla de confianza: Fastest Payout pide 1 círculo completado.
+ *
+ * Los dos perfiles de COPAYNI-168 son **iguales** aquí a propósito, salvo lo que cada prueba
+ * cambie: así una prueba que no habla de visibilidad sigue midiendo lo que medía, y la que sí
+ * habla de ella tiene que declarar la diferencia en lugar de heredarla del fixture.
+ */
+export const TEST_TRUST: TrustSettings = {
+  fastestMinCompletedCircles: { public: 1, private: 1 },
+  lowestFeesRequiresIncome: { public: true, private: true },
+};
 
 /**
  * Los puertos que resuelven la **oferta vigente** (COPAYNI-133, paso 3).
@@ -323,6 +332,8 @@ export function createJoinCircleUseCase(
     installments?: readonly InstallmentRecord[];
     /** Umbrales para originar; por defecto los decididos: 6 cuotas y 1 junta terminada. */
     originator?: Partial<OriginatorSettings>;
+    /** Regla de confianza por tipo de turno; por defecto `TEST_TRUST`, igual en las dos visibilidades. */
+    trust?: TrustSettings;
     currencies?: CurrencySettings;
     agreements?: MembershipAgreementsPort;
   } = {},
@@ -338,7 +349,7 @@ export function createJoinCircleUseCase(
     // La unión necesita la morosidad para el documento que se firma (COPAYNI-119).
     cycleSettingsResolver(),
     historyWith(options.completedCircles ?? 1, options.installments ?? paidInstallmentsBefore(6)),
-    trustResolver(),
+    trustResolver(options.trust),
     originatorResolver(options.originator),
     currenciesResolver(options.currencies),
     new TestClock(options.now ?? JOIN_NOW),
@@ -365,6 +376,8 @@ export function createCircleQueueUseCase(
     completedCircles?: number;
     installments?: readonly InstallmentRecord[];
     originator?: Partial<OriginatorSettings>;
+    /** La cola siempre mide con el perfil público (COPAYNI-168); está para poder comprobarlo. */
+    trust?: TrustSettings;
     currencies?: CurrencySettings;
     agreements?: MembershipAgreementsPort;
     applicantFor?: (userId: string) => Promise<JoinApplicant>;
@@ -389,7 +402,7 @@ export function createCircleQueueUseCase(
     options.debts ?? NO_DEBTS,
     cycleSettingsResolver(),
     historyWith(options.completedCircles ?? 1, options.installments ?? paidInstallmentsBefore(6)),
-    trustResolver(),
+    trustResolver(options.trust),
     originatorResolver(options.originator),
     currenciesResolver(options.currencies),
     options.clock ?? new TestClock(options.now ?? JOIN_NOW),

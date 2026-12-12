@@ -10,7 +10,7 @@
  * 2026-12-03: una junta que ya aporta no cambia de parámetros por nada; una que todavía no empezó
  * sí, aunque se reduzca.
  *
- * Son **57**: 10 que se congelan al aceptar, 10 que relee el motor y 37 de puerta de entrada.
+ * Son **61**: 10 que se congelan al aceptar, 10 que relee el motor y 41 de puerta de entrada.
  *
  * Lo que **no** está aquí, a propósito: OTP, passcode, base de datos, JWT, CORS, rate limits,
  * observabilidad, pasarelas, proveedores y secretos. Se quedan en el pipeline, como decidió
@@ -258,7 +258,34 @@ const ENTRY_GATE: readonly ParameterDefinition[] = [
   ),
   gate('CIRCLE_START_OFFSET_MONTHS', 'commercial', 'integer', 'meses'),
   gate('RECOMMENDED_CIRCLES_LIMIT', 'commercial', 'integer', 'juntas'),
-  gate('TRUST_FASTEST_MIN_COMPLETED_CIRCLES', 'risk', 'integer', 'juntas'),
+  gate(
+    'TRUST_FASTEST_MIN_COMPLETED_CIRCLES',
+    'risk',
+    'integer',
+    'juntas',
+    'Historial que pide cobrar primero en una junta pública; la privada tiene el suyo (COPAYNI-168)',
+  ),
+  gate(
+    'TRUST_PRIVATE_FASTEST_MIN_COMPLETED_CIRCLES',
+    'risk',
+    'integer',
+    'juntas',
+    'Lo mismo en una junta privada (COPAYNI-168); separado para que subir el público no la cierre',
+  ),
+  gate(
+    'TRUST_INCOME_CHECK',
+    'risk',
+    'string',
+    undefined,
+    'required | not_required: si el turno intermedio de una pública pide comprobante (COPAYNI-48)',
+  ),
+  gate(
+    'TRUST_PRIVATE_INCOME_CHECK',
+    'risk',
+    'string',
+    undefined,
+    'Lo mismo en una privada (COPAYNI-168); not_required = la garantía la aporta el grupo',
+  ),
   gate('GUARANTEE_FUND_MIN_INSTALLMENTS_PER_CIRCLE', 'risk', 'integer', 'cuotas'),
   gate(
     'JOIN_IDENTITY_CHECK',

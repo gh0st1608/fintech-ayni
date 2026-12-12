@@ -361,13 +361,25 @@ Se comprueba en este orden, que es el orden en que la app resuelve cada caso:
 
 ### Regla de confianza y retención (COPAYNI-60, valores propuestos de R18)
 
-| Tipo de turno    | Requisito                                                                               | Motivo si no lo cumple |
-| ---------------- | --------------------------------------------------------------------------------------- | ---------------------- |
-| `fastest_payout` | `TRUST_FASTEST_MIN_COMPLETED_CIRCLES` círculos terminados sin expulsión (0 al lanzar) | `trust_required`       |
-| `lowest_fees`    | Identidad verificada e ingreso declarado                                                | `income_required`      |
-| `highest_return` | Identidad verificada                                                                    | `identity_required`    |
+| Tipo de turno    | Requisito en una junta pública                                                        | En una junta privada                     | Motivo si no lo cumple |
+| ---------------- | ------------------------------------------------------------------------------------- | ---------------------------------------- | ---------------------- |
+| `fastest_payout` | `TRUST_FASTEST_MIN_COMPLETED_CIRCLES` círculos terminados sin expulsión (0 al lanzar) | `TRUST_PRIVATE_FASTEST_MIN_COMPLETED_CIRCLES` (0) | `trust_required`       |
+| `lowest_fees`    | Identidad verificada y, si `TRUST_INCOME_CHECK=required`, ingreso declarado            | `TRUST_PRIVATE_INCOME_CHECK=not_required`: solo identidad | `income_required`      |
+| `highest_return` | Identidad verificada                                                                    | Identidad verificada                     | `identity_required`    |
 
 - `slots` marca cada turno con `allowed` y `notAllowedReason`; la unión rechaza un turno no permitido con `SLOT_NOT_ALLOWED` (422, `details.reason`).
+
+#### La regla se relaja dentro de una junta privada (COPAYNI-168)
+
+Decidido el 2026-12-12. Sin esta relajación **una familia de cuentas nuevas no puede llenar su junta a ninguna duración**, que es el caso que las juntas privadas existen para habilitar. No era un defecto: era la regla de COPAYNI-60 aplicada a un caso que no existía cuando se escribió. Medido el 2026-12-11 con `SlotPricing` y `slotRestriction` reales, a cualquier duración queda **un** solo puesto tomable para una cuenta con solo identidad verificada: el primero del grupo entra y el segundo recibe `income_required`, porque el turno intermedio no pide escribir una cifra, pide subir un comprobante de ingresos (COPAYNI-48).
+
+- **Qué se relaja:** el comprobante de ingresos del turno intermedio, y el historial del turno rápido. Los dos por configuración, con una clave por visibilidad, no con una excepción escrita en el código.
+- **Qué no:** la **identidad verificada**, que es la puerta de entrada del producto y no depende de quién invite, y la ausencia de mora activa, que se comprueba antes de esta regla. La exposición de la plataforma sigue existiendo —el fondo de garantía responde igual si alguien deja de pagar después de cobrar— y la acota la retención, que en una junta corta cubre casi toda la deuda de quien cobra primero: en una de 3 turnos, quien cobra primero retiene sus 2 cuotas restantes.
+- **El umbral rápido privado va aparte del público** aunque hoy los dos valgan 0. Si fueran una sola cifra, subir el público al 1 propuesto en R18 dejaría el turno más arriesgado de una junta familiar fuera del alcance de **todo** el grupo, empezando por quien la abrió: COPAYNI-163 le perdona la junta terminada para originarla, así que exigírsela para cobrar primero no se la daría a nadie.
+- **La visibilidad que decide es la de la junta guardada,** no la que declare la petición: una solicitud que dijera `private` sobre una junta pública se ahorraría el comprobante.
+- **La cola de cestas mide siempre con el perfil público** (COPAYNI-157). Una cesta junta a desconocidos que coincidieron en condiciones, y la relajación se apoya en que el originador elige a los miembros; ahí no los elige nadie.
+- **Aceptar una reducción vuelve a pasar por aquí** (COPAYNI-62) con la visibilidad de la junta: el círculo reducido reparte los tipos de otra forma, así que es volver a tomar un turno.
+- **Lo que todavía no existe:** un invitado entrando a una junta privada. No se alcanza por su identificador si no eres miembro (COPAYNI-164), así que hoy el único camino privado que se puede ejercer es el de quien la abre tomando su propio turno. El resto llega con COPAYNI-162, y con él la pantalla de la invitación que tiene que avisar **antes** de aceptar si el turno libre exige algo que la persona no tiene (D17, maqueta 4c).
 - **Ingreso declarado:** la app todavía no lo pide (R5), así que la elegibilidad provisional lo da por declarado.
 - **El requisito es el mismo en toda cadencia** (COPAYNI-101, 27/11/2026): la semanal y las juntas cortas no piden nada adicional. Exigir un círculo completado para la semanal cerraría la puerta justo a quien recibe ingresos semanales y aún no tiene historial; lo que acota la pérdida es la retención con tope.
 - **Retención** (COPAYNI-112, valores decididos en COPAYNI-102): en cada turno se retienen las cuotas base que cubren `PAYOUT_RETENTION_COVERAGE_DAYS` días (60), acotadas por el tope `PAYOUT_RETENTION_MAX_POT_BPS` sobre el pozo (2500 = 25 %) y por las cuotas que le quedan por pagar después de cobrar:

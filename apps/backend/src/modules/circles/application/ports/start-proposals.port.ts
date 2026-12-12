@@ -1,6 +1,7 @@
 import { type LocalDate } from '../../../../shared/domain/value-objects/local-date';
 import { type StartDecision } from '../../domain/services/start-approval';
 import { type CircleTerms } from '../../domain/value-objects/circle-terms';
+import { type CircleVisibility } from '../../domain/value-objects/circle-visibility';
 
 export const CIRCLE_START_PROPOSALS = Symbol('CIRCLE_START_PROPOSALS');
 
@@ -13,6 +14,17 @@ export interface MemberStartProposal {
   proposed: CircleTerms;
   /** Su turno en el círculo reducido. */
   position: number;
+  /**
+   * La visibilidad de la junta, para volver a resolver la regla de confianza al aceptar
+   * (COPAYNI-168).
+   *
+   * Viaja en la proyección en lugar de cargar el agregado en el camino de la aceptación: la
+   * propuesta ya se arma con una consulta sobre `circles`, así que es una columna más y no una
+   * consulta más. Y hace falta porque aceptar una reducción **es** volver a tomar un turno: el
+   * círculo reducido reparte los tipos de otra forma, y quien aceptara sin esto sería medido con
+   * la vara de los desconocidos dentro de la junta de su familia.
+   */
+  visibility: CircleVisibility;
   respondBy: LocalDate;
   decision: StartDecision | null;
 }
