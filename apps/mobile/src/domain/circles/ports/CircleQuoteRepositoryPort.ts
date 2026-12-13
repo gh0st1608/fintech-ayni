@@ -2,7 +2,7 @@ import type { Money } from '@/domain/shared/value-objects/Money';
 
 import type { CircleVisibility } from '../value-objects/CircleVisibility';
 import type { RecommendedCircle } from '../RecommendedCircle';
-import type { InstallmentOption } from '../value-objects/InstallmentOption';
+import type { InstallmentQuote } from '../value-objects/InstallmentOption';
 import type { SlotsQuote } from '../value-objects/Slot';
 import type { Cadence } from '../MyCircleDetail';
 
@@ -14,12 +14,16 @@ export interface CircleQuoteRepositoryPort {
   /**
    * Combinaciones cuota × turnos para ese payout. `cadence` pide las de esa frecuencia
    * (COPAYNI-116); sin ella, las mensuales, que es lo que hacía la app antes.
+   *
+   * Cuando no hay ninguna, trae además los montos cercanos que sí admiten duraciones
+   * (COPAYNI-125): sin ellos la pantalla solo puede decir que ese monto no se reparte, que es
+   * presentar una decisión de producto como un límite del sistema (COPAYNI-161).
    */
   listInstallmentOptions(
     payout: Money,
     cadence?: Cadence,
     signal?: AbortSignal,
-  ): Promise<InstallmentOption[]>;
+  ): Promise<InstallmentQuote>;
   /**
    * Slots de un círculo con ese payout y esos turnos, ocupados incluidos, con las condiciones
    * reales de la junta. Con `circleId`, los de ese círculo recomendado (COPAYNI-59); si no, los

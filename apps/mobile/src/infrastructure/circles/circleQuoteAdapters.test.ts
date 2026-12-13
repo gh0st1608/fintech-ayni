@@ -36,7 +36,7 @@ function setup(body: unknown) {
 describe('CircleQuoteApiRepository', () => {
   it('pide las cuotas del payout en unidades menores y las ordena por duración', async () => {
     const { fetchImpl, repository } = setup(OPTIONS);
-    const options = await new ListInstallmentOptionsUseCase(repository).execute(pen(30_000));
+    const { options } = await new ListInstallmentOptionsUseCase(repository).execute(pen(30_000));
 
     expect(fetchImpl.mock.calls[0]?.[0]).toBe(
       'https://api.test/v1/circles/installment-options?payoutAmount=3000000&currency=PEN',
@@ -65,7 +65,7 @@ describe('CircleQuoteApiRepository', () => {
       alternatives: [],
     });
 
-    const options = await repository.listInstallmentOptions(pen(12_000), 'weekly');
+    const { options } = await repository.listInstallmentOptions(pen(12_000), 'weekly');
 
     expect(fetchImpl.mock.calls[0]?.[0]).toBe(
       'https://api.test/v1/circles/installment-options?payoutAmount=1200000&currency=PEN&cadence=weekly',
@@ -80,7 +80,37 @@ describe('CircleQuoteApiRepository', () => {
 
   it('acepta una lista vacía', async () => {
     const { repository } = setup({ ...OPTIONS, options: [] });
-    await expect(repository.listInstallmentOptions(pen(30_000))).resolves.toEqual([]);
+    await expect(repository.listInstallmentOptions(pen(30_000))).resolves.toEqual({
+      options: [],
+      alternatives: [],
+    });
+  });
+
+  it('trae los montos cercanos que sí tienen duraciones (COPAYNI-125)', async () => {
+    const { repository } = setup({
+      payout: money(3_050_000),
+      options: [],
+      alternatives: [
+        { payout: money(3_000_000), options: [{ turns: 6, installment: money(500_000) }] },
+        { payout: money(3_100_000), options: [{ turns: 10, installment: money(310_000) }] },
+      ],
+    });
+
+    const { alternatives } = await repository.listInstallmentOptions(pen(30_500));
+
+    expect(
+      alternatives.map(({ payout, options }) => [payout.toMajor(), options[0]?.turns]),
+    ).toEqual([
+      [30_000, 6],
+      [31_000, 10],
+    ]);
+    expect(alternatives[0]?.options[0]?.installment.equals(pen(5_000))).toBe(true);
+  });
+
+  it('un backend anterior que no los manda no rompe la lectura', async () => {
+    const { repository } = setup({ ...OPTIONS, options: [] });
+    const { alternatives } = await repository.listInstallmentOptions(pen(30_000));
+    expect(alternatives).toEqual([]);
   });
 
   it.each([
@@ -97,7 +127,7 @@ describe('CircleQuoteApiRepository', () => {
 
 describe('InMemoryCircleQuoteRepository', () => {
   it('ofrece las duraciones del Figma con cuotas exactas', async () => {
-    const options = await new InMemoryCircleQuoteRepository({
+    const { options } = await new InMemoryCircleQuoteRepository({
       latencyMs: 0,
     }).listInstallmentOptions(pen(30_000));
     expect(options.map(({ months, installment }) => [months, installment.toMajor()])).toEqual([
@@ -108,14 +138,32 @@ describe('InMemoryCircleQuoteRepository', () => {
   });
 
   it('omite las duraciones sin cuota exacta en céntimos', async () => {
-    const options = await new InMemoryCircleQuoteRepository({
+    const { options } = await new InMemoryCircleQuoteRepository({
       latencyMs: 0,
     }).listInstallmentOptions(Money.of(1_000_000, 'PEN'));
     expect(options.map(({ months }) => months)).toEqual([10]);
   });
 
+  it('sin ninguna duración, ofrece el monto cercano de abajo y el de arriba', async () => {
+    const { options, alternatives } = await new InMemoryCircleQuoteRepository({
+      latencyMs: 0,
+      durations: [6],
+    }).listInstallmentOptions(pen(30_500));
+
+    expect(options).toEqual([]);
+    expect(alternatives.map(({ payout }) => payout.toMajor())).toEqual([30_000, 31_500]);
+    expect(alternatives[0]?.options).toEqual([{ turns: 6, installment: pen(5_000) }]);
+  });
+
+  it('con duraciones, no ofrece ningún monto cercano', async () => {
+    const { alternatives } = await new InMemoryCircleQuoteRepository({
+      latencyMs: 0,
+    }).listInstallmentOptions(pen(30_000));
+    expect(alternatives).toEqual([]);
+  });
+
   it('permite simular el límite mensual del usuario', async () => {
-    const options = await new InMemoryCircleQuoteRepository({
+    const { options } = await new InMemoryCircleQuoteRepository({
       latencyMs: 0,
       monthlyPayInLimit: 3_000,
     }).listInstallmentOptions(pen(30_000));

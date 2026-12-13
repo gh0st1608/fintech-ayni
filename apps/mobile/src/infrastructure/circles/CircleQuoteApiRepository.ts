@@ -4,7 +4,10 @@ import type { CircleQuoteRepositoryPort } from '@/domain/circles/ports/CircleQuo
 import type { CircleVisibility } from '@/domain/circles/value-objects/CircleVisibility';
 import type { RecommendedCircle } from '@/domain/circles/RecommendedCircle';
 import type { Cadence } from '@/domain/circles/MyCircleDetail';
-import { InstallmentOption } from '@/domain/circles/value-objects/InstallmentOption';
+import {
+  InstallmentOption,
+  type InstallmentQuote,
+} from '@/domain/circles/value-objects/InstallmentOption';
 import { type SlotsQuote } from '@/domain/circles/value-objects/Slot';
 import type { HttpClientPort } from '@/domain/shared/ports/HttpClientPort';
 import type { Money } from '@/domain/shared/value-objects/Money';
@@ -86,7 +89,7 @@ export class CircleQuoteApiRepository implements CircleQuoteRepositoryPort {
     payout: Money,
     cadence?: Cadence,
     signal?: AbortSignal,
-  ): Promise<InstallmentOption[]> {
+  ): Promise<InstallmentQuote> {
     const dto = await this.http.get('/circles/installment-options', {
       query: {
         payoutAmount: payout.amount,
@@ -96,16 +99,27 @@ export class CircleQuoteApiRepository implements CircleQuoteRepositoryPort {
       signal,
       parse: (data) => installmentOptionsDto.parse(data),
     });
-    return dto.options.map((option) =>
-      InstallmentOption.create({
-        turns: option.turns ?? option.months,
-        installment: toMoney(option.installment),
-        withinMonthlyLimit: option.withinMonthlyLimit,
-        cadence: option.cadence ?? dto.cadence,
-        unit: option.unit,
-        approximateDays: option.approximateDays,
-      }),
-    );
+    return {
+      options: dto.options.map((option) =>
+        InstallmentOption.create({
+          turns: option.turns ?? option.months,
+          installment: toMoney(option.installment),
+          withinMonthlyLimit: option.withinMonthlyLimit,
+          cadence: option.cadence ?? dto.cadence,
+          unit: option.unit,
+          approximateDays: option.approximateDays,
+        }),
+      ),
+      // Los montos cercanos no se cotizan aquí: se enseñan para que la persona elija uno, y la
+      // cotización vuelve a pedirse con ese monto. Por eso no se convierten en InstallmentOption.
+      alternatives: dto.alternatives.map((alternative) => ({
+        payout: toMoney(alternative.payout),
+        options: alternative.options.map((option) => ({
+          turns: option.turns,
+          installment: toMoney(option.installment),
+        })),
+      })),
+    };
   }
 
   async listRecommended(signal?: AbortSignal): Promise<RecommendedCircle[]> {

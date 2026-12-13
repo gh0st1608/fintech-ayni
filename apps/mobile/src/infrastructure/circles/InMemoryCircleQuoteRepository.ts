@@ -1,7 +1,11 @@
 import type { CircleQuoteRepositoryPort } from '@/domain/circles/ports/CircleQuoteRepositoryPort';
 import type { Cadence } from '@/domain/circles/MyCircleDetail';
 import type { RecommendedCircle } from '@/domain/circles/RecommendedCircle';
-import { InstallmentOption } from '@/domain/circles/value-objects/InstallmentOption';
+import {
+  InstallmentOption,
+  type InstallmentAlternative,
+  type InstallmentQuote,
+} from '@/domain/circles/value-objects/InstallmentOption';
 import {
   Slot,
   type SlotRestriction,
@@ -67,6 +71,17 @@ const TURN_UNIT: Record<Cadence, string> = {
 };
 const TURN_DAYS: Record<Cadence, number> = { monthly: 30, biweekly: 14, weekly: 7 };
 
+/**
+ * El paso del slider en el modo falso, el mismo que `InMemoryJoinConfigRepository` ofrece en la
+ * moneda oficial (S/ 500), y cuántos pasos se miran a cada lado antes de rendirse.
+ *
+ * El falso no conoce el rango entero del payout, así que no imita `nearestOffers` del backend:
+ * busca unos cuantos pasos arriba y abajo, que es suficiente para que la pantalla tenga algo que
+ * decir en dev.
+ */
+const FAKE_PAYOUT_STEP = 50_000;
+const FAKE_PAYOUT_REACH = 20;
+
 /** `YYYY-MM-DD` más `days` días. */
 function addDays(day: string, days: number): string {
   const date = new Date(`${day}T12:00:00Z`);
@@ -85,8 +100,18 @@ export class InMemoryCircleQuoteRepository implements CircleQuoteRepositoryPort 
     payout: Money,
     cadence: Cadence = 'monthly',
     signal?: AbortSignal,
-  ): Promise<InstallmentOption[]> {
+  ): Promise<InstallmentQuote> {
     await simulateLatency(this.latencyMs, signal);
+    const options = this.optionsFor(payout, cadence);
+    return {
+      options,
+      // Igual que el backend: solo cuando no hay ninguna combinación (COPAYNI-125).
+      alternatives: options.length > 0 ? [] : this.nearestOffers(payout, cadence),
+    };
+  }
+
+  /** Las combinaciones exactas de ese monto, sin latencia: se reutiliza para los cercanos. */
+  private optionsFor(payout: Money, cadence: Cadence): InstallmentOption[] {
     const { durations = [6, 10, 12], monthlyPayInLimit } = this.options;
     const limit =
       monthlyPayInLimit === undefined
@@ -106,6 +131,26 @@ export class InMemoryCircleQuoteRepository implements CircleQuoteRepositoryPort 
           approximateDays: turns * TURN_DAYS[cadence],
         });
       });
+  }
+
+  /** El primer monto ofrecible por debajo y el primero por encima, como hace el backend. */
+  private nearestOffers(payout: Money, cadence: Cadence): InstallmentAlternative[] {
+    const found: InstallmentAlternative[] = [];
+    for (const direction of [-1, 1]) {
+      for (let step = 1; step <= FAKE_PAYOUT_REACH; step += 1) {
+        const amount = payout.amount + direction * step * FAKE_PAYOUT_STEP;
+        if (amount <= 0) break;
+        const candidate = Money.of(amount, payout.currency);
+        const options = this.optionsFor(candidate, cadence);
+        if (options.length === 0) continue;
+        found.push({
+          payout: candidate,
+          options: options.map(({ turns, installment }) => ({ turns, installment })),
+        });
+        break;
+      }
+    }
+    return found;
   }
 
   async listSlots({
