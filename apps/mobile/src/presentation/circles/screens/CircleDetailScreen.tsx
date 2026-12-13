@@ -23,6 +23,8 @@ interface CircleDetailScreenProps {
   circleId: string;
   /** Pagar la cuota pendiente de este círculo (D1). */
   onPay: (installmentId: string) => void;
+  /** Las invitaciones de la junta (COPAYNI-161); solo se ofrece a quien la abrió. */
+  onOpenInvitations: (circleId: string) => void;
 }
 
 /** Primer día del mes `YYYY-MM`, para formatearlo con el idioma activo. */
@@ -35,7 +37,11 @@ const atNoon = (date: string) => `${date}T12:00:00`;
  * Detalle de mi círculo (diseño D8 aprobado, COPAYNI-88): pozo y progreso, mi turno y mi cuota,
  * el próximo vencimiento con acceso a pagar, y los turnos con los nombres abreviados de los demás.
  */
-export function CircleDetailScreen({ circleId, onPay }: CircleDetailScreenProps) {
+export function CircleDetailScreen({
+  circleId,
+  onPay,
+  onOpenInvitations,
+}: CircleDetailScreenProps) {
   const { t } = useTranslation();
   const { circles } = useContainer();
   const detail = useQuery({
@@ -55,13 +61,25 @@ export function CircleDetailScreen({ circleId, onPay }: CircleDetailScreenProps)
           <Button label={t('common.retry')} variant="secondary" onPress={() => detail.refetch()} />
         </View>
       ) : (
-        <Detail circle={detail.data} onPay={onPay} />
+        <Detail
+          circle={detail.data}
+          onPay={onPay}
+          onOpenInvitations={() => onOpenInvitations(circleId)}
+        />
       )}
     </Screen>
   );
 }
 
-function Detail({ circle, onPay }: { circle: MyCircleDetail; onPay: (id: string) => void }) {
+function Detail({
+  circle,
+  onPay,
+  onOpenInvitations,
+}: {
+  circle: MyCircleDetail;
+  onPay: (id: string) => void;
+  onOpenInvitations: () => void;
+}) {
   const { t } = useTranslation();
   const formatMoney = useFormatMoney();
   const formatDate = useFormatDate();
@@ -118,6 +136,21 @@ function Detail({ circle, onPay }: { circle: MyCircleDetail; onPay: (id: string)
               })}
         </AppText>
       </View>
+
+      {/*
+        Las invitaciones, solo en una junta privada y solo a quien la abrió (COPAYNI-161). Ningún
+        otro miembro invita, por la decisión del 2026-12-02: ofrecérselo sería un camino que
+        termina en 403. Que el backend lo impida no vuelve esto decorativo —lo impide igual—, pero
+        enseñar una puerta cerrada no es informar a nadie.
+      */}
+      {circle.visibility === 'private' && circle.originatedByMe && (
+        <Button
+          label={t('circles.invitations.action')}
+          variant="secondary"
+          onPress={onOpenInvitations}
+          testID="circle-detail-invitations"
+        />
+      )}
 
       <Card testID="circle-detail-mine">
         <View style={styles.rows}>

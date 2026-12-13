@@ -8,6 +8,7 @@ export function useJoinScreenOptions() {
   const options = (title: string) => ({ title, headerBackButtonDisplayMode: 'minimal' }) as const;
   return {
     chooseService: options(t('join.title')),
+    who: options(t('join.who.title')),
     frequency: options(t('join.frequency.title')),
     payoutAmount: options(t('join.payout.title')),
     // La mensual es el título por defecto; fuera de ella la pone la propia pantalla, que es
@@ -32,6 +33,19 @@ export function useCircleScreenOptions() {
   const { t } = useTranslation();
   return {
     detail: { title: t('circles.detail.title'), headerBackButtonDisplayMode: 'minimal' },
+    invitations: {
+      title: t('circles.invitations.title'),
+      headerBackButtonDisplayMode: 'minimal',
+    },
+    /** El otro lado: quien recibió la invitación (COPAYNI-162). */
+    invitation: {
+      title: t('circles.invitation.title'),
+      headerBackButtonDisplayMode: 'minimal',
+    },
+    invitationCode: {
+      title: t('circles.invitation.enter.title'),
+      headerBackButtonDisplayMode: 'minimal',
+    },
   } as const;
 }
 

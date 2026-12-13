@@ -38,6 +38,7 @@ export const TEST_ENV = {
   ORIGINATE_MIN_PAID_INSTALLMENTS: '0',
   ORIGINATE_MIN_COMPLETED_CIRCLES: '0',
   ORIGINATE_PRIVATE_MIN_COMPLETED_CIRCLES: '0',
+  ORIGINATE_MAX_EXPULSIONS: '0',
   /*
    * La regla de confianza por visibilidad (COPAYNI-168). El perfil **público** de las pruebas es
    * el estricto —1 junta terminada y comprobante de ingresos— porque es lo que las e2e existentes

@@ -145,10 +145,55 @@ describe('GET /v1/circles/slots', () => {
     expect(unknown.body.error.code).toBe('CIRCLE_NOT_FOUND');
   });
 
+  it('pedir los turnos de una privada no empareja ninguna junta y relaja la confianza (COPAYNI-161)', async () => {
+    const dataSource = app.get(DataSource);
+    const circleId = randomUUID();
+    // Una junta pública abierta con esta misma cesta, lejos en el futuro para no cruzarse.
+    await dataSource.query(
+      `INSERT INTO circles (id, payout_amount, currency, turns, starts_on)
+       VALUES ($1, 4200000, 'PEN', 10, '2041-01-01')`,
+      [circleId],
+    );
+    await dataSource.query(
+      `INSERT INTO circle_memberships (id, circle_id, user_id, position, idempotency_key, price)
+       VALUES ($1, $2, $3, 4, 'k-privada', $4)`,
+      [
+        randomUUID(),
+        circleId,
+        await insertTestUser(dataSource),
+        await seededPrice(app, { payout: 4_200_000, turns: 10, position: 4 }),
+      ],
+    );
+
+    // Sin pedir nada se empareja con ella, que es lo que hace la app publicada.
+    const matched = await get({ payoutAmount: 4_200_000, months: 10 }).expect(200);
+    expect(matched.body.data.circleId).toBe(circleId);
+    expect(matched.body.data.slots[0]).toMatchObject({
+      allowed: false,
+      notAllowedReason: 'trust_required',
+    });
+
+    const response = await get({
+      payoutAmount: 4_200_000,
+      months: 10,
+      visibility: 'private',
+    }).expect(200);
+
+    // Una privada no se empareja: se cotiza una junta nueva con todos los turnos libres.
+    expect(response.body.data).toMatchObject({ circleId: null, match: 'new' });
+    const slots = response.body.data.slots as { available: boolean; allowed: boolean }[];
+    expect(slots.every(({ available }) => available)).toBe(true);
+    // Y la regla de confianza es la del perfil privado (COPAYNI-168): el turno rápido se puede
+    // tomar sin haber terminado ninguna junta, porque a los suyos los eligió quien la abre.
+    expect(slots[0]).toMatchObject({ allowed: true, notAllowedReason: null });
+    expect(slots.every(({ allowed }) => allowed)).toBe(true);
+  });
+
   it.each([
     [{ payoutAmount: 3_000_000 }, 400, 'VALIDATION_ERROR'],
     [{ payoutAmount: 3_000_000, months: 7 }, 400, 'VALIDATION_ERROR'],
     [{ payoutAmount: 3_000_000, months: 'diez' }, 400, 'VALIDATION_ERROR'],
+    [{ payoutAmount: 3_000_000, months: 10, visibility: 'secreta' }, 400, 'VALIDATION_ERROR'],
     [{ payoutAmount: 3_000_050, months: 10 }, 422, 'PAYOUT_NOT_ALLOWED'],
   ])('rechaza %p con %i', async (query, status, code) => {
     const response = await get(query).expect(status);

@@ -1,6 +1,7 @@
 import { router, Stack } from 'expo-router';
 import { useCallback } from 'react';
 
+import { useOpenPendingInvitation } from '@/presentation/circles/useInvitation';
 import { useRetryPendingLanguageSync } from '@/presentation/i18n/useLanguage';
 import { JoinFlowProvider } from '@/presentation/join/JoinFlowProvider';
 import { usePushRegistration } from '@/presentation/notifications/usePushRegistration';
@@ -28,6 +29,13 @@ export default function PrivateLayout() {
   useRetryPendingLanguageSync();
   // Igual con el código de un enlace de invitación abierto antes de iniciar sesión.
   useClaimPendingReferral();
+  /*
+   * Y con el de una invitación a una junta privada (COPAYNI-162), que no se envía sola: lleva a
+   * verla. Entrar abre un pagaré a nombre de una persona, así que la decisión es de ella.
+   */
+  useOpenPendingInvitation(
+    useCallback((code: string) => router.navigate(`/invitations/${code}`), []),
+  );
   // Registra el celular para los avisos y, al tocar uno, abre la bandeja (COPAYNI-85).
   usePushRegistration(useCallback(() => router.navigate('/notifications'), []));
 
@@ -37,6 +45,7 @@ export default function PrivateLayout() {
       <Stack>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="join/index" options={joinOptions.chooseService} />
+        <Stack.Screen name="join/who" options={joinOptions.who} />
         <Stack.Screen name="join/frequency" options={joinOptions.frequency} />
         <Stack.Screen name="join/payout-amount" options={joinOptions.payoutAmount} />
         <Stack.Screen name="join/monthly-pay-in" options={joinOptions.monthlyPayIn} />
@@ -46,6 +55,14 @@ export default function PrivateLayout() {
         <Stack.Screen name="join/saving-program" options={joinOptions.savingProgram} />
         <Stack.Screen name="join/saving-confirm" options={joinOptions.savingConfirm} />
         <Stack.Screen name="circles/[circleId]" options={circleOptions.detail} />
+        {/*
+          Sin `/index` en el nombre: la carpeta `[circleId]/` no tiene layout propio, así que
+          expo-router aplana su `index.tsx` al nombre de la carpeta. Nombrarla
+          `circles/[circleId]/index` deja la pantalla sin declarar y el stack sin construir.
+        */}
+        <Stack.Screen name="circles/[circleId]/invitations" options={circleOptions.invitations} />
+        <Stack.Screen name="invitations/index" options={circleOptions.invitationCode} />
+        <Stack.Screen name="invitations/[code]" options={circleOptions.invitation} />
         <Stack.Screen name="notifications/index" options={notificationOptions.inbox} />
         <Stack.Screen name="notifications/settings" options={notificationOptions.settings} />
         <Stack.Screen name="payment/history" options={paymentOptions.history} />

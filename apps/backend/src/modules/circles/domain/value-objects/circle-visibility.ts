@@ -45,6 +45,23 @@ export function isDiscoverable(visibility: CircleVisibility): boolean {
   return DISCOVERABLE_VISIBILITIES.includes(visibility);
 }
 
+/**
+ * Con qué derecho alguien nombra una junta por su identificador (COPAYNI-162).
+ *
+ * - `own`: por sí misma. Alcanza las descubribles y aquellas en las que ya está dentro.
+ * - `invited`: con una invitación a **esa** junta que la aplicación ya comprobó: existe, es para
+ *   esa junta y todavía servía al mirarla.
+ *
+ * Es el único argumento con el que una junta privada se deja leer por quien no es miembro, así
+ * que su valor no puede venir de la petición. Nace de leer la invitación en la base de datos y
+ * viaja desde ahí; ningún DTO lo declara, y el cuerpo de `POST /v1/circles/join` lo perdería de
+ * todas formas en la lista blanca del validador. El tipo existe para que eso se vea en cada
+ * llamada en lugar de quedar en un booleano sin nombre.
+ */
+export const CIRCLE_REACHES = ['own', 'invited'] as const;
+
+export type CircleReach = (typeof CIRCLE_REACHES)[number];
+
 export function isCircleVisibility(value: unknown): value is CircleVisibility {
   return CIRCLE_VISIBILITIES.includes(value as CircleVisibility);
 }

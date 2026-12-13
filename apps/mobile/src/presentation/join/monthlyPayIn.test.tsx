@@ -197,9 +197,11 @@ describe('MonthlyPayInScreen', () => {
   it('con varias frecuencias el resumen muestra la elegida y deja cambiarla (COPAYNI-116)', async () => {
     const { onEditCadence } = await renderPayIn({ setup: withCadences([MONTHLY, WEEKLY]) });
 
+    // Las dos decisiones tomadas hasta aquí, en el orden en que se tomaron. Se espera al
+    // contenido y no solo al nodo: el resumen aparece con el monto antes de que llegue la
+    // configuración, así que encontrarlo no significa que ya traiga la frecuencia.
     const summary = await screen.findByTestId('join-summary');
-    // Las dos decisiones tomadas hasta aquí, en el orden en que se tomaron.
-    expect(summary).toHaveTextContent(/Mes/);
+    await waitFor(() => expect(summary).toHaveTextContent(/Mes/));
     expect(summary).toHaveTextContent(/30\.000/);
 
     await fireEvent.press(screen.getByRole('button', { name: 'Cambiar la frecuencia' }));
@@ -232,14 +234,59 @@ describe('MonthlyPayInScreen', () => {
     expect(await option(/10 meses/)).toBeEnabled();
   });
 
-  it('sin combinaciones posibles lo explica', async () => {
+  /*
+   * Las duraciones ofrecidas son una decisión de producto, no lo único que la junta sabe
+   * construir, así que no se dice que el monto no se puede repartir y se acaba ahí: se dicen los
+   * montos que sí tienen duraciones, que es lo que pedía COPAYNI-161.
+   */
+  it('sin combinaciones posibles dice los montos cercanos que sí tienen duraciones', async () => {
     const setup = createTestContainer({
       circleQuote: new InMemoryCircleQuoteRepository({ latencyMs: 0, durations: [7] }),
     });
     await renderPayIn({ setup });
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      /Las duraciones que ofrecemos hoy no reparten/,
+    );
+    // El de abajo y el de arriba, en ese orden; 28.000 y 31.500 son los múltiplos de 7 más
+    // cercanos a 30.000 en el paso del slider.
+    expect(await option(/28\.000 PEN sí: 7 meses de 4000 PEN/)).toBeTruthy();
+    expect(await option(/31\.500 PEN sí: 7 meses de 4500 PEN/)).toBeTruthy();
+  });
+
+  it('tocar un monto cercano lo aplica y cotiza sin volver al paso 1', async () => {
+    const { onEdit } = await renderPayIn({
+      setup: createTestContainer({
+        circleQuote: new InMemoryCircleQuoteRepository({ latencyMs: 0, durations: [7] }),
+      }),
+    });
+
+    await fireEvent.press(await option(/28\.000 PEN sí/));
+
+    expect(await option(/4000 PEN.*por mes.*7 meses/)).toBeTruthy();
+    expect(screen.getByTestId('join-summary')).toHaveTextContent(/28\.000/);
+    expect(onEdit).not.toHaveBeenCalled();
+  });
+
+  it('sin ningún monto cercano, explica por qué ese no se reparte', async () => {
+    const circleQuote = new InMemoryCircleQuoteRepository({ latencyMs: 0 });
+    circleQuote.listInstallmentOptions = jest.fn(() =>
+      Promise.resolve({ options: [], alternatives: [] }),
+    );
+    await renderPayIn({ setup: createTestContainer({ circleQuote }) });
+
     expect(await screen.findByRole('alert')).toHaveTextContent(
       /ninguna cantidad de turnos da una cuota exacta/,
     );
+    expect(screen.queryByText(/sí: /)).toBeNull();
+  });
+
+  it('con duraciones, dice que son las de hoy y no un límite', async () => {
+    await renderPayIn();
+    expect(await option(/6 meses/)).toBeTruthy();
+    expect(
+      screen.getByText('Estas son las duraciones que ofrecemos hoy para ese monto.'),
+    ).toBeTruthy();
   });
 
   it('sin conexión muestra un error recuperable y conserva el monto', async () => {

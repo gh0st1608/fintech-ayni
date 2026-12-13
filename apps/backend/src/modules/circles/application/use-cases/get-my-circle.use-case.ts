@@ -60,6 +60,15 @@ export interface MyCircleDetail {
    * detalle: no es un camino por el que alguien pueda encontrar una junta privada.
    */
   visibility: CircleVisibility;
+  /**
+   * Si esta junta la abrió quien pregunta (COPAYNI-161).
+   *
+   * Un booleano y no el identificador de quien la abrió: lo único que el cliente necesita saber
+   * es si puede invitar, y mandar el id le daría a cada miembro el de otra persona sin que nada
+   * de la pantalla lo use. Sin este campo, la app tendría que ofrecerle «Invitaciones» a todos
+   * los miembros de una privada y dejar que el 403 explicara el callejón.
+   */
+  originatedByMe: boolean;
 }
 
 /** "María R.": nombre y la inicial del apellido. Sin nombre registrado, `null`. */
@@ -139,6 +148,7 @@ export class GetMyCircleUseCase {
       nextDue: dues.find((due) => due.circleId === circle.id) ?? null,
       turns,
       visibility: circle.visibility,
+      originatedByMe: circle.originatedBy === principal.userId,
     };
   }
 }

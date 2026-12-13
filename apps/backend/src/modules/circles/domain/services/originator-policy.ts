@@ -3,6 +3,7 @@ import { type CircleVisibility } from '../value-objects/circle-visibility';
 
 /** Por qué un usuario todavía no puede originar una junta (COPAYNI-153). */
 export const ORIGINATOR_RESTRICTIONS = [
+  'clean_record_required',
   'payment_history_required',
   'completed_circle_required',
 ] as const;
@@ -14,6 +15,8 @@ export interface OriginatorProfile {
   readonly paidInstallments: number;
   /** Juntas que terminó sin ser expulsado. */
   readonly completedCircles: number;
+  /** Veces que lo expulsaron de una junta (COPAYNI-163). */
+  readonly expulsions: number;
 }
 
 export interface OriginatorSettings {
@@ -40,6 +43,19 @@ export interface OriginatorSettings {
    * nadie se enteraría de que nunca lo decidió.
    */
   readonly minCompletedCircles: Readonly<Record<CircleVisibility, number>>;
+  /**
+   * Expulsiones que se toleran al abrir una junta, de cualquier visibilidad (COPAYNI-163).
+   *
+   * Una sola cifra y no una por visibilidad: la privada pide **menos historial**, no menos
+   * conducta. El argumento de la épica es que el grupo conoce a quien invita y responde por él, y
+   * eso explica perdonar la junta terminada; no explica perdonar que la plataforma ya haya tenido
+   * que echar a esa persona de una junta, porque quien paga esa factura es el fondo de garantía y
+   * no el grupo.
+   *
+   * Es una clave y no un cero cableado por la misma razón que el umbral privado: el PO dejó la
+   * regla escrita y Riesgo puede querer tolerar una expulsión antigua sin desplegar.
+   */
+  readonly maxExpulsions: number;
 }
 
 /**
@@ -81,14 +97,20 @@ export class OriginateNotAllowedError extends DomainError {
  * ligero, no inexistente: la plataforma mantiene su exposición porque el fondo de garantía
  * responde igual si alguien deja de pagar después de cobrar.
  *
- * El orden de las comprobaciones es el de las decisiones: primero el historial de pago, que es el
- * requisito base y el que la mayoría no cumplirá al principio. Devuelve el motivo, o `null`.
+ * Lo que tampoco cambia: **haber sido expulsado cierra las dos** (COPAYNI-163). Se comprueba la
+ * primera, antes que el historial de pago, porque es la única de las tres que no se arregla
+ * esperando: decirle «te faltan 2 cuotas» a quien nunca va a pasar la puerta sería mandarle a
+ * pagar seis meses para volver al mismo sitio.
+ *
+ * Después, el orden es el de las decisiones: el historial de pago, que es el requisito base y el
+ * que la mayoría no cumplirá al principio. Devuelve el motivo, o `null`.
  */
 export function originatorRestriction(
   profile: OriginatorProfile,
   settings: OriginatorSettings,
   visibility: CircleVisibility,
 ): OriginatorRestriction | null {
+  if (profile.expulsions > settings.maxExpulsions) return 'clean_record_required';
   if (profile.paidInstallments < settings.minPaidInstallments) return 'payment_history_required';
   if (profile.completedCircles < settings.minCompletedCircles[visibility]) {
     return 'completed_circle_required';
@@ -102,6 +124,11 @@ export function assertCanOriginate(
   visibility: CircleVisibility,
 ): void {
   const restriction = originatorRestriction(profile, settings, visibility);
+  if (restriction === 'clean_record_required') {
+    // `required` es el máximo tolerado y `current` lo que tiene: la app escribe «te expulsaron de
+    // una junta» sin recalcular nada, igual que con los otros dos motivos.
+    throw new OriginateNotAllowedError(restriction, settings.maxExpulsions, profile.expulsions);
+  }
   if (restriction === 'payment_history_required') {
     throw new OriginateNotAllowedError(
       restriction,

@@ -3,6 +3,7 @@ import { type DelinquencyPolicy } from './circle-cycle';
 import { SlotOutOfRangeError, type SlotPrice } from '../services/slot-pricing';
 import { type CircleTerms } from '../value-objects/circle-terms';
 import {
+  type CircleReach,
   type CircleVisibility,
   DEFAULT_CIRCLE_VISIBILITY,
   isDiscoverable,
@@ -246,11 +247,14 @@ export class Circle {
    * que si el identificador no existiera: distinguir «no existe» de «no es tuya» ya confirmaría
    * que esa junta existe, que es la mitad de lo que una junta familiar oculta.
    *
-   * Cuando existan las invitaciones (COPAYNI-161 y COPAYNI-162) este predicado es el sitio donde
-   * se añade al invitado, y por eso recibe la persona y no solo la visibilidad.
+   * El invitado entra por el tercer camino (COPAYNI-162). Su invitación la comprueba la capa de
+   * aplicación —el agregado no conoce la tabla de invitaciones— y lo que llega aquí es el
+   * resultado de esa comprobación, nunca lo que pidió el cliente. Es un valor con nombre y no un
+   * booleano porque `isReachableBy(id, true)` no dice en la llamada **por qué** se alcanza, y
+   * esta es la frontera que separa a un invitado de un desconocido con el identificador.
    */
-  isReachableBy(userId: string): boolean {
-    return this.isDiscoverable() || this.isMember(userId);
+  isReachableBy(userId: string, reach: CircleReach = 'own'): boolean {
+    return this.isDiscoverable() || this.isMember(userId) || reach === 'invited';
   }
 
   isTaken(position: number): boolean {

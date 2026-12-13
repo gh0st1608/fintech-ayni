@@ -148,6 +148,16 @@ export interface SlotGroup {
 export interface SlotsQuote {
   /** Círculo ofrecido; `null` si es uno nuevo, que se crea al unirse. */
   circleId: string | null;
+  /**
+   * El pozo de la junta ofrecida.
+   *
+   * El flujo de unión ya lo sabe —lo eligió la persona— y por eso no se leía. Lo lee quien abre
+   * una invitación (COPAYNI-162): ahí la junta viene hecha y el pozo es lo primero que hay que
+   * ver antes de aceptar.
+   */
+  payout: Money;
+  /** Cuota base de la junta: el pozo repartido entre sus turnos, antes del fee o el descuento. */
+  baseInstallment: Money;
   cadence: Cadence;
   /** Cómo se llama un turno: «Mes», «Quincena», «Semana». */
   unit: string;

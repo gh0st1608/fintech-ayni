@@ -42,6 +42,7 @@ import { priceOf, type SlotQuote, quoteOf } from '../../domain/services/slot-pri
 import { joinQuote } from '../../domain/services/vacancy';
 import { Cadence, type CadenceId } from '../../domain/value-objects/cadence';
 import {
+  type CircleReach,
   type CircleVisibility,
   DEFAULT_CIRCLE_VISIBILITY,
 } from '../../domain/value-objects/circle-visibility';
@@ -225,7 +226,20 @@ export class JoinCircleUseCase {
     @Inject(MEMBERSHIP_AGREEMENTS) private readonly agreements: MembershipAgreementsPort,
   ) {}
 
-  async execute(command: JoinCircleCommand): Promise<JoinCircleResult> {
+  async execute(
+    command: JoinCircleCommand,
+    /**
+     * Con qué derecho se nombra la junta (COPAYNI-162). Por sí misma, salvo que quien llame haya
+     * comprobado una invitación a **esa** junta.
+     *
+     * Argumento aparte y no un campo del comando, aunque el comando sea el sitio natural: el
+     * controlador construye el comando con `...body`, así que un campo con este poder viajaría a
+     * un milímetro de la petición. Hoy la lista blanca del validador lo borraría —ningún DTO lo
+     * declara—, pero esa defensa está en otro archivo y la escribió otra historia. Como argumento
+     * no hay forma de que un cliente lo mande: solo lo pone quien ya leyó la invitación.
+     */
+    reach: CircleReach = 'own',
+  ): Promise<JoinCircleResult> {
     /*
      * Una sola resolución para toda la unión (COPAYNI-133): el día de cobro, la morosidad y la
      * versión de condiciones vigentes. Pedirlas una vez y pasarlas hacia abajo, en lugar de que
@@ -322,7 +336,7 @@ export class JoinCircleUseCase {
         assignment.maxOpenOriginatedPerBasket,
       );
     }
-    const { circle, isNew } = await this.target(command, payout, assignment);
+    const { circle, isNew } = await this.target(command, payout, assignment, reach);
     // Unirse por identificador es la otra puerta a una cadencia que la app no sabe mostrar.
     assertSupportedByClient(circle.terms.cadence, clientCadences(command.supportedCadences));
     // Las reglas vigentes: unirse **crea** un precio, y es el momento en que un cambio
@@ -518,6 +532,7 @@ export class JoinCircleUseCase {
     command: JoinCircleCommand,
     payout: Money,
     assignment: CircleAssignmentSettings,
+    reach: CircleReach,
   ): Promise<{ circle: Circle; isNew: boolean }> {
     const today = LocalDate.fromDate(this.clock.now(), assignment.timeZone);
     const currentPeriod = today.period;
@@ -582,8 +597,12 @@ export class JoinCircleUseCase {
      * filtro de la consulta, porque aquí no hay consulta que filtrar sino un id que se nombra.
      *
      * Mismo error que un identificador inexistente, por la misma razón que en `slots`.
+     *
+     * El invitado pasa por aquí con `reach: 'invited'` (COPAYNI-162), y es el único que lo hace:
+     * esa clase de acceso no sale de la petición, la pone el caso de uso que ya leyó su
+     * invitación en la base de datos.
      */
-    if (!circle || !circle.isReachableBy(command.userId)) {
+    if (!circle || !circle.isReachableBy(command.userId, reach)) {
       throw new NotFoundError('No se encontró el círculo', 'CIRCLE_NOT_FOUND');
     }
     if (

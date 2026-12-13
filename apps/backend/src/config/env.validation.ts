@@ -561,6 +561,22 @@ export class EnvironmentVariables {
   ORIGINATE_PRIVATE_MIN_COMPLETED_CIRCLES: number = 0;
 
   /**
+   * Expulsiones que se toleran al abrir una junta, de cualquier visibilidad (COPAYNI-163).
+   *
+   * Cero: a quien la plataforma ya tuvo que echar de una junta no se le deja abrir la siguiente,
+   * ni pública ni privada. La privada perdona el historial —el grupo lo conoce y responde por
+   * él— pero no la conducta, porque si quien abre deja de pagar después de cobrar quien paga es
+   * el fondo de garantía y no el grupo.
+   *
+   * Está como clave y no cableado para que Riesgo pueda tolerar una expulsión antigua sin
+   * desplegar, igual que el umbral privado.
+   */
+  @IsInt()
+  @Min(0)
+  @Max(12)
+  ORIGINATE_MAX_EXPULSIONS: number = 0;
+
+  /**
    * Días de cobertura que retiene el payout de cada turno, y que pagan sus últimas cuotas
    * (COPAYNI-60; proporcional desde P1/P5 de pending-scope §3.2). 0 desactiva la retención.
    *
@@ -865,6 +881,19 @@ export class EnvironmentVariables {
   @IsString()
   @IsNotEmpty()
   REFERRAL_LINK_BASE_URL: string = 'ayni://invite';
+
+  /**
+   * Base del enlace para invitar a una junta privada (COPAYNI-161).
+   *
+   * Aparte del de referidos a propósito: `ayni://invite` invita a la aplicación y lo consume
+   * `CapturePendingReferralUseCase`; este invita a **una junta concreta**, y confundirlos haría
+   * que un código de junta se guardara como código de referido. Hoy es un esquema propio, que no
+   * abre de forma fiable desde WhatsApp; cuando exista el dominio de los enlaces universales
+   * (D17-4, COPAYNI-12) esto pasa a ser una URL https y no hay que desplegar para cambiarlo.
+   */
+  @IsString()
+  @IsNotEmpty()
+  CIRCLE_INVITE_LINK_BASE_URL: string = 'ayni://junta';
 
   /**
    * Planes de ahorro (COPAYNI-32): `clave:monto` en unidades menores, separados por comas.

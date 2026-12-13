@@ -103,6 +103,14 @@ export class MyCircleDetailResponse {
   })
   visibility!: CircleVisibility;
 
+  @ApiProperty({
+    description:
+      'Si esta junta la abrió quien pregunta (COPAYNI-161). Es lo que decide si la app le ' +
+      'ofrece las invitaciones: en una junta privada solo invita quien la abrió, y ningún otro ' +
+      'miembro, por la decisión del 2026-12-02',
+  })
+  originatedByMe!: boolean;
+
   @ApiProperty({ example: 'Mes', description: 'Cómo se llama un turno: Mes, Quincena o Semana' })
   unit!: string;
 
@@ -182,6 +190,7 @@ export class MyCircleDetailResponse {
       turnCount: terms.turns,
       cadence: terms.cadence.id,
       visibility: detail.visibility,
+      originatedByMe: detail.originatedByMe,
       unit: terms.cadence.turnLabel(),
       startsOn: terms.startsOnPeriod.toString(),
       startsOnDate: terms.startsOn.toString(),

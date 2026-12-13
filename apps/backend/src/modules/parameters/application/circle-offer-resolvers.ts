@@ -135,29 +135,60 @@ export class RecommendationsResolver implements RecommendationsResolverPort {
 
 /**
  * El perfil que habilita a **originar** una junta, vigente (COPAYNI-153), uno por visibilidad
- * desde COPAYNI-163.
+ * desde COPAYNI-163, con la conducta que las dos comparten.
  *
  * Puerta de entrada en el sentido estricto: se comprueba al abrir una junta y nada en curso lo
  * consulta. Subir el umbral no cierra ninguna junta ya abierta ni revoca la de nadie —lo que se
  * originó está originado—; solo decide quién puede abrir la siguiente.
  *
- * Las tres lecturas van juntas porque el perfil es uno: resolver la clave privada en otro momento
- * dejaría la puerta decidiendo con dos fotos distintas del catálogo si alguien publica una
- * vigencia entre las dos.
+ * Las cuatro lecturas van juntas porque el perfil es uno: resolver una de las claves en otro
+ * momento dejaría la puerta decidiendo con dos fotos distintas del catálogo si alguien publica
+ * una vigencia entre las dos.
  */
 @Injectable()
 export class OriginatorSettingsResolver implements OriginatorSettingsResolverPort {
   constructor(@Inject(BUSINESS_PARAMETERS) private readonly parameters: BusinessParametersPort) {}
 
   async current(): Promise<OriginatorSettings> {
-    const [minPaidInstallments, publicCircles, privateCircles] = await Promise.all([
+    const [minPaidInstallments, publicCircles, privateCircles, maxExpulsions] = await Promise.all([
       this.parameters.integerOf('ORIGINATE_MIN_PAID_INSTALLMENTS'),
       this.parameters.integerOf('ORIGINATE_MIN_COMPLETED_CIRCLES'),
       this.parameters.integerOf('ORIGINATE_PRIVATE_MIN_COMPLETED_CIRCLES'),
+      this.parameters.integerOf('ORIGINATE_MAX_EXPULSIONS'),
     ]);
     return {
       minPaidInstallments,
       minCompletedCircles: { public: publicCircles, private: privateCircles },
+      maxExpulsions,
     };
+  }
+}
+
+export const CIRCLE_INVITATION_SETTINGS_RESOLVER = Symbol('CIRCLE_INVITATION_SETTINGS_RESOLVER');
+
+export interface CircleInvitationSettings {
+  /**
+   * Base del enlace que se comparte al invitar a una junta privada (COPAYNI-161).
+   *
+   * Es un parámetro y no una constante porque el enlace que funciona hoy —el esquema propio de
+   * la app— no es el que va a funcionar mañana: cuando exista el dominio de los enlaces
+   * universales (D17-4, COPAYNI-12), cambiar la base no debería requerir desplegar. Es distinta
+   * de la de referidos: aquella invita a la aplicación, esta a una junta concreta, y el día que
+   * una se mueva la otra no tiene por qué moverse con ella.
+   */
+  readonly linkBaseUrl: string;
+}
+
+export interface CircleInvitationSettingsResolverPort {
+  current(): Promise<CircleInvitationSettings>;
+}
+
+/** La base del enlace de invitación **vigente**. */
+@Injectable()
+export class CircleInvitationSettingsResolver implements CircleInvitationSettingsResolverPort {
+  constructor(@Inject(BUSINESS_PARAMETERS) private readonly parameters: BusinessParametersPort) {}
+
+  async current(): Promise<CircleInvitationSettings> {
+    return { linkBaseUrl: await this.parameters.valueOf('CIRCLE_INVITE_LINK_BASE_URL') };
   }
 }

@@ -41,6 +41,8 @@ import {
 import {
   CIRCLE_ASSIGNMENT_RESOLVER,
   CircleAssignmentResolver,
+  CIRCLE_INVITATION_SETTINGS_RESOLVER,
+  CircleInvitationSettingsResolver,
   ORIGINATOR_SETTINGS_RESOLVER,
   OriginatorSettingsResolver,
   RECOMMENDATIONS_RESOLVER,
@@ -129,6 +131,7 @@ import {
      * tabla: el fondo de garantía y los propios parámetros (COPAYNI-73 y 137).
      */
     { provide: CIRCLE_ASSIGNMENT_RESOLVER, useClass: CircleAssignmentResolver },
+    { provide: CIRCLE_INVITATION_SETTINGS_RESOLVER, useClass: CircleInvitationSettingsResolver },
     { provide: TRUST_SETTINGS_RESOLVER, useClass: TrustSettingsResolver },
     { provide: RECOMMENDATIONS_RESOLVER, useClass: RecommendationsResolver },
     { provide: ORIGINATOR_SETTINGS_RESOLVER, useClass: OriginatorSettingsResolver },
@@ -167,6 +170,7 @@ import {
     IDENTITY_SETTINGS_RESOLVER,
     NOTIFICATION_SETTINGS_RESOLVER,
     CIRCLE_ASSIGNMENT_RESOLVER,
+    CIRCLE_INVITATION_SETTINGS_RESOLVER,
     TRUST_SETTINGS_RESOLVER,
     RECOMMENDATIONS_RESOLVER,
     ORIGINATOR_SETTINGS_RESOLVER,

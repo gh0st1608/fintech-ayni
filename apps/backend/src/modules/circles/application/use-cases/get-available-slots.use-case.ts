@@ -12,16 +12,12 @@ import { CLOCK, type ClockPort } from '../../../../shared/application/ports/cloc
 import { LocalDate } from '../../../../shared/domain/value-objects/local-date';
 import { type Money } from '../../../../shared/domain/value-objects/money';
 import { NotFoundError, ValidationError } from '../../../../shared/errors/app-error';
-import {
-  AlreadyMemberError,
-  type Circle,
-  CircleAlreadyStartedError,
-} from '../../domain/entities/circle';
+import { AlreadyMemberError, CircleAlreadyStartedError } from '../../domain/entities/circle';
 import {
   SLOT_PRICING_RESOLVER,
   type SlotPricingResolverPort,
 } from '../../../parameters/application/slot-pricing-resolver';
-import { type SlotPricing, type SlotQuote } from '../../domain/services/slot-pricing';
+import { type SlotQuote } from '../../domain/services/slot-pricing';
 import { nextStart } from '../../domain/services/circle-start';
 import { assertSupportedByClient, requestedCadence } from '../../domain/services/client-capability';
 import { Cadence, type CadenceId } from '../../domain/value-objects/cadence';
@@ -30,8 +26,9 @@ import { type SlotRestriction, slotRestriction } from '../../domain/services/tru
 import {
   type CircleVisibility,
   DEFAULT_CIRCLE_VISIBILITY,
+  isDiscoverable,
 } from '../../domain/value-objects/circle-visibility';
-import { openVacancies } from '../../domain/services/vacancy';
+import { openVacancies, regularSlots } from '../../domain/services/vacancy';
 import { CircleTerms } from '../../domain/value-objects/circle-terms';
 import { CIRCLE_REPOSITORY, type CircleRepositoryPort } from '../ports/circle-repository.port';
 import { JOIN_ELIGIBILITY, type JoinEligibilityPort } from '../ports/join-eligibility.port';
@@ -142,6 +139,18 @@ export class GetAvailableSlotsUseCase {
      * es lo que sabe dibujar la app publicada.
      */
     supported: readonly Cadence[] = [Cadence.default],
+    /**
+     * Para qué clase de junta se piden los turnos (COPAYNI-161). La pública si no se indica.
+     *
+     * Hace falta **antes** de que la junta exista porque decide dos cosas de esta respuesta. La
+     * primera: una privada no se empareja, así que pedirla con `private` no devuelve los turnos
+     * de la junta pública que hubiera encajado, sino los de una nueva. La segunda, y la que no
+     * se ve: la regla de confianza se resuelve con esa visibilidad (COPAYNI-168). Sin el
+     * argumento, la familia de cuentas nuevas que la épica existe para habilitar vería
+     * `income_required` en los turnos intermedios de su propia junta, que es exactamente lo que
+     * la decisión del 2026-12-12 quitó.
+     */
+    visibility: CircleVisibility = DEFAULT_CIRCLE_VISIBILITY,
   ): Promise<AvailableSlotsResult> {
     /*
      * La oferta **vigente**, resuelta una vez por petición y pasada hacia abajo (COPAYNI-133).
@@ -167,15 +176,16 @@ export class GetAvailableSlotsUseCase {
             months,
             requestedCadence(cadenceId, assignment.cadences, supported),
             assignment,
+            visibility,
           )
         : await this.slotsOf(circleId, principal.userId, payout, months, supported, assignment);
-    // `visibility` se queda aquí: decide la regla y no se publica (ver `SlotsWithoutRestrictions`).
-    const { visibility, ...offered } = result;
+    // La visibilidad se queda aquí: decide la regla y no se publica (ver `SlotsWithoutRestrictions`).
+    const { visibility: offeredVisibility, ...offered } = result;
     return {
       ...offered,
       slots: result.slots.map((slot) => ({
         ...slot,
-        restriction: slotRestriction(slot.type, profile, trust, visibility),
+        restriction: slotRestriction(slot.type, profile, trust, offeredVisibility),
       })),
     };
   }
@@ -186,10 +196,18 @@ export class GetAvailableSlotsUseCase {
     months: number,
     cadence: Cadence,
     assignment: CircleAssignmentSettings,
+    visibility: CircleVisibility,
   ): Promise<SlotsWithoutRestrictions> {
     const today = LocalDate.fromDate(this.clock.now(), assignment.timeZone);
+    /*
+     * Una junta privada no se empareja: se cotiza siempre una nueva. No es solo que
+     * `findNearestJoinable` devuelva juntas públicas; es que emparejar sería lo contrario de lo
+     * que se pidió. Quien elige «solo con gente que yo invite» no quiere entrar a la junta de
+     * unos desconocidos que casualmente tenía su mismo pozo, y si además estuviera en curso se
+     * le cotizaría una vacante con su puesta al día.
+     */
     const circle =
-      assignment.strategy === 'fill_oldest'
+      assignment.strategy === 'fill_oldest' && isDiscoverable(visibility)
         ? await this.circles.findNearestJoinable({
             payout,
             months,
@@ -223,12 +241,12 @@ export class GetAvailableSlotsUseCase {
       match,
       requestedPayout: match === 'nearby' ? payout : null,
       /*
-       * La de la junta emparejada, o la por omisión si todavía no existe. `findNearestJoinable`
-       * solo devuelve juntas descubribles, así que hoy esto es siempre `public`; se lee del
-       * agregado en lugar de escribir la constante para que siga siendo cierto el día que haya
-       * una tercera visibilidad que sí se empareje.
+       * La de la junta emparejada, o la pedida si todavía no existe. `findNearestJoinable` solo
+       * devuelve juntas descubribles, así que cuando hay junta esto es hoy siempre `public`; se
+       * lee del agregado en lugar de escribir la constante para que siga siendo cierto el día
+       * que haya una tercera visibilidad que sí se empareje.
        */
-      visibility: circle?.visibility ?? DEFAULT_CIRCLE_VISIBILITY,
+      visibility: circle?.visibility ?? visibility,
       slots: (await this.pricing.current()).quoteAll(terms).map((quote) => ({
         ...quote,
         available: !circle?.isTaken(quote.position),
@@ -280,7 +298,7 @@ export class GetAvailableSlotsUseCase {
         terms: circle.terms,
         ...NAMED_MATCH,
         visibility: circle.visibility,
-        slots: this.regularSlots(circle, pricing),
+        slots: regularSlots(circle, pricing),
       };
     }
     const { dueDay } = await this.cycleSettings.current();
@@ -302,13 +320,5 @@ export class GetAvailableSlotsUseCase {
             };
       }),
     };
-  }
-
-  /** Recibe las reglas en lugar de pedirlas: así sigue siendo una función del estado que le dan. */
-  private regularSlots(circle: Circle, pricing: SlotPricing): Omit<AvailableSlot, 'restriction'>[] {
-    return pricing.quoteAll(circle.terms).map((quote) => ({
-      ...quote,
-      available: !circle.isTaken(quote.position),
-    }));
   }
 }

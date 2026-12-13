@@ -1,4 +1,5 @@
 import type { CircleQuoteRepositoryPort } from '@/domain/circles/ports/CircleQuoteRepositoryPort';
+import type { CircleVisibility } from '@/domain/circles/value-objects/CircleVisibility';
 import type { InstallmentOption } from '@/domain/circles/value-objects/InstallmentOption';
 import { SLOT_TYPES, type SlotGroup, type SlotsQuote } from '@/domain/circles/value-objects/Slot';
 import type { Money } from '@/domain/shared/value-objects/Money';
@@ -22,6 +23,8 @@ export class ListAvailableSlotsUseCase {
     option: InstallmentOption,
     signal?: AbortSignal,
     circleId?: string | null,
+    /** La clase de junta del borrador (COPAYNI-161); la pública si no se indica. */
+    visibility?: CircleVisibility,
   ): Promise<AvailableSlots> {
     const quote = await this.repository.listSlots({
       payout,
@@ -29,6 +32,7 @@ export class ListAvailableSlotsUseCase {
       cadence: option.cadence,
       signal,
       circleId,
+      visibility,
     });
     const ordered = [...quote.slots].sort((a, b) => a.position - b.position);
     return {

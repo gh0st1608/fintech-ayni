@@ -13,8 +13,9 @@ const TIME_ZONE = 'America/Lima';
  * El historial que decide quién puede abrir una junta (COPAYNI-153), contra PostgreSQL real.
  *
  * Tiene que probarse aquí y no en una unitaria porque lo que hay que fijar es la **consulta**: que
- * no filtre las membresías expulsadas, y que traiga la cadencia de la junta. Las dos cosas son
- * decisiones de la SQL, y las dos cambian el permiso que se concede.
+ * no filtre las membresías expulsadas, que traiga la cadencia de la junta, y que contar
+ * expulsiones no sea lo mismo que no contar juntas terminadas (COPAYNI-163). Las tres son
+ * decisiones de la SQL, y las tres cambian el permiso que se concede.
  */
 describe('Historial de originación (COPAYNI-153)', () => {
   let dataSource: DataSource;
@@ -141,9 +142,28 @@ describe('Historial de originación (COPAYNI-153)', () => {
     expect(await history.completedCirclesOf(userId)).toBe(1);
   });
 
+  it('cuenta las expulsiones esté la junta terminada o en curso (COPAYNI-163)', async () => {
+    /*
+     * La junta de la primera prueba sigue en curso y su expulsión cuenta igual: lo que la puerta
+     * de originar mide es que ocurrió, no en qué estado quedó la junta. Por eso la consulta no se
+     * une a `circles`, y esta prueba es la que lo fija.
+     */
+    expect(await history.expulsionsOf(userId)).toBe(1);
+
+    const finished = await seedCircle({ cycleState: 'finished' });
+    await seedMembership(finished, { position: 3, expelled: true });
+
+    expect(await history.expulsionsOf(userId)).toBe(2);
+    // Y esa junta terminada no se le cuenta como terminada: lo echaron antes del final. Es lo que
+    // hace que las dos consultas no sean la misma con el signo cambiado.
+    expect(await history.completedCirclesOf(userId)).toBe(1);
+  });
+
   it('un usuario sin historial no es un error', async () => {
     // Llega aquí cualquier id autenticado, incluido uno que no es un uuid.
     expect(await history.installmentsOf('no-es-un-uuid', TIME_ZONE)).toEqual([]);
     expect(await history.installmentsOf(randomUUID(), TIME_ZONE)).toEqual([]);
+    expect(await history.expulsionsOf('no-es-un-uuid')).toBe(0);
+    expect(await history.expulsionsOf(randomUUID())).toBe(0);
   });
 });

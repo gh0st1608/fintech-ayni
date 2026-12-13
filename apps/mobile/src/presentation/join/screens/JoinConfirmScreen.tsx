@@ -1,23 +1,8 @@
-import type { TFunction } from 'i18next';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
 import type { JoinCircleDraft } from '@/domain/circles/JoinCircleDraft';
-import {
-  firstInstallmentOf,
-  type JoinedCircle,
-  MemberBlockedError,
-  MonthlyLimitExceededError,
-  NationalIdRequiredError,
-  PayoutMethodLimitExceededError,
-  PayoutMethodRequiredError,
-  TermsOutdatedError,
-} from '@/domain/circles/JoinedCircle';
-import {
-  SlotNoLongerAvailableError,
-  SlotNotAllowedError,
-} from '@/domain/circles/value-objects/Slot';
 import { Money } from '@/domain/shared/value-objects/Money';
 import { useFormatDate } from '@/presentation/formatters/formatDate';
 import { useFormatMoney } from '@/presentation/formatters/formatMoney';
@@ -29,9 +14,11 @@ import { InfoBanner } from '@/presentation/shared/components/InfoBanner';
 import { Screen } from '@/presentation/shared/components/Screen';
 import { colors, spacing } from '@/presentation/theme/tokens';
 
+import { JoinSuccess } from '../components/JoinSuccess';
 import { JoinSummary } from '../components/JoinSummary';
 import { useJoinCircle } from '../hooks/useJoinCircle';
 import { useJoinConfig } from '../hooks/useJoinConfig';
+import { recoveryFor } from '../joinRecovery';
 import { useJoinFlow } from '../JoinFlowProvider';
 
 interface JoinConfirmScreenProps {
@@ -52,12 +39,6 @@ interface JoinConfirmScreenProps {
   onSign: () => void;
 }
 
-/** Primer día del mes `YYYY-MM`, para formatearlo con el idioma activo. */
-function periodDate(period: string): Date {
-  const [year, month] = period.split('-').map(Number);
-  return new Date(year!, month! - 1, 1);
-}
-
 /**
  * Confirmación de la unión (COPAYNI-31) con el diseño D2 aprobado (COPAYNI-86): resume el
  * borrador, muestra la retención y lo que recibe, y exige aceptar los términos vigentes, cuya
@@ -73,7 +54,7 @@ export function JoinConfirmScreen(props: JoinConfirmScreenProps) {
 
   let body: React.ReactNode;
   if (join.data) {
-    body = <Joined circle={join.data} onDone={props.onDone} onSign={props.onSign} />;
+    body = <JoinSuccess circle={join.data} onDone={props.onDone} onSign={props.onSign} />;
   } else if (!draft.isComplete()) {
     body = (
       <View style={styles.center}>
@@ -221,146 +202,6 @@ function Review({
           if (!join.isPending && accepted) join.mutate({ draft, termsVersion: termsVersion! });
         }}
       />
-    </>
-  );
-}
-
-interface Recovery {
-  message: string;
-  action?: { label: string; onPress: () => void };
-}
-
-/** Cada rechazo de negocio tiene su mensaje y, si la ruta existe, la acción que lo resuelve. */
-function recoveryFor(
-  t: TFunction,
-  money: (amount: Money) => string,
-  /** El mes `YYYY-MM` con el nombre del idioma activo. */
-  monthName: (period: string) => string,
-  error: Error | null,
-  actions: Pick<
-    JoinConfirmScreenProps,
-    'onEditSlot' | 'onEditPayoutMethod' | 'onVerifyIdentity' | 'onIncreaseLimit'
-  >,
-): Recovery | null {
-  const withAction = (label: string, onPress?: () => void) =>
-    onPress ? { label, onPress } : undefined;
-  if (error instanceof NationalIdRequiredError) {
-    return {
-      message: t('join.confirm.errors.nationalIdRequired'),
-      action: withAction(t('join.confirm.actions.verifyIdentity'), actions.onVerifyIdentity),
-    };
-  }
-  if (error instanceof MonthlyLimitExceededError) {
-    return {
-      message:
-        error.month && error.excess
-          ? t('join.confirm.errors.monthlyLimitExceededDetail', {
-              month: monthName(error.month),
-              amount: money(error.excess),
-            })
-          : t('join.confirm.errors.monthlyLimitExceeded'),
-      action: withAction(t('join.confirm.actions.increaseLimit'), actions.onIncreaseLimit),
-    };
-  }
-  if (error instanceof PayoutMethodRequiredError) {
-    return {
-      message: t('join.confirm.errors.payoutMethodRequired'),
-      action: withAction(t('join.confirm.actions.choosePayoutMethod'), actions.onEditPayoutMethod),
-    };
-  }
-  if (error instanceof PayoutMethodLimitExceededError) {
-    return {
-      message: t('join.confirm.errors.payoutMethodLimitExceeded'),
-      action: withAction(t('join.confirm.actions.choosePayoutMethod'), actions.onEditPayoutMethod),
-    };
-  }
-  // El pago de la deuda llega con la pasarela (D1): por ahora solo se explica el motivo.
-  if (error instanceof MemberBlockedError) {
-    return {
-      message: error.amountDue
-        ? t('join.confirm.errors.memberBlocked', { amount: money(error.amountDue) })
-        : t('join.confirm.errors.memberBlockedNoAmount'),
-    };
-  }
-  if (error instanceof TermsOutdatedError) {
-    return { message: t('join.confirm.errors.termsOutdated') };
-  }
-  if (error instanceof SlotNotAllowedError) {
-    return {
-      message: t('join.confirm.errors.slotNotAllowed'),
-      action: withAction(t('join.confirm.actions.chooseSlot'), actions.onEditSlot),
-    };
-  }
-  if (error instanceof SlotNoLongerAvailableError) {
-    return {
-      message: t('join.confirm.errors.slotNoLongerAvailable'),
-      action: withAction(t('join.confirm.actions.chooseSlot'), actions.onEditSlot),
-    };
-  }
-  return null;
-}
-
-function Joined({
-  circle,
-  onDone,
-  onSign,
-}: {
-  circle: JoinedCircle;
-  onDone: () => void;
-  onSign: () => void;
-}) {
-  const { t } = useTranslation();
-  const formatMoney = useFormatMoney();
-  const formatDate = useFormatDate();
-  const first = firstInstallmentOf(circle);
-
-  return (
-    <>
-      <View style={[styles.center, styles.content]} testID="join-success">
-        <AppText
-          variant="highlight"
-          weight="semibold"
-          accessibilityRole="header"
-          style={styles.centerText}
-        >
-          {t('join.confirm.success.title')}
-        </AppText>
-        <AppText style={styles.centerText}>
-          {t('join.confirm.success.payout', {
-            amount: formatMoney(circle.netPayout, { trimZeroDecimals: true }),
-            month: formatDate(periodDate(circle.payoutPeriod), 'monthYear'),
-            position: circle.position,
-            months: circle.months,
-          })}
-        </AppText>
-        {first && (
-          <AppText color={colors.textSecondary} style={styles.centerText}>
-            {t('join.confirm.success.firstInstallment', {
-              amount: formatMoney(first.amount, { trimZeroDecimals: true }),
-              month: formatDate(periodDate(first.period), 'monthYear'),
-            })}
-          </AppText>
-        )}
-        {circle.catchUp.amount > 0 && (
-          <AppText color={colors.textSecondary} style={styles.centerText}>
-            {t('join.confirm.success.catchUp', {
-              amount: formatMoney(circle.catchUp, { trimZeroDecimals: true }),
-              month: formatDate(periodDate(circle.payoutPeriod), 'monthYear'),
-            })}
-          </AppText>
-        )}
-        <AppText weight="semibold" style={styles.centerText} testID="join-pending-signature">
-          {t('join.confirm.success.pendingSignature')}
-        </AppText>
-      </View>
-      <View style={styles.actions}>
-        <Button label={t('join.confirm.success.sign')} onPress={onSign} />
-        <Button
-          label={t('join.confirm.success.viewCircles')}
-          variant="secondary"
-          onPress={onDone}
-        />
-      </View>
     </>
   );
 }

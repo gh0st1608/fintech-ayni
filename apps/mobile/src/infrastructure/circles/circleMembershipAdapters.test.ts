@@ -226,61 +226,64 @@ describe('InMemoryCircleMembershipRepository.listMine', () => {
   });
 });
 
+/**
+ * El detalle tal como lo manda el servidor, sin `visibility` ni `originatedByMe`: los dos son
+ * opcionales a propósito (COPAYNI-161), y así una prueba comprueba a qué caen cuando faltan.
+ */
+const detailBody = () => ({
+  circleId: 'c 1',
+  state: 'contributing',
+  payout: money(3_000_000),
+  // El alias `months` sigue llegando y no se lee: la app habla de turnos (COPAYNI-117).
+  months: 2,
+  turnCount: 2,
+  cadence: 'weekly',
+  startsOn: '2026-11',
+  startsOnDate: '2026-11-04',
+  endsOn: '2026-11',
+  endsOnDate: '2026-11-11',
+  currentPeriod: '2026-11',
+  currentTurn: 2,
+  position: 2,
+  payoutPeriod: '2026-12',
+  type: 'highest_return',
+  installments: [money(1_500_000), money(1_400_000)],
+  netPayout: money(3_000_000),
+  retention: money(0),
+  nextDue: {
+    installmentId: 'i-1',
+    period: '2026-12',
+    dueOn: '2026-12-05',
+    amount: money(1_400_000),
+    status: 'overdue',
+  },
+  turns: [
+    {
+      position: 1,
+      turn: 1,
+      period: '2026-11',
+      payoutOn: '2026-11-04',
+      memberName: 'María R.',
+      isMe: false,
+      status: 'paid',
+    },
+    {
+      position: 2,
+      turn: 2,
+      period: '2026-11',
+      payoutOn: '2026-11-11',
+      memberName: 'Ana P.',
+      isMe: true,
+      status: 'current',
+    },
+  ],
+});
+
 describe('CircleMembershipApiRepository.getMine (COPAYNI-88)', () => {
   it('pide el detalle del círculo y mapea montos, tipo, cuota pendiente y turnos', async () => {
     const { fetchImpl, repository } = setup({
       status: 200,
-      body: {
-        success: true,
-        data: {
-          circleId: 'c 1',
-          state: 'contributing',
-          payout: money(3_000_000),
-          // El alias `months` sigue llegando y no se lee: la app habla de turnos (COPAYNI-117).
-          months: 2,
-          turnCount: 2,
-          cadence: 'weekly',
-          startsOn: '2026-11',
-          startsOnDate: '2026-11-04',
-          endsOn: '2026-11',
-          endsOnDate: '2026-11-11',
-          currentPeriod: '2026-11',
-          currentTurn: 2,
-          position: 2,
-          payoutPeriod: '2026-12',
-          type: 'highest_return',
-          installments: [money(1_500_000), money(1_400_000)],
-          netPayout: money(3_000_000),
-          retention: money(0),
-          nextDue: {
-            installmentId: 'i-1',
-            period: '2026-12',
-            dueOn: '2026-12-05',
-            amount: money(1_400_000),
-            status: 'overdue',
-          },
-          turns: [
-            {
-              position: 1,
-              turn: 1,
-              period: '2026-11',
-              payoutOn: '2026-11-04',
-              memberName: 'María R.',
-              isMe: false,
-              status: 'paid',
-            },
-            {
-              position: 2,
-              turn: 2,
-              period: '2026-11',
-              payoutOn: '2026-11-11',
-              memberName: 'Ana P.',
-              isMe: true,
-              status: 'current',
-            },
-          ],
-        },
-      },
+      body: { success: true, data: detailBody() },
     });
     const detail = await repository.getMine('c 1');
     expect(fetchImpl.mock.calls[0]![0]).toBe('https://api.test/v1/me/circles/c%201');
@@ -303,5 +306,25 @@ describe('CircleMembershipApiRepository.getMine (COPAYNI-88)', () => {
     // El alias que manda el servidor no entra en el modelo de la app.
     expect(detail).not.toHaveProperty('months');
     expect(detail).not.toHaveProperty('currentMonth');
+  });
+
+  it('sin visibilidad ni autoría en la respuesta, la junta es pública y no la abrí (COPAYNI-161)', async () => {
+    const { repository } = setup({ status: 200, body: { success: true, data: detailBody() } });
+    const detail = await repository.getMine('c-1');
+    expect(detail.visibility).toBe('public');
+    expect(detail.originatedByMe).toBe(false);
+  });
+
+  it('mapea la junta privada que abrí yo (COPAYNI-161)', async () => {
+    const { repository } = setup({
+      status: 200,
+      body: {
+        success: true,
+        data: { ...detailBody(), visibility: 'private', originatedByMe: true },
+      },
+    });
+    const detail = await repository.getMine('c-1');
+    expect(detail.visibility).toBe('private');
+    expect(detail.originatedByMe).toBe(true);
   });
 });

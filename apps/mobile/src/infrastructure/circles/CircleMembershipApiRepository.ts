@@ -4,11 +4,15 @@ import type { JoinCircleRequest, JoinedCircle } from '@/domain/circles/JoinedCir
 import type { MyCirclesPage, MyCircleStatus } from '@/domain/circles/MyCircle';
 import type { MyCircleDetail } from '@/domain/circles/MyCircleDetail';
 import type { CircleMembershipRepositoryPort } from '@/domain/circles/ports/CircleMembershipRepositoryPort';
+import {
+  CIRCLE_VISIBILITIES,
+  DEFAULT_CIRCLE_VISIBILITY,
+} from '@/domain/circles/value-objects/CircleVisibility';
 import type { StartDecision, StartProposal } from '@/domain/circles/StartProposal';
 import type { HttpClientPort } from '@/domain/shared/ports/HttpClientPort';
 
-import { SLOT_TYPE_BY_DTO } from './CircleQuoteApiRepository';
-import { Money } from '@/domain/shared/value-objects/Money';
+import { joinedCircleDto, toJoinedCircle } from './joinedCircleDto';
+import { SLOT_TYPE_BY_DTO } from './slotsDto';
 
 import { moneyDto, toMoney } from './moneyDto';
 
@@ -26,6 +30,15 @@ const myCircleDetailDto = z.object({
   // alias `months` que sigue enviando el servidor no se lee: la app habla de turnos.
   turnCount: z.number().int().positive(),
   cadence: z.enum(['monthly', 'biweekly', 'weekly']),
+  /*
+   * Los dos son opcionales y caen en «pública» y «no la abrí» (COPAYNI-161): una app publicada
+   * contra un servidor que todavía no manda los campos no debe quedarse sin pantalla de detalle,
+   * y «no sé» se parece mucho más a «no» que a lo contrario en los dos casos. Lo que se pierde
+   * así es el acceso a las invitaciones, no una garantía: la de verdad la pone el backend, que
+   * responde 403 a quien no abrió la junta.
+   */
+  visibility: z.enum(CIRCLE_VISIBILITIES).optional(),
+  originatedByMe: z.boolean().optional(),
   startsOn: z.string().regex(PERIOD),
   startsOnDate: z.string().regex(DATE),
   endsOn: z.string().regex(PERIOD),
@@ -58,24 +71,6 @@ const myCircleDetailDto = z.object({
       status: z.enum(['paid', 'current', 'upcoming', 'vacant']),
     }),
   ),
-});
-
-/** DTO de POST /circles/join (docs/api/circles.md). */
-const joinedCircleDto = z.object({
-  circleId: z.string().min(1),
-  startsOn: z.string().regex(PERIOD),
-  payout: moneyDto,
-  months: z.number().int().positive(),
-  position: z.number().int().positive(),
-  payoutPeriod: z.string().regex(PERIOD),
-  type: slotTypeDto,
-  installments: z.array(moneyDto).min(1),
-  netPayout: moneyDto,
-  /** COPAYNI-59; un backend anterior no lo envía. */
-  catchUp: moneyDto.optional(),
-  /** COPAYNI-60; un backend anterior no lo envía. */
-  retention: moneyDto.optional(),
-  created: z.boolean(),
 });
 
 const startTermsDto = z.object({
@@ -147,18 +142,17 @@ export class CircleMembershipApiRepository implements CircleMembershipRepository
         months: request.months,
         position: request.position,
         termsVersion: request.termsVersion,
+        /*
+         * Solo viajan al abrir una privada (COPAYNI-161). El backend ignora `visibility` sin
+         * `originate`, así que o van las dos o no va ninguna; mandarlas en el camino público
+         * encendería puertas que ese camino hoy no comprueba.
+         */
+        ...(request.intent && { intent: request.intent }),
+        ...(request.visibility && { visibility: request.visibility }),
       },
       parse: (data) => joinedCircleDto.parse(data),
     });
-    return {
-      ...dto,
-      payout: toMoney(dto.payout),
-      type: SLOT_TYPE_BY_DTO[dto.type],
-      installments: dto.installments.map(toMoney),
-      netPayout: toMoney(dto.netPayout),
-      catchUp: dto.catchUp ? toMoney(dto.catchUp) : Money.of(0, dto.payout.currency),
-      retention: dto.retention ? toMoney(dto.retention) : Money.of(0, dto.payout.currency),
-    };
+    return toJoinedCircle(dto);
   }
 
   async listMine(
@@ -198,6 +192,8 @@ export class CircleMembershipApiRepository implements CircleMembershipRepository
       netPayout: toMoney(dto.netPayout),
       retention: toMoney(dto.retention),
       nextDue: dto.nextDue && { ...dto.nextDue, amount: toMoney(dto.nextDue.amount) },
+      visibility: dto.visibility ?? DEFAULT_CIRCLE_VISIBILITY,
+      originatedByMe: dto.originatedByMe ?? false,
     };
   }
 

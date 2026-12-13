@@ -83,3 +83,33 @@ export class InstallmentOption {
     );
   }
 }
+
+/**
+ * Una duración ofrecible en otro monto: solo turnos y cuota, que es lo que manda el backend.
+ *
+ * No es una `InstallmentOption` porque no trae cadencia ni duración en días: nombrarla igual
+ * obligaría a inventarlas, y aquí no se va a cotizar nada, solo a decir que existe.
+ */
+export interface AlternativeInstallment {
+  readonly turns: number;
+  readonly installment: Money;
+}
+
+/** Un monto cercano que sí admite alguna duración, con las que admite (COPAYNI-125). */
+export interface InstallmentAlternative {
+  readonly payout: Money;
+  readonly options: readonly AlternativeInstallment[];
+}
+
+/**
+ * Lo que devuelve cotizar un monto: las combinaciones que existen y, si no existe ninguna, los
+ * montos cercanos que sí (COPAYNI-125).
+ *
+ * Las dos cosas viajan juntas porque la pantalla las necesita a la vez: una lista vacía sin los
+ * montos cercanos deja a la persona sin saber qué duraciones se ofrecen, que es justo lo que
+ * COPAYNI-161 no quiere presentar como un límite del sistema.
+ */
+export interface InstallmentQuote {
+  readonly options: InstallmentOption[];
+  readonly alternatives: InstallmentAlternative[];
+}

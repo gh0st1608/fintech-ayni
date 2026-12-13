@@ -4,12 +4,13 @@ import { JoinCircleDraft } from '@/domain/circles/JoinCircleDraft';
 import type { Cadence } from '@/domain/circles/MyCircleDetail';
 import type { JoinTarget } from '@/domain/circles/RecommendedCircle';
 import type { InstallmentOption } from '@/domain/circles/value-objects/InstallmentOption';
+import type { CircleVisibility } from '@/domain/circles/value-objects/CircleVisibility';
 import type { Slot } from '@/domain/circles/value-objects/Slot';
 import type { PayoutMethodType } from '@/domain/payouts/value-objects/PayoutMethod';
 import type { Money } from '@/domain/shared/value-objects/Money';
 
-/** Qué paso cambió y obligó a recalcular lo que venía después (COPAYNI-116). */
-export type JoinDiscarded = 'cadence' | 'amount' | null;
+/** Qué paso cambió y obligó a recalcular lo que venía después (COPAYNI-116, COPAYNI-161). */
+export type JoinDiscarded = 'visibility' | 'cadence' | 'amount' | null;
 
 interface JoinFlowValue {
   draft: JoinCircleDraft;
@@ -24,6 +25,11 @@ interface JoinFlowValue {
    * pedir sus slots, el círculo (COPAYNI-59).
    */
   start: (payoutAmount?: Money, target?: JoinTarget) => void;
+  /**
+   * Con quién se ahorra (COPAYNI-161): cambiarlo descarta lo mismo que la frecuencia, porque una
+   * junta privada no se empareja y sus turnos se vuelven a pedir.
+   */
+  setVisibility: (visibility: CircleVisibility) => void;
   /** Paso de frecuencia (COPAYNI-116): cambiarla descarta el monto y los turnos. */
   setCadence: (cadence: Cadence) => void;
   setPayoutAmount: (amount: Money) => void;
@@ -50,6 +56,12 @@ export function JoinFlowProvider({ children }: { children: React.ReactNode }) {
         if (payoutAmount && target) setDraft(JoinCircleDraft.forTarget(payoutAmount, target));
         else setDraft(payoutAmount ? empty.withPayoutAmount(payoutAmount) : empty);
       },
+      setVisibility: (visibility) =>
+        setDraft((current) => {
+          const next = current.withVisibility(visibility);
+          if (current.installment && !next.installment) setDiscarded('visibility');
+          return next;
+        }),
       // Solo se avisa si de verdad se descartó algo: cambiar un paso sin haber elegido los
       // siguientes no recalcula nada que la persona haya visto.
       setCadence: (cadence) =>

@@ -13,3 +13,9 @@ process.env.ORIGINATE_MIN_COMPLETED_CIRCLES = '1';
  * diga los **dos** perfiles; leer solo dos líneas haría pensar que hay un único umbral.
  */
 process.env.ORIGINATE_PRIVATE_MIN_COMPLETED_CIRCLES = '0';
+/*
+ * Y ninguna de las dos tolera una expulsión (COPAYNI-163): la privada perdona el historial, no la
+ * conducta. También es el valor por omisión, y se escribe por lo mismo: el perfil son cuatro
+ * cifras y este archivo tiene que decir las cuatro.
+ */
+process.env.ORIGINATE_MAX_EXPULSIONS = '0';

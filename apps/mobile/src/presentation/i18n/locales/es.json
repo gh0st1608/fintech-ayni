@@ -133,14 +133,17 @@
       "choosePayout": "Elegir el monto",
       "duration": "Dura {{days}} días",
       "endsOn": "Termina el {{date}}",
-      "emptyTitle": "Ese monto no se reparte en cuotas exactas",
+      "emptyTitle": "Con ese monto no hay duraciones que ofrecerte",
       "emptyBody": "Con {{amount}} ninguna cantidad de turnos da una cuota exacta en céntimos. Prueba con otro monto.",
+      "emptyWithOffers": "Las duraciones que ofrecemos hoy no reparten {{amount}} en cuotas iguales. Con estos montos sí:",
       "suggestion": "Con {{amount}} sí: {{turns}} de {{installment}}",
       "changeAmount": "Cambiar el monto",
       "optionTurns": "por {{turns}}",
+      "offeredToday": "Estas son las duraciones que ofrecemos hoy para ese monto.",
       "cadenceChanged": "Cambiaste la frecuencia: estas son las opciones nuevas.",
       "amountChanged": "Cambiaste el monto: estas son las opciones nuevas.",
-      "dismiss": "Entendido"
+      "dismiss": "Entendido",
+      "visibilityChanged": "Cambiaste con quién quieres ahorrar: las cuotas y los turnos se calcularon otra vez."
     },
     "slot": {
       "title": "Turno de cobro",
@@ -262,6 +265,23 @@
       "editA11y": "Cambiar la frecuencia",
       "turnEvery": "Un turno cada {{days}} días",
       "changed": "Cambiaste la frecuencia: vuelve a elegir el monto y los turnos."
+    },
+    "who": {
+      "title": "¿Con quién quieres ahorrar?",
+      "question": "¿Con quién quieres ahorrar?",
+      "hint": "Puedes cambiarlo mientras no hayas confirmado.",
+      "optionsLabel": "Con quién quieres ahorrar",
+      "public": {
+        "title": "Con quien sea",
+        "description": "Ayni te junta con otras personas que buscan lo mismo. Empieza en cuanto se llenen los turnos."
+      },
+      "private": {
+        "title": "Solo con gente que yo invite",
+        "badge": "Nuevo",
+        "description": "Tú eliges a los miembros. Nadie más puede entrar ni verla, y no empieza hasta que acepten."
+      },
+      "same": "En las dos, las cuotas, el pozo y el pagaré funcionan igual.",
+      "next": "Continuar"
     }
   },
   "circles": {
@@ -368,6 +388,144 @@
         "upcoming": "Próximo"
       },
       "installmentValue": "{{amount}} {{perUnit}}"
+    },
+    "invitation": {
+      "title": "Invitación",
+      "heading": "Te invitaron a una junta",
+      "intro": "Mira las condiciones antes de aceptar.",
+      "payout": "Recibes",
+      "installment": "Pagas {{per}}",
+      "duration": "Durante",
+      "turn": "Tu turno",
+      "turnValue": "El {{position}}.º",
+      "turnValueFirst": "El {{position}}.º, el primero",
+      "turnValueLast": "El {{position}}.º, el último",
+      "payoutOn": "Cobras el",
+      "onlyTurn": "Es el único turno que queda libre.",
+      "chooseTurn": "Elige tu turno",
+      "rules": "Entrar con una invitación no cambia las reglas: hace falta tu identidad verificada y que la cuota quepa en tu límite mensual.",
+      "accept": "Aceptar y entrar",
+      "decline": "No, gracias",
+      "declineFailed": "No se pudo rechazar. Vuelve a intentarlo.",
+      "browse": "Ver otras juntas",
+      "openCircle": "Ver la junta",
+      "enterAnotherCode": "Escribir otro código",
+      "declined": {
+        "title": "Rechazaste la invitación",
+        "description": "No queda nada registrado contra ti. Si cambias de idea, pide otra a quien te invitó."
+      },
+      "alreadyMember": {
+        "title": "Ya estás en esta junta",
+        "description": "Usaste esta invitación o entraste por otro camino. No hace falta hacer nada más."
+      },
+      "states": {
+        "alreadyUsed": {
+          "title": "Esta invitación ya se usó",
+          "description": "Alguien entró con ella. Pide otra a quien te invitó."
+        },
+        "revoked": {
+          "title": "Esta invitación fue anulada",
+          "description": "Habla con quien te invitó si crees que fue un error."
+        },
+        "declined": {
+          "title": "Esta invitación ya se rechazó",
+          "description": "Si fue un error, pide otra a quien te invitó."
+        },
+        "expired": {
+          "title": "Esta invitación venció",
+          "description": "La junta ya empezó. Pide una nueva a quien te invitó."
+        },
+        "alreadyStarted": {
+          "title": "La junta ya empezó",
+          "description": "Arrancó hoy y ya no hay dónde entrar. Pide otra invitación cuando abra la siguiente."
+        },
+        "full": {
+          "title": "La junta ya no tiene turnos libres",
+          "description": "Se llenó antes de que aceptaras. No te metimos en ninguna otra."
+        },
+        "notFound": {
+          "title": "No encontramos esa invitación",
+          "description": "Revisa el código con quien te invitó: son ocho caracteres y no lleva ceros ni las letras O, I o L."
+        },
+        "invalidCode": {
+          "title": "Ese código no tiene la forma de una invitación",
+          "description": "Revisa el código con quien te invitó: son ocho caracteres y no lleva ceros ni las letras O, I o L."
+        }
+      },
+      "requirements": {
+        "kept": "Tu turno sigue guardado. Vuelve cuando termines y entras directo, sin pedir otra invitación.",
+        "later": "Lo hago después",
+        "identityRequired": {
+          "title": "Falta verificar tu identidad",
+          "description": "La invitación te espera. Verificar tu documento toma unos minutos y sirve para todas tus juntas.",
+          "action": "Verificar mi identidad"
+        },
+        "trustRequired": {
+          "title": "Este turno pide una junta terminada",
+          "description": "El turno que queda libre se abre al completar tu primera junta. La invitación te espera."
+        },
+        "incomeRequired": {
+          "title": "Falta declarar tu ingreso",
+          "description": "El turno que queda libre lo pide. La invitación te espera."
+        }
+      },
+      "enter": {
+        "title": "Entrar con una invitación",
+        "label": "Código de la invitación",
+        "placeholder": "R7KQ2MXH",
+        "help": "Ocho caracteres. Lo tiene quien te invitó, y se puede dictar por teléfono.",
+        "action": "Ver la invitación",
+        "invalid": "Revisa el código: son ocho caracteres y no lleva ceros ni las letras O, I o L."
+      }
+    },
+    "invitations": {
+      "title": "Invitaciones",
+      "action": "Invitar a alguien",
+      "accepted": "{{accepted}} de {{turns}}",
+      "freeTurns_one": "Te queda {{count}} turno libre",
+      "freeTurns_other": "Te quedan {{count}} turnos libres",
+      "startsWhenFull": "La junta empieza cuando se llenen todos.",
+      "moreThanTurns": "Invitaste a más personas que turnos libres: entran las primeras que acepten.",
+      "emptyTitle": "Todavía no invitaste a nadie",
+      "emptyDescription": "La junta empieza cuando las personas que invites acepten.",
+      "sent": "Enviada el {{date}} · vence el {{expires}}",
+      "revokedOn": "Anulada el {{date}}",
+      "acceptedOn": "Aceptó el {{date}}",
+      "declinedOn": "Rechazó el {{date}}",
+      "expiredOn": "Venció el {{date}}",
+      "revoke": "Anular",
+      "revokeLabel": "Anular la invitación de {{label}}",
+      "resend": "Reenviar",
+      "resendLabel": "Volver a invitar a {{label}}",
+      "revokeFailed": "No se pudo anular. Vuelve a intentarlo.",
+      "alreadyUsed": "Alguien entró con esa invitación antes de que la anularas.",
+      "alreadyRevoked": "Esa invitación ya estaba anulada.",
+      "status": {
+        "pending": "Enviada",
+        "accepted": "Aceptó",
+        "declined": "Rechazó",
+        "revoked": "Anulada",
+        "expired": "Vencida"
+      }
+    },
+    "invite": {
+      "title": "Invitar a alguien",
+      "close": "Cerrar",
+      "label": "¿A quién invitas?",
+      "labelPlaceholder": "Hermano",
+      "labelHelp": "Solo lo verás tú, para saber quién aceptó. Puedes poner un apodo.",
+      "labelRequired": "Escribe un nombre para reconocer a quién invitas.",
+      "preview": "Se enviará esto",
+      "message": "Te invito a mi junta en Ayni: {{payout}} en {{turns}} turnos, cuota de {{installment}}. Entra con este enlace.",
+      "share": "Compartir",
+      "copy": "Copiar el enlace",
+      "copied": "Enlace copiado",
+      "copyFailed": "No se pudo copiar el enlace.",
+      "shareFailed": "No se pudo compartir la invitación.",
+      "issueFailed": "No se pudo crear la invitación. Vuelve a intentarlo.",
+      "expires": "Vence el {{date}}, cuando empieza la junta.",
+      "notPrivate": "Esta junta es pública: cualquiera puede entrar sin invitación.",
+      "codeLabel": "Código de la invitación: {{code}}"
     }
   },
   "saving": {

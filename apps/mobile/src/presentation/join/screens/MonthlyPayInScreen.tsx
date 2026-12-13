@@ -4,7 +4,10 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'reac
 
 import ROCKET from '@assets/images/shared/rocket.png';
 import { offersCadenceChoice } from '@/domain/circles/JoinConfig';
-import type { InstallmentOption } from '@/domain/circles/value-objects/InstallmentOption';
+import type {
+  InstallmentAlternative,
+  InstallmentOption,
+} from '@/domain/circles/value-objects/InstallmentOption';
 import type { Money } from '@/domain/shared/value-objects/Money';
 import { useFormatMoney } from '@/presentation/formatters/formatMoney';
 import { errorMessage } from '@/presentation/i18n/errorMessageKey';
@@ -19,8 +22,15 @@ import { colors, MIN_TOUCH_TARGET, radius, spacing } from '@/presentation/theme/
 import { JoinSummary, type JoinSummaryRow } from '../components/JoinSummary';
 import { useInstallmentOptions } from '../hooks/useInstallmentOptions';
 import { useJoinConfig } from '../hooks/useJoinConfig';
-import { useJoinFlow } from '../JoinFlowProvider';
+import { type JoinDiscarded, useJoinFlow } from '../JoinFlowProvider';
 import { JOIN_FLOW_STEPS } from './PayoutAmountScreen';
+
+/** Qué texto explica el recálculo, según el paso que cambió. */
+const DISCARD_MESSAGE = {
+  visibility: 'join.monthlyPayIn.visibilityChanged',
+  cadence: 'join.monthlyPayIn.cadenceChanged',
+  amount: 'join.monthlyPayIn.amountChanged',
+} as const satisfies Record<NonNullable<JoinDiscarded>, string>;
 
 interface MonthlyPayInScreenProps {
   /** Vuelve al paso 1; el borrador conserva el monto elegido. */
@@ -50,7 +60,9 @@ export function MonthlyPayInScreen({ onEdit, onEditCadence, onNext }: MonthlyPay
   const { target } = draft;
   const fixedByTarget =
     target !== null && draft.installment === null
-      ? options.data?.find((option) => option.turns === target.months && option.withinMonthlyLimit)
+      ? options.data?.options.find(
+          (option) => option.turns === target.months && option.withinMonthlyLimit,
+        )
       : undefined;
   useEffect(() => {
     if (!fixedByTarget) return;
@@ -82,7 +94,13 @@ export function MonthlyPayInScreen({ onEdit, onEditCadence, onNext }: MonthlyPay
     );
   } else {
     body = (
-      <InstallmentPicker payout={payout} options={options.data} onEdit={onEdit} onNext={onNext} />
+      <InstallmentPicker
+        payout={payout}
+        options={options.data.options}
+        alternatives={options.data.alternatives}
+        onEdit={onEdit}
+        onNext={onNext}
+      />
     );
   }
 
@@ -122,11 +140,13 @@ export function MonthlyPayInScreen({ onEdit, onEditCadence, onNext }: MonthlyPay
 function InstallmentPicker({
   payout,
   options,
+  alternatives,
   onEdit,
   onNext,
 }: {
   payout: Money;
   options: InstallmentOption[];
+  alternatives: InstallmentAlternative[];
   onEdit: () => void;
   onNext: () => void;
 }) {
@@ -143,17 +163,14 @@ function InstallmentPicker({
         })}
       </AppText>
       {/*
-        Cambiar la frecuencia o el monto recalcula las combinaciones y descarta el turno: se dice
-        cuál de los dos cambió, en lugar de que la lista cambie sin explicación (COPAYNI-116).
+        Cambiar con quién se ahorra, la frecuencia o el monto recalcula las combinaciones y
+        descarta el turno: se dice cuál de los tres cambió, en lugar de que la lista cambie sin
+        explicación (COPAYNI-116, COPAYNI-161).
       */}
       {discarded !== null && (
         <View style={styles.notice} testID="installment-recalculated">
           <AppText accessibilityRole="alert" variant="caption">
-            {t(
-              discarded === 'cadence'
-                ? 'join.monthlyPayIn.cadenceChanged'
-                : 'join.monthlyPayIn.amountChanged',
-            )}
+            {t(DISCARD_MESSAGE[discarded])}
           </AppText>
           <Button
             label={t('join.monthlyPayIn.dismiss')}
@@ -163,7 +180,7 @@ function InstallmentPicker({
         </View>
       )}
       {options.length === 0 ? (
-        <NoCombinations payout={payout} onEdit={onEdit} />
+        <NoCombinations payout={payout} alternatives={alternatives} onEdit={onEdit} />
       ) : (
         <View style={styles.options} accessibilityLabel={t('join.monthlyPayIn.optionsLabel')}>
           {options.map((option) => {
@@ -226,20 +243,37 @@ function InstallmentPicker({
           })}
         </View>
       )}
+      {/* Las duraciones son las que se ofrecen hoy, no las únicas construibles (COPAYNI-161). */}
+      {options.length > 0 && (
+        <AppText variant="footnote" color={colors.neutral600}>
+          {t('join.monthlyPayIn.offeredToday')}
+        </AppText>
+      )}
       <InfoBanner message={t('join.monthlyPayIn.info')} illustration={ROCKET} />
     </ScrollView>
   );
 }
 
 /**
- * Ningún número de turnos reparte ese monto en cuotas exactas (COPAYNI-125).
+ * Ninguna de las duraciones que se ofrecen reparte ese monto en cuotas exactas (COPAYNI-125).
  *
- * No se deja una lista vacía sin motivo: la persona eligió un monto válido del slider y no tiene
- * por qué deducir que el problema es la divisibilidad en céntimos.
+ * No se deja una lista vacía sin motivo, y tampoco se presenta como un límite del sistema: las
+ * duraciones ofrecidas son una decisión de producto, no lo único que la junta sabe construir
+ * (COPAYNI-161). Por eso se dicen los montos cercanos que sí tienen duraciones —los calcula el
+ * backend— y tocar uno lo aplica sin volver al slider.
  */
-function NoCombinations({ payout, onEdit }: { payout: Money; onEdit: () => void }) {
+function NoCombinations({
+  payout,
+  alternatives,
+  onEdit,
+}: {
+  payout: Money;
+  alternatives: InstallmentAlternative[];
+  onEdit: () => void;
+}) {
   const { t } = useTranslation();
   const formatMoney = useFormatMoney();
+  const { draft, setPayoutAmount } = useJoinFlow();
   const amount = formatMoney(payout, { trimZeroDecimals: true });
 
   return (
@@ -248,8 +282,28 @@ function NoCombinations({ payout, onEdit }: { payout: Money; onEdit: () => void 
         {t('join.monthlyPayIn.emptyTitle')}
       </AppText>
       <AppText accessibilityRole="alert" style={styles.centerText}>
-        {t('join.monthlyPayIn.emptyBody', { amount })}
+        {alternatives.length > 0
+          ? t('join.monthlyPayIn.emptyWithOffers', { amount })
+          : t('join.monthlyPayIn.emptyBody', { amount })}
       </AppText>
+      {alternatives.map((alternative) => {
+        // La de menos turnos, que es la primera: el resto se ve al cotizar ese monto.
+        const [first] = alternative.options;
+        if (!first) return null;
+        return (
+          <Button
+            key={alternative.payout.amount}
+            label={t('join.monthlyPayIn.suggestion', {
+              amount: formatMoney(alternative.payout, { trimZeroDecimals: true }),
+              turns: t(`circles.cadences.${draft.cadence}.turns`, { count: first.turns }),
+              installment: formatMoney(first.installment, { trimZeroDecimals: true }),
+            })}
+            variant="secondary"
+            onPress={() => setPayoutAmount(alternative.payout)}
+            testID={`installment-alternative-${alternative.payout.amount}`}
+          />
+        );
+      })}
       <Button label={t('join.monthlyPayIn.changeAmount')} variant="secondary" onPress={onEdit} />
     </View>
   );

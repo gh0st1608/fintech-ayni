@@ -1,3 +1,4 @@
+import type { CircleVisibility } from './value-objects/CircleVisibility';
 import type { Cadence } from './MyCircleDetail';
 import { DomainError } from '@/domain/shared/errors/DomainError';
 import type { Money } from '@/domain/shared/value-objects/Money';
@@ -54,9 +55,26 @@ export class MemberBlockedError extends DomainError {
   }
 }
 
+/**
+ * Para qué se pide la unión (COPAYNI-152). Ausente es el camino de compatibilidad del backend:
+ * un `circleId` nulo abre la junta sin atribuirla a nadie, que es lo que hacía la app publicada.
+ */
+export type JoinIntent = 'join' | 'originate';
+
 /** Lo que se envía para unirse: el círculo ofrecido (o `null`, uno nuevo) y el slot. */
 export interface JoinCircleRequest {
   circleId: string | null;
+  /**
+   * Solo se declara al abrir una junta **privada** (COPAYNI-161).
+   *
+   * El backend ignora `visibility` si no viene con `originate`, así que declararlo es la única
+   * forma de pedir una privada. No se declara en el camino público a propósito: ahí encendería
+   * además la puerta de quién puede abrir una junta (COPAYNI-153) y el tope de juntas abiertas
+   * por cesta (COPAYNI-156), que hoy ese camino no comprueba. Retirar la compatibilidad es
+   * COPAYNI-152, no esta historia, y hacerlo de paso dejaría fuera a cuentas que hoy sí pueden.
+   */
+  intent?: JoinIntent;
+  visibility?: CircleVisibility;
   payout: Money;
   months: number;
   position: number;

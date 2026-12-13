@@ -17,6 +17,7 @@ export default function CirclesRoute() {
   return (
     <CirclesScreen
       onJoin={() => router.push('/join')}
+      onEnterInvitation={() => router.push('/invitations')}
       onOpenCircle={(circleId) =>
         router.push({ pathname: '/circles/[circleId]', params: { circleId } })
       }

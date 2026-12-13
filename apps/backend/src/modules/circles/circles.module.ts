@@ -101,6 +101,16 @@ import { GetInstallmentOptionsUseCase } from './application/use-cases/get-instal
 import { GetJoinConfigUseCase } from './application/use-cases/get-join-config.use-case';
 import { GetMyCircleUseCase } from './application/use-cases/get-my-circle.use-case';
 import { JoinCircleUseCase } from './application/use-cases/join-circle.use-case';
+import {
+  IssueCircleInvitationUseCase,
+  ListCircleInvitationsUseCase,
+  RevokeCircleInvitationUseCase,
+} from './application/use-cases/circle-invitations.use-cases';
+import {
+  AcceptCircleInvitationUseCase,
+  DeclineCircleInvitationUseCase,
+  PreviewCircleInvitationUseCase,
+} from './application/use-cases/circle-invitation-entry.use-cases';
 import { ListMyCirclesUseCase } from './application/use-cases/list-my-circles.use-case';
 import { SettleMemberDebtUseCase } from './application/use-cases/settle-member-debt.use-case';
 import { ListRecommendedCirclesUseCase } from './application/use-cases/list-recommended-circles.use-case';
@@ -118,8 +128,10 @@ import { ReferralDiscounts } from './application/use-cases/referral-discounts';
 import { CollectInstallmentUseCase } from '../payments/application/use-cases/collect-installment.use-case';
 import { ParameterJoinConfigRepository } from './infrastructure/persistence/parameter-join-config.repository';
 import { CircleMembershipEntity } from './infrastructure/persistence/typeorm/circle-membership.entity';
+import { CircleInvitationEntity } from './infrastructure/persistence/typeorm/circle-invitation.entity';
 import { CircleQueueEntryEntity } from './infrastructure/persistence/typeorm/circle-queue-entry.entity';
 import { TypeOrmCircleQueueRepository } from './infrastructure/persistence/typeorm/typeorm-circle-queue.repository';
+import { CIRCLE_INVITATIONS } from './application/ports/circle-invitations.port';
 import { CIRCLE_QUEUE_REPOSITORY } from './application/ports/circle-queue-repository.port';
 import {
   GetMyCircleQueueUseCase,
@@ -128,15 +140,23 @@ import {
 } from './application/use-cases/circle-queue.use-cases';
 import { CircleEntity } from './infrastructure/persistence/typeorm/circle.entity';
 import { TypeOrmCircleCycleRepository } from './infrastructure/persistence/typeorm/typeorm-circle-cycle.repository';
+import { TypeOrmCircleInvitationsRepository } from './infrastructure/persistence/typeorm/typeorm-circle-invitations.repository';
 import { TypeOrmCircleRepository } from './infrastructure/persistence/typeorm/typeorm-circle.repository';
 import { TypeOrmMemberDebts } from './infrastructure/persistence/typeorm/typeorm-member-debts.repository';
+import { CircleInvitationsController } from './presentation/http/controllers/circle-invitations.controller';
+import { InvitationsController } from './presentation/http/controllers/invitations.controller';
 import { CirclesController } from './presentation/http/controllers/circles.controller';
 import { MyCirclesController } from './presentation/http/controllers/my-circles.controller';
 
 @Module({
   imports: [
     ParametersModule,
-    TypeOrmModule.forFeature([CircleEntity, CircleMembershipEntity, CircleQueueEntryEntity]),
+    TypeOrmModule.forFeature([
+      CircleEntity,
+      CircleMembershipEntity,
+      CircleQueueEntryEntity,
+      CircleInvitationEntity,
+    ]),
     PayoutsModule,
     PaymentsModule,
     ReferralsModule,
@@ -145,6 +165,8 @@ import { MyCirclesController } from './presentation/http/controllers/my-circles.
   ],
   controllers: [
     CirclesController,
+    CircleInvitationsController,
+    InvitationsController,
     MyCirclesController,
     MyPaymentsController,
     MercadoPagoWebhookController,
@@ -168,6 +190,16 @@ import { MyCirclesController } from './presentation/http/controllers/my-circles.
     GetMyCircleQueueUseCase,
     TypeOrmCircleQueueRepository,
     { provide: CIRCLE_QUEUE_REPOSITORY, useExisting: TypeOrmCircleQueueRepository },
+    // Invitar a una junta privada (COPAYNI-161): una invitación por persona, de un solo uso,
+    // y solo quien abrió la junta las emite, las ve y las anula.
+    IssueCircleInvitationUseCase,
+    ListCircleInvitationsUseCase,
+    RevokeCircleInvitationUseCase,
+    PreviewCircleInvitationUseCase,
+    AcceptCircleInvitationUseCase,
+    DeclineCircleInvitationUseCase,
+    TypeOrmCircleInvitationsRepository,
+    { provide: CIRCLE_INVITATIONS, useExisting: TypeOrmCircleInvitationsRepository },
     ListMyCirclesUseCase,
     ListRecommendedCirclesUseCase,
     // Ciclo mensual (COPAYNI-56): lo ejecuta la tarea programada dist/jobs/circle-cycle.js.

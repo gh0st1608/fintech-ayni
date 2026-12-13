@@ -10,6 +10,7 @@ import { InMemoryAuthApi } from '@/infrastructure/auth/InMemoryAuthApi';
 import { FakeSocialSignIn } from '@/infrastructure/auth/ExpoSocialSignIn';
 import { InMemorySocialAuthApi } from '@/infrastructure/auth/InMemorySocialAuthApi';
 import { InMemoryPasscodeRepository } from '@/infrastructure/auth/InMemoryPasscodeRepository';
+import { InMemoryCircleInvitationsRepository } from '@/infrastructure/circles/InMemoryCircleInvitationsRepository';
 import { InMemoryCircleMembershipRepository } from '@/infrastructure/circles/InMemoryCircleMembershipRepository';
 import { InMemoryCircleQuoteRepository } from '@/infrastructure/circles/InMemoryCircleQuoteRepository';
 import { InMemoryJoinConfigRepository } from '@/infrastructure/circles/InMemoryJoinConfigRepository';
@@ -65,6 +66,7 @@ interface TestAdapters {
   joinConfig: InMemoryJoinConfigRepository;
   circleQuote: InMemoryCircleQuoteRepository;
   circleMembership: InMemoryCircleMembershipRepository;
+  circleInvitations: InMemoryCircleInvitationsRepository;
   userProfile: InMemoryUserProfileRepository;
   payoutMethods: InMemoryPayoutMethodRepository;
   notifications: InMemoryNotificationRepository;
@@ -108,6 +110,7 @@ export function createTestContainer(overrides: Partial<TestAdapters> = {}) {
     joinConfig: new InMemoryJoinConfigRepository('PEN', { latencyMs: 0 }),
     circleQuote: new InMemoryCircleQuoteRepository({ latencyMs: 0 }),
     circleMembership: new InMemoryCircleMembershipRepository({ latencyMs: 0 }),
+    circleInvitations: new InMemoryCircleInvitationsRepository({ latencyMs: 0, currency: 'PEN' }),
     userProfile: new InMemoryUserProfileRepository({ latencyMs: 0, currency: 'PEN' }),
     payoutMethods: new InMemoryPayoutMethodRepository('PEN', { latencyMs: 0 }),
     notifications: new InMemoryNotificationRepository('PEN', { latencyMs: 0, items: [] }),

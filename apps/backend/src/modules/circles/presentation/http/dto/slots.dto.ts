@@ -4,6 +4,10 @@ import { IsIn, IsInt, IsOptional, IsUUID, Matches, Max, Min } from 'class-valida
 
 import { type AvailableSlotsResult } from '../../../application/use-cases/get-available-slots.use-case';
 import { CADENCE_IDS, type CadenceId } from '../../../domain/value-objects/cadence';
+import {
+  CIRCLE_VISIBILITIES,
+  type CircleVisibility,
+} from '../../../domain/value-objects/circle-visibility';
 import { CIRCLE_MATCHES, type CircleMatch } from '../../../domain/services/circle-matching';
 import { catchUpTotal, SLOT_TYPES, type SlotType } from '../../../domain/services/slot-pricing';
 import { SLOT_RESTRICTIONS, type SlotRestriction } from '../../../domain/services/trust-policy';
@@ -53,6 +57,19 @@ export class SlotsQuery {
   @IsOptional()
   @IsIn(CADENCE_IDS)
   cadence?: CadenceId;
+
+  @ApiProperty({
+    required: false,
+    enum: CIRCLE_VISIBILITIES,
+    description:
+      'Para qué clase de junta se piden los turnos (COPAYNI-161). La pública si falta. Con ' +
+      '"private" no se empareja ninguna junta existente —se cotiza una nueva— y la regla de ' +
+      'confianza se resuelve con el perfil privado (COPAYNI-168). No tiene sentido junto a ' +
+      'circleId: ahí la junta ya existe y la visibilidad es la suya',
+  })
+  @IsOptional()
+  @IsIn(CIRCLE_VISIBILITIES)
+  visibility?: CircleVisibility;
 }
 
 export class SlotResponse {
@@ -138,6 +155,16 @@ export class SlotsResponse {
   @ApiProperty({ example: 10, description: 'Turnos de la junta, que son sus puestos y sus cuotas' })
   turns!: number;
 
+  @ApiProperty({
+    type: MoneyResponse,
+    description:
+      'Cuota base de la junta (pozo ÷ turnos), antes del fee o el descuento del turno. La misma ' +
+      'que ofrece installment-options para esa duración. Va aquí desde COPAYNI-162, porque quien ' +
+      'abre una invitación no pidió ninguna duración: recibe una junta hecha, y la cuota es parte ' +
+      'de lo que tiene que ver antes de aceptar',
+  })
+  baseInstallment!: MoneyResponse;
+
   @ApiProperty({ enum: CADENCE_IDS, description: 'Frecuencia de los turnos' })
   cadence!: CadenceId;
 
@@ -198,6 +225,7 @@ export class SlotsResponse {
       payout: MoneyResponse.from(terms.payout),
       months: terms.months,
       turns: terms.turns,
+      baseInstallment: MoneyResponse.from(terms.baseInstallment),
       cadence: terms.cadence.id,
       unit: terms.cadence.turnLabel(),
       endsOn: terms.endsOn.toString(),
