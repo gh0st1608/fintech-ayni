@@ -26,9 +26,10 @@ export async function originatorProfileOf(
   settings: Pick<CircleCycleSettings, 'timeZone' | 'delinquency' | 'delinquencyByCadence'>,
   today: LocalDate,
 ): Promise<OriginatorProfile> {
-  const [installments, completedCircles] = await Promise.all([
+  const [installments, completedCircles, expulsions] = await Promise.all([
     history.installmentsOf(userId, settings.timeZone),
     history.completedCirclesOf(userId),
+    history.expulsionsOf(userId),
   ]);
   const graceDaysFor = (installment: InstallmentRecord): number =>
     delinquencyFor(
@@ -38,5 +39,6 @@ export async function originatorProfileOf(
   return {
     paidInstallments: paidInstallmentStreak(installments, today, graceDaysFor),
     completedCircles,
+    expulsions,
   };
 }

@@ -408,12 +408,17 @@ Con `intent: "originate"` la unión comprueba primero un **permiso**, antes de c
 | Cuotas consecutivas sin mora        | `ORIGINATE_MIN_PAID_INSTALLMENTS` | 6     | Se eligió el historial de pago y no las juntas terminadas: una junta mensual de 6 turnos tarda 6 meses, y exigir una terminada dejaría el producto medio año sin ningún originador posible. |
 | Juntas terminadas sin expulsión     | `ORIGINATE_MIN_COMPLETED_CIRCLES` | 1     | Solo lo pide la junta **pública**: allí nadie conoce a nadie y la garantía es el historial. |
 | Lo mismo, en una junta privada      | `ORIGINATE_PRIVATE_MIN_COMPLETED_CIRCLES` | 0 | La privada no lo pide: el originador elige a los miembros y los miembros lo conocen, así que la garantía la aporta el grupo (COPAYNI-163). |
+| Expulsiones toleradas               | `ORIGINATE_MAX_EXPULSIONS`        | 0     | Las dos visibilidades piden lo mismo: la privada perdona el **historial**, no la conducta. Si quien abre deja de pagar después de cobrar, responde el fondo de garantía y no el grupo (COPAYNI-163). |
 
-Los tres son de puerta de entrada ([admin.md](admin.md)): se resuelven por vigencia y nada en curso los consulta, así que subirlos no cierra ninguna junta ya abierta. Con los tres en cero la puerta queda abierta, que es la configuración para lanzar si se decide arrancar el pool sin historial de nadie.
+Los cuatro son de puerta de entrada ([admin.md](admin.md)): se resuelven por vigencia y nada en curso los consulta, así que subirlos no cierra ninguna junta ya abierta. Con los cuatro en cero la puerta queda abierta, que es la configuración para lanzar si se decide arrancar el pool sin historial de nadie.
+
+El permiso informa **cuál** de los tres motivos falta y cuánto: `payment_history_required`, `completed_circle_required` o `clean_record_required`, con `required` y `current`. La expulsión se comprueba la primera, porque es el único motivo que no se arregla esperando: decirle «te faltan 2 cuotas» a quien no va a pasar la puerta sería mandarle a pagar seis meses para volver al mismo sitio.
+
+Una expulsión no es lo mismo que una junta terminada que no suma. `ORIGINATE_MIN_COMPLETED_CIRCLES` cuenta membresías sin expulsar en juntas terminadas, así que a quien echaron de una y terminó otra limpia le sale 1 y pasa; por eso las expulsiones se cuentan aparte, y cuentan esté la junta terminada o en curso.
 
 ### El perfil privado es más ligero, no inexistente (COPAYNI-163)
 
-Lo que **no** se perdona por abrir una junta privada: las 6 cuotas consecutivas sin mora, la ausencia de mora activa y la identidad verificada. La plataforma mantiene su exposición —si alguien deja de pagar después de cobrar, el fondo de garantía responde igual—, y el historial de pago es la única señal que queda cuando se renuncia a la junta terminada.
+Lo que **no** se perdona por abrir una junta privada: las 6 cuotas consecutivas sin mora, la ausencia de mora activa, la identidad verificada y no haber sido expulsado de ninguna junta. La plataforma mantiene su exposición —si alguien deja de pagar después de cobrar, el fondo de garantía responde igual—, y el historial de pago es la única señal que queda cuando se renuncia a la junta terminada.
 
 Lo que se gana es el caso de uso entero de [COPAYNI-151](https://copayni.atlassian.net/browse/COPAYNI-151): una familia que quiere empezar hoy no tiene ninguna junta terminada en la app, y con juntas mensuales de 6 turnos no la tendría hasta medio año después.
 

@@ -135,29 +135,31 @@ export class RecommendationsResolver implements RecommendationsResolverPort {
 
 /**
  * El perfil que habilita a **originar** una junta, vigente (COPAYNI-153), uno por visibilidad
- * desde COPAYNI-163.
+ * desde COPAYNI-163, con la conducta que las dos comparten.
  *
  * Puerta de entrada en el sentido estricto: se comprueba al abrir una junta y nada en curso lo
  * consulta. Subir el umbral no cierra ninguna junta ya abierta ni revoca la de nadie —lo que se
  * originó está originado—; solo decide quién puede abrir la siguiente.
  *
- * Las tres lecturas van juntas porque el perfil es uno: resolver la clave privada en otro momento
- * dejaría la puerta decidiendo con dos fotos distintas del catálogo si alguien publica una
- * vigencia entre las dos.
+ * Las cuatro lecturas van juntas porque el perfil es uno: resolver una de las claves en otro
+ * momento dejaría la puerta decidiendo con dos fotos distintas del catálogo si alguien publica
+ * una vigencia entre las dos.
  */
 @Injectable()
 export class OriginatorSettingsResolver implements OriginatorSettingsResolverPort {
   constructor(@Inject(BUSINESS_PARAMETERS) private readonly parameters: BusinessParametersPort) {}
 
   async current(): Promise<OriginatorSettings> {
-    const [minPaidInstallments, publicCircles, privateCircles] = await Promise.all([
+    const [minPaidInstallments, publicCircles, privateCircles, maxExpulsions] = await Promise.all([
       this.parameters.integerOf('ORIGINATE_MIN_PAID_INSTALLMENTS'),
       this.parameters.integerOf('ORIGINATE_MIN_COMPLETED_CIRCLES'),
       this.parameters.integerOf('ORIGINATE_PRIVATE_MIN_COMPLETED_CIRCLES'),
+      this.parameters.integerOf('ORIGINATE_MAX_EXPULSIONS'),
     ]);
     return {
       minPaidInstallments,
       minCompletedCircles: { public: publicCircles, private: privateCircles },
+      maxExpulsions,
     };
   }
 }

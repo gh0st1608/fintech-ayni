@@ -648,6 +648,7 @@ describe('JoinCircleUseCase', () => {
     const originating = (options: {
       installments?: ReturnType<typeof paidInstallmentsBefore>;
       completedCircles?: number;
+      expulsions?: number;
     }) => {
       const circles = new InMemoryCircleRepository();
       return { circles, useCase: createJoinCircleUseCase(circles, options) };
@@ -678,6 +679,26 @@ describe('JoinCircleUseCase', () => {
       });
       expect(circles.size).toBe(0);
     });
+
+    it.each(['public', 'private'] as const)(
+      'a quien expulsaron de una junta no le abre la %s',
+      async (visibility) => {
+        /*
+         * La privada perdona el historial, no la conducta: el grupo conoce a quien invita y
+         * responde por él, pero si esa persona deja de pagar después de cobrar quien paga es el
+         * fondo de garantía. Sin esta prueba la privada le abriría la puerta a cualquiera a quien
+         * la plataforma ya tuvo que echar, porque su umbral de juntas terminadas es cero y una
+         * expulsión allí solo deja de sumar.
+         */
+        const { circles, useCase } = originating({ completedCircles: 1, expulsions: 1 });
+
+        await expect(useCase.execute({ ...ORIGINATE, visibility })).rejects.toMatchObject({
+          code: 'ORIGINATE_NOT_ALLOWED',
+          details: { reason: 'clean_record_required', required: '0', current: '1' },
+        });
+        expect(circles.size).toBe(0);
+      },
+    );
 
     it('la privada no perdona la racha de pago', async () => {
       // Más ligero no es inexistente: el fondo de garantía responde igual si alguien deja de pagar

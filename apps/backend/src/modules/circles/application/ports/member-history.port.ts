@@ -7,6 +7,16 @@ export interface MemberHistoryPort {
   /** Círculos que terminaron con el usuario como miembro, sin haber sido expulsado. */
   completedCirclesOf(userId: string): Promise<number>;
   /**
+   * Veces que al usuario lo expulsaron de una junta (COPAYNI-163).
+   *
+   * Se cuenta aparte y no se deduce de `completedCirclesOf`: allí una expulsión solo deja de
+   * sumar, así que quien terminó otra junta limpia queda indistinguible de quien nunca fue
+   * expulsado. Para una puerta que pide **no haber sido expulsado** eso no sirve.
+   *
+   * Cuenta expulsiones, no juntas terminadas: a quien echan, la junta sigue sin él.
+   */
+  expulsionsOf(userId: string): Promise<number>;
+  /**
    * Todas las cuotas del usuario, con el día de pago en `timeZone`, para la racha que habilita a
    * originar (COPAYNI-153).
    *

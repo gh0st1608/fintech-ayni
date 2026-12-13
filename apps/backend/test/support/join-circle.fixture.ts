@@ -232,12 +232,17 @@ export const staffApprovalResolver = (ttlHours: number): StaffApprovalSettingsRe
 /**
  * Historial de un usuario: `completed` círculos terminados sin expulsión y las cuotas que se le
  * pasen, que son las que deciden si puede originar (COPAYNI-153).
+ *
+ * `expulsions` es cero salvo que se pida: a quien la plataforma ya echó de una junta no se le deja
+ * abrir ninguna de las dos (COPAYNI-163), y la mayoría de las pruebas hablan de otra cosa.
  */
 export const historyWith = (
   completed: number,
   installments: readonly InstallmentRecord[] = [],
+  expulsions = 0,
 ): MemberHistoryPort => ({
   completedCirclesOf: () => Promise.resolve(completed),
+  expulsionsOf: () => Promise.resolve(expulsions),
   installmentsOf: () => Promise.resolve([...installments]),
 });
 
@@ -262,8 +267,10 @@ export const originatorResolver = (
   current: () =>
     Promise.resolve({
       minPaidInstallments: 6,
-      // Lo decidido por el PO: la junta terminada solo la pide la pública (COPAYNI-163).
+      // Lo decidido por el PO: la junta terminada solo la pide la pública, y ninguna de las dos
+      // tolera una expulsión (COPAYNI-163).
       minCompletedCircles: { public: 1, private: 0 },
+      maxExpulsions: 0,
       ...settings,
     }),
 });
@@ -330,6 +337,8 @@ export function createJoinCircleUseCase(
      * que cada prueba hable solo de lo que quiere comprobar.
      */
     installments?: readonly InstallmentRecord[];
+    /** Veces que lo expulsaron (COPAYNI-163); por defecto ninguna, como el resto del doble. */
+    expulsions?: number;
     /** Umbrales para originar; por defecto los decididos: 6 cuotas y 1 junta terminada. */
     originator?: Partial<OriginatorSettings>;
     /** Regla de confianza por tipo de turno; por defecto `TEST_TRUST`, igual en las dos visibilidades. */
@@ -348,7 +357,11 @@ export function createJoinCircleUseCase(
     options.debts ?? NO_DEBTS,
     // La unión necesita la morosidad para el documento que se firma (COPAYNI-119).
     cycleSettingsResolver(),
-    historyWith(options.completedCircles ?? 1, options.installments ?? paidInstallmentsBefore(6)),
+    historyWith(
+      options.completedCircles ?? 1,
+      options.installments ?? paidInstallmentsBefore(6),
+      options.expulsions ?? 0,
+    ),
     trustResolver(options.trust),
     originatorResolver(options.originator),
     currenciesResolver(options.currencies),

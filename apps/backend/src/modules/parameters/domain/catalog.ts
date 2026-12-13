@@ -316,6 +316,13 @@ const ENTRY_GATE: readonly ParameterDefinition[] = [
     'juntas',
     'Lo mismo para la junta privada (COPAYNI-163); 0 = la garantía la aporta el grupo',
   ),
+  gate(
+    'ORIGINATE_MAX_EXPULSIONS',
+    'risk',
+    'integer',
+    'expulsiones',
+    'Expulsiones toleradas al abrir junta, de cualquier visibilidad (COPAYNI-163)',
+  ),
   gate('PAYIN_LIMIT_INCOME_SHARE_BPS', 'risk', 'integer', 'bps'),
   gate('PAYOUT_METHODS', 'commercial', 'list'),
   gate('PAYOUT_METHODS_UNAVAILABLE', 'commercial', 'list'),

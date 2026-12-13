@@ -7,17 +7,23 @@ import {
 } from '@src/modules/circles/domain/services/originator-policy';
 
 /**
- * Los umbrales decididos por el PO el 2026-12-02: seis cuotas para las dos, y una junta terminada
- * solo para la pública (COPAYNI-163).
+ * Los umbrales decididos por el PO el 2026-12-02: seis cuotas para las dos, una junta terminada
+ * solo para la pública, y ninguna expulsión tolerada en ninguna (COPAYNI-163).
  */
 const DECIDED: OriginatorSettings = {
   minPaidInstallments: 6,
   minCompletedCircles: { public: 1, private: 0 },
+  maxExpulsions: 0,
 };
 
-const profile = (paidInstallments: number, completedCircles: number): OriginatorProfile => ({
+const profile = (
+  paidInstallments: number,
+  completedCircles: number,
+  expulsions = 0,
+): OriginatorProfile => ({
   paidInstallments,
   completedCircles,
+  expulsions,
 });
 
 describe('Quién puede abrir una junta (COPAYNI-153)', () => {
@@ -65,6 +71,7 @@ describe('Quién puede abrir una junta (COPAYNI-153)', () => {
     const open: OriginatorSettings = {
       minPaidInstallments: 0,
       minCompletedCircles: { public: 0, private: 0 },
+      maxExpulsions: 0,
     };
     expect(originatorRestriction(profile(0, 0), open, 'public')).toBeNull();
   });
@@ -127,6 +134,7 @@ describe('Abrir una junta privada pide menos (COPAYNI-163)', () => {
     const estricta: OriginatorSettings = {
       minPaidInstallments: 6,
       minCompletedCircles: { public: 3, private: 1 },
+      maxExpulsions: 0,
     };
     expect(() => assertCanOriginate(NUEVA, estricta, 'private')).toThrow(
       expect.objectContaining({
@@ -141,6 +149,7 @@ describe('Abrir una junta privada pide menos (COPAYNI-163)', () => {
     const iguales: OriginatorSettings = {
       minPaidInstallments: 6,
       minCompletedCircles: { public: 1, private: 1 },
+      maxExpulsions: 0,
     };
     expect(originatorRestriction(NUEVA, iguales, 'private')).toBe('completed_circle_required');
 
@@ -148,7 +157,55 @@ describe('Abrir una junta privada pide menos (COPAYNI-163)', () => {
     const abiertas: OriginatorSettings = {
       minPaidInstallments: 6,
       minCompletedCircles: { public: 0, private: 0 },
+      maxExpulsions: 0,
     };
     expect(originatorRestriction(NUEVA, abiertas, 'public')).toBeNull();
+  });
+});
+
+/**
+ * La conducta no la perdona ninguna de las dos (COPAYNI-163).
+ *
+ * La privada perdona el **historial** —el grupo conoce a quien invita y responde por él— pero no
+ * que la plataforma ya haya tenido que echar a esa persona de una junta: quien paga esa factura
+ * cuando alguien deja de pagar después de cobrar es el fondo de garantía, no el grupo.
+ */
+describe('Una expulsión previa cierra las dos (COPAYNI-163)', () => {
+  /** Paga bien, terminó una junta, y en otra lo expulsaron. */
+  const EXPULSADO = profile(24, 1, 1);
+
+  it.each(['public', 'private'] as const)('no deja abrir la %s', (visibility) => {
+    expect(originatorRestriction(EXPULSADO, DECIDED, visibility)).toBe('clean_record_required');
+    expect(() => assertCanOriginate(EXPULSADO, DECIDED, visibility)).toThrow(
+      expect.objectContaining({
+        code: 'ORIGINATE_NOT_ALLOWED',
+        details: { reason: 'clean_record_required', required: '0', current: '1' },
+      }),
+    );
+  });
+
+  it('lo dice antes que las cuotas, que es lo que no se arregla esperando', () => {
+    /*
+     * A quien expulsaron y además no paga se le dice la expulsión, no «te faltan 2 cuotas»:
+     * mandarle a pagar seis meses para volver al mismo sitio sería mentirle sobre lo que le
+     * falta. Es el único motivo de los tres que no se resuelve con el tiempo.
+     */
+    expect(originatorRestriction(profile(4, 0, 1), DECIDED, 'private')).toBe(
+      'clean_record_required',
+    );
+  });
+
+  it('también sale de la configuración: tolerar una expulsión es publicable', () => {
+    // Si Riesgo decide que una expulsión antigua no debería pesar para siempre, sube la clave y
+    // nadie toca el código. Dos son demasiadas igual.
+    const tolerante: OriginatorSettings = { ...DECIDED, maxExpulsions: 1 };
+    expect(originatorRestriction(EXPULSADO, tolerante, 'private')).toBeNull();
+    expect(originatorRestriction(profile(24, 1, 2), tolerante, 'private')).toBe(
+      'clean_record_required',
+    );
+  });
+
+  it('a quien nunca expulsaron no le cambia nada', () => {
+    expect(originatorRestriction(profile(6, 0, 0), DECIDED, 'private')).toBeNull();
   });
 });

@@ -561,6 +561,22 @@ export class EnvironmentVariables {
   ORIGINATE_PRIVATE_MIN_COMPLETED_CIRCLES: number = 0;
 
   /**
+   * Expulsiones que se toleran al abrir una junta, de cualquier visibilidad (COPAYNI-163).
+   *
+   * Cero: a quien la plataforma ya tuvo que echar de una junta no se le deja abrir la siguiente,
+   * ni pública ni privada. La privada perdona el historial —el grupo lo conoce y responde por
+   * él— pero no la conducta, porque si quien abre deja de pagar después de cobrar quien paga es
+   * el fondo de garantía y no el grupo.
+   *
+   * Está como clave y no cableado para que Riesgo pueda tolerar una expulsión antigua sin
+   * desplegar, igual que el umbral privado.
+   */
+  @IsInt()
+  @Min(0)
+  @Max(12)
+  ORIGINATE_MAX_EXPULSIONS: number = 0;
+
+  /**
    * Días de cobertura que retiene el payout de cada turno, y que pagan sus últimas cuotas
    * (COPAYNI-60; proporcional desde P1/P5 de pending-scope §3.2). 0 desactiva la retención.
    *

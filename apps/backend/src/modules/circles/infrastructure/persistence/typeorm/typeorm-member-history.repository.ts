@@ -26,6 +26,19 @@ export class TypeOrmMemberHistory implements MemberHistoryPort {
     return row?.total ?? 0;
   }
 
+  async expulsionsOf(userId: string): Promise<number> {
+    if (!isUuid(userId)) return 0;
+    // Sin unir a `circles`: la expulsión cuenta esté la junta terminada o en curso, y da igual en
+    // qué estado quedara. Lo que la puerta mide es que ocurrió (COPAYNI-163).
+    const [row] = await this.circles.query<{ total: number }[]>(
+      `SELECT count(*)::int AS total
+         FROM circle_memberships m
+        WHERE m.user_id = $1 AND m.expelled_at IS NOT NULL`,
+      [userId],
+    );
+    return row?.total ?? 0;
+  }
+
   /**
    * Las cuotas del usuario, expulsiones incluidas (COPAYNI-153).
    *
