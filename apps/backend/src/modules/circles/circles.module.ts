@@ -99,6 +99,7 @@ import { GetAvailableSlotsUseCase } from './application/use-cases/get-available-
 import { AdvanceCircleCyclesUseCase } from './application/use-cases/advance-circle-cycles.use-case';
 import { GetInstallmentOptionsUseCase } from './application/use-cases/get-installment-options.use-case';
 import { GetJoinConfigUseCase } from './application/use-cases/get-join-config.use-case';
+import { GetOriginationPermissionUseCase } from './application/use-cases/get-origination-permission.use-case';
 import { GetMyCircleUseCase } from './application/use-cases/get-my-circle.use-case';
 import { JoinCircleUseCase } from './application/use-cases/join-circle.use-case';
 import {
@@ -179,6 +180,7 @@ import { MyCirclesController } from './presentation/http/controllers/my-circles.
   ],
   providers: [
     GetJoinConfigUseCase,
+    GetOriginationPermissionUseCase,
     GetInstallmentOptionsUseCase,
     GetAvailableSlotsUseCase,
     JoinCircleUseCase,

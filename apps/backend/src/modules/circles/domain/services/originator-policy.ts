@@ -105,17 +105,58 @@ export class OriginateNotAllowedError extends DomainError {
  * Después, el orden es el de las decisiones: el historial de pago, que es el requisito base y el
  * que la mayoría no cumplirá al principio. Devuelve el motivo, o `null`.
  */
+/**
+ * Lo que le falta a alguien para abrir una junta, con la cifra exacta (COPAYNI-154).
+ *
+ * Es el motivo **y** sus dos números, porque la app tiene que escribir «te faltan 2 cuotas» sin
+ * recalcular la regla por su cuenta. Un solo sitio los decide: el 422 de `assertCanOriginate` y la
+ * respuesta de `GET /circles/origination` salen de aquí, así que no pueden discrepar. Dos copias
+ * darían una pantalla que promete «puedes» y un confirmar que responde «todavía no».
+ */
+export interface OriginatorGap {
+  readonly reason: OriginatorRestriction;
+  /** El umbral que pide la regla; con `clean_record_required`, las expulsiones que se toleran. */
+  readonly required: number;
+  /** Lo que la persona tiene hoy, en la misma unidad que `required`. */
+  readonly current: number;
+}
+
+export function originatorGap(
+  profile: OriginatorProfile,
+  settings: OriginatorSettings,
+  visibility: CircleVisibility,
+): OriginatorGap | null {
+  if (profile.expulsions > settings.maxExpulsions) {
+    return {
+      reason: 'clean_record_required',
+      required: settings.maxExpulsions,
+      current: profile.expulsions,
+    };
+  }
+  if (profile.paidInstallments < settings.minPaidInstallments) {
+    return {
+      reason: 'payment_history_required',
+      required: settings.minPaidInstallments,
+      current: profile.paidInstallments,
+    };
+  }
+  const completed = settings.minCompletedCircles[visibility];
+  if (profile.completedCircles < completed) {
+    return {
+      reason: 'completed_circle_required',
+      required: completed,
+      current: profile.completedCircles,
+    };
+  }
+  return null;
+}
+
 export function originatorRestriction(
   profile: OriginatorProfile,
   settings: OriginatorSettings,
   visibility: CircleVisibility,
 ): OriginatorRestriction | null {
-  if (profile.expulsions > settings.maxExpulsions) return 'clean_record_required';
-  if (profile.paidInstallments < settings.minPaidInstallments) return 'payment_history_required';
-  if (profile.completedCircles < settings.minCompletedCircles[visibility]) {
-    return 'completed_circle_required';
-  }
-  return null;
+  return originatorGap(profile, settings, visibility)?.reason ?? null;
 }
 
 export function assertCanOriginate(
@@ -123,24 +164,6 @@ export function assertCanOriginate(
   settings: OriginatorSettings,
   visibility: CircleVisibility,
 ): void {
-  const restriction = originatorRestriction(profile, settings, visibility);
-  if (restriction === 'clean_record_required') {
-    // `required` es el máximo tolerado y `current` lo que tiene: la app escribe «te expulsaron de
-    // una junta» sin recalcular nada, igual que con los otros dos motivos.
-    throw new OriginateNotAllowedError(restriction, settings.maxExpulsions, profile.expulsions);
-  }
-  if (restriction === 'payment_history_required') {
-    throw new OriginateNotAllowedError(
-      restriction,
-      settings.minPaidInstallments,
-      profile.paidInstallments,
-    );
-  }
-  if (restriction === 'completed_circle_required') {
-    throw new OriginateNotAllowedError(
-      restriction,
-      settings.minCompletedCircles[visibility],
-      profile.completedCircles,
-    );
-  }
+  const gap = originatorGap(profile, settings, visibility);
+  if (gap) throw new OriginateNotAllowedError(gap.reason, gap.required, gap.current);
 }

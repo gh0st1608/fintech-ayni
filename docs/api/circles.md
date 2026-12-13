@@ -66,20 +66,22 @@ Montos permitidos para unirse a un Game'ya o al programa de ahorro.
     { "code": "PEN", "official": true, "rateToOfficial": "1" },
     { "code": "USD", "official": false, "rateToOfficial": "3.75" }
   ],
-  "cadences": [{ "id": "monthly", "unit": "Mes", "turnDays": 30, "default": true }],
+  "cadences": [
+    { "id": "monthly", "unit": "Mes", "turnDays": 30, "default": true }
+  ],
   "termsVersion": "2026-11",
   "originationMode": "immediate"
 }
 ```
 
-| Campo              | Notas                                                                                                             |
-| ------------------ | ----------------------------------------------------------------------------------------------------------------- |
-| `payout`           | Rango general del slider de Payout Amount. Los saltos se cuentan desde `min`; los tres montos en la misma moneda. |
-| `userPayoutLimit`  | Payout máximo según el límite mensual del usuario (R5), o `null` si no lo restringe.                              |
-| `savingProgramMax` | Máximo del programa de ahorro, para la descripción de "Elige un servicio".                                        |
-| `currencies`       | Monedas habilitadas; la oficial va primero. `rateToOfficial`: unidades de PEN por unidad de esa moneda.           |
-| `cadences`         | Frecuencias que se pueden elegir (COPAYNI-116): las habilitadas en el servidor **y** declaradas en `x-ayni-cadences`. Cada una con su `unit` y los días de su turno. |
-| `termsVersion`     | Versión vigente de los términos del círculo (`CIRCLE_TERMS_VERSION`). La app la envía al unirse (COPAYNI-86).     |
+| Campo              | Notas                                                                                                                                                                                                                                                                                                                             |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `payout`           | Rango general del slider de Payout Amount. Los saltos se cuentan desde `min`; los tres montos en la misma moneda.                                                                                                                                                                                                                 |
+| `userPayoutLimit`  | Payout máximo según el límite mensual del usuario (R5), o `null` si no lo restringe.                                                                                                                                                                                                                                              |
+| `savingProgramMax` | Máximo del programa de ahorro, para la descripción de "Elige un servicio".                                                                                                                                                                                                                                                        |
+| `currencies`       | Monedas habilitadas; la oficial va primero. `rateToOfficial`: unidades de PEN por unidad de esa moneda.                                                                                                                                                                                                                           |
+| `cadences`         | Frecuencias que se pueden elegir (COPAYNI-116): las habilitadas en el servidor **y** declaradas en `x-ayni-cadences`. Cada una con su `unit` y los días de su turno.                                                                                                                                                              |
+| `termsVersion`     | Versión vigente de los términos del círculo (`CIRCLE_TERMS_VERSION`). La app la envía al unirse (COPAYNI-86).                                                                                                                                                                                                                     |
 | `originationMode`  | Cómo nace una junta nueva (COPAYNI-157): `immediate` la abre al instante; `queue` hace que se espere en la cola de la cesta. Decide **qué botón dibuja la app** antes de pulsarlo; sin esto, el único modo de enterarse sería intentar abrir una junta y recibir un conflicto cuando la persona ya eligió pozo, duración y turno. |
 
 Comportamiento de la app:
@@ -89,6 +91,49 @@ Comportamiento de la app:
 - Una respuesta que no cumple el esquema se rechaza (`INVALID_RESPONSE`).
 - Con **una sola** cadencia en `cadences`, la app no muestra el paso de frecuencia: el flujo es el mensual de siempre. Es lo que recibe la app publicada, que no envía la cabecera.
 - Con más de una moneda, Payout Amount muestra arriba las pestañas de moneda (el estilo de "Choose turn", Figma 55:9444) y, en una moneda que no es la oficial, el tipo de cambio fijo. `installment-options`, `slots` y `join` reciben la moneda elegida (`currency`).
+
+## `GET /v1/circles/origination`
+
+Si la persona puede abrir una junta y qué le falta para poder hacerlo (COPAYNI-154). Se pregunta **al abrir el flujo de crear**, no al confirmarlo.
+
+**200**:
+
+```json
+{
+  "public": {
+    "allowed": false,
+    "notAllowedReason": "completed_circle_required",
+    "required": 1,
+    "current": 0
+  },
+  "private": {
+    "allowed": true,
+    "notAllowedReason": null,
+    "required": null,
+    "current": null
+  }
+}
+```
+
+| Campo              | Notas                                                                                                                                                                                       |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `public`           | Abrir una junta que entra en el emparejamiento automático y en las recomendadas.                                                                                                            |
+| `private`          | Abrir una junta a la que solo se entra por invitación (COPAYNI-161).                                                                                                                        |
+| `allowed`          | `true` si hoy se puede abrir esa clase de junta.                                                                                                                                            |
+| `notAllowedReason` | El primer requisito que no se cumple, o `null`: `clean_record_required`, `payment_history_required` o `completed_circle_required` ([el permiso](#quién-puede-abrir-una-junta-copayni-153)). |
+| `required`         | El umbral que pide la regla, en la unidad del motivo —cuotas, juntas terminadas o expulsiones toleradas—; `null` cuando no falta nada.                                                      |
+| `current`          | Lo que la persona tiene hoy, en la misma unidad; `null` cuando no falta nada.                                                                                                               |
+
+Por qué existe:
+
+- **Las dos visibilidades siempre, en una sola respuesta.** El caso que esta épica existe para habilitar es el de quien puede abrir una privada y todavía no una pública, y con una respuesta por visibilidad la app tendría que preguntar dos veces por el mismo historial.
+- **Las cifras son las mismas que las del rechazo.** `notAllowedReason`, `required` y `current` salen del mismo cálculo que los `details` del **422** `ORIGINATE_NOT_ALLOWED` de `POST /v1/circles/join`, así que la pantalla que dice «te faltan 2 cuotas» no puede discrepar del confirmar. Es el mismo patrón que `SLOT_NOT_ALLOWED` estableció para los turnos (COPAYNI-60), con los mismos nombres de campo.
+- **Aparte de `join-config`.** El perfil son tres lecturas del historial de la persona —cuotas, juntas terminadas y expulsiones— y `join-config` lo abre también quien solo va a unirse a una junta que ya existe.
+
+Limitaciones conocidas:
+
+- **No incluye la mora activa.** Una deuda abierta cierra las dos visibilidades antes que este permiso (**409** `MEMBER_BLOCKED` al confirmar, con su importe y su camino de pago), y esta respuesta no la consulta: quien deba dinero puede recibir `allowed: true` aquí y el conflicto al confirmar. Unificar las dos puertas en una sola respuesta está pendiente de decidir con el PO.
+- **La app todavía no pide juntas privadas.** `private` se responde ya porque el permiso existe, pero ningún cuerpo de petición expone la visibilidad al crear (COPAYNI-161).
 
 ## `GET /v1/circles/installment-options?payoutAmount=<entero>`
 
@@ -184,10 +229,10 @@ Si la persona cambia la frecuencia o el monto después de elegir turnos, las opc
 
 Se configura con `CIRCLE_ASSIGNMENT_STRATEGY`:
 
-| Estrategia              | Círculo ofrecido                                                                                                                                                                                                 |
-| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Estrategia              | Círculo ofrecido                                                                                                                                                                                     |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `fill_oldest` (defecto) | El círculo abierto **más cercano** en payout, con la misma moneda, duración y cadencia, que **todavía no empezó**, que **no está lleno** y donde el usuario **no es miembro**. Si no hay, uno nuevo. |
-| `always_new`            | Siempre uno nuevo.                                                                                                                                                                                               |
+| `always_new`            | Siempre uno nuevo.                                                                                                                                                                                   |
 
 Por qué es coherente con el dominio:
 
@@ -202,21 +247,21 @@ Hasta COPAYNI-155, «el más cercano» quería decir «el del payout exacto». E
 
 `CIRCLE_MATCH_PAYOUT_TOLERANCE_BPS` abre una franja alrededor del pozo pedido para que las cestas vecinas dejen de ser colas aisladas.
 
-| Dimensión | ¿Se estira? | Por qué                                                                                                                       |
-| --------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| Pozo      | Sí          | Es donde el catálogo se fragmenta más, y lo que cambia es cuánto se recibe, no cada cuánto se paga                            |
-| Turnos    | No          | Es la duración que el usuario eligió y el número de cuotas que va a pagar                                                     |
-| Cadencia  | No          | Por la razón de COPAYNI-114: quien pidió una junta mensual no puede acabar en una semanal pagando cuatro veces más a menudo   |
-| Moneda    | No          | Dos pozos en monedas distintas no son comparables                                                                             |
+| Dimensión | ¿Se estira? | Por qué                                                                                                                     |
+| --------- | ----------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Pozo      | Sí          | Es donde el catálogo se fragmenta más, y lo que cambia es cuánto se recibe, no cada cuánto se paga                          |
+| Turnos    | No          | Es la duración que el usuario eligió y el número de cuotas que va a pagar                                                   |
+| Cadencia  | No          | Por la razón de COPAYNI-114: quien pidió una junta mensual no puede acabar en una semanal pagando cuatro veces más a menudo |
+| Moneda    | No          | Dos pozos en monedas distintas no son comparables                                                                           |
 
 El orden es **cercanía primero y antigüedad después**: entre dos juntas dentro de la franja gana la de pozo más parecido al pedido, y entre dos igual de parecidas gana la más antigua, que es la que antes arranca. Una junta con el pozo exacto siempre gana a una cercana, aunque sea más nueva.
 
 La respuesta lo declara, y es obligatorio mostrarlo antes de confirmar:
 
-| Campo             | Valor                                                                                                           |
-| ----------------- | --------------------------------------------------------------------------------------------------------------- |
+| Campo             | Valor                                                                                                             |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------- |
 | `match`           | `exact` coincide con lo pedido, `nearby` tiene otro pozo dentro de la franja, `new` es la junta que no existe aún |
-| `requestedPayout` | El pozo pedido cuando `match` es `nearby`; `null` cuando coincide con el ofrecido                                |
+| `requestedPayout` | El pozo pedido cuando `match` es `nearby`; `null` cuando coincide con el ofrecido                                 |
 
 `payout`, `slots` y las fechas son siempre los de la **junta ofrecida**, no los pedidos. Con `match: "nearby"` la pantalla tiene que decir que el monto no es el que se pidió —«pediste S/3.000, esta junta es de S/2.800»— antes de que el usuario confirme; `POST /v1/circles/join` se llama con los términos de la junta ofrecida, no con los de la petición original.
 
@@ -260,23 +305,23 @@ Queda abierto en R2: si los círculos los arma un administrador y el tamaño má
 }
 ```
 
-| Campo              | Notas                                                                          |
-| ------------------ | ------------------------------------------------------------------------------ |
-| `circleId`         | Círculo ofrecido; `null` si es uno nuevo. Se envía igual a `POST /join`.       |
+| Campo              | Notas                                                                           |
+| ------------------ | ------------------------------------------------------------------------------- |
+| `circleId`         | Círculo ofrecido; `null` si es uno nuevo. Se envía igual a `POST /join`.        |
 | `match`            | `exact`, `nearby` o `new` (COPAYNI-155). Con `nearby`, el pozo no es el pedido. |
-| `requestedPayout`  | Pozo pedido cuando `match` es `nearby`; `null` si coincide con el ofrecido.    |
-| `startsOn`         | Mes de inicio del círculo (`YYYY-MM`). En cadencia mensual, su día 1.          |
-| `startsOnDate`     | Fecha real del primer turno (`YYYY-MM-DD`); la que manda fuera de lo mensual.  |
-| `position`         | 1 = cobra el primer mes. Un slot por mes del círculo.                          |
-| `payoutPeriod`     | Mes de cobro en formato `YYYY-MM`.                                             |
-| `type`             | `fastest_payout`, `lowest_fees` o `highest_return` (`SLOT_TYPES` del dominio). |
-| `fee`              | Fee por cobrar antes; cero salvo en `fastest_payout`.                          |
-| `discount`         | Descuento en los pay-ins por cobrar al final; cero salvo en `highest_return`.  |
-| `catchUp`          | Puesta al día incluida en las cuotas al tomar una vacante; cero si no.         |
-| `retention`        | Parte del payout que se retiene y paga sus últimas cuotas (COPAYNI-60).        |
-| `allowed`          | `false` si la regla de confianza no le permite ese tipo de turno.              |
-| `notAllowedReason` | `trust_required`, `identity_required`, `income_required` o `null`.             |
-| `available`        | `false` si otro miembro ya ocupa el slot. La app lo muestra deshabilitado.     |
+| `requestedPayout`  | Pozo pedido cuando `match` es `nearby`; `null` si coincide con el ofrecido.     |
+| `startsOn`         | Mes de inicio del círculo (`YYYY-MM`). En cadencia mensual, su día 1.           |
+| `startsOnDate`     | Fecha real del primer turno (`YYYY-MM-DD`); la que manda fuera de lo mensual.   |
+| `position`         | 1 = cobra el primer mes. Un slot por mes del círculo.                           |
+| `payoutPeriod`     | Mes de cobro en formato `YYYY-MM`.                                              |
+| `type`             | `fastest_payout`, `lowest_fees` o `highest_return` (`SLOT_TYPES` del dominio).  |
+| `fee`              | Fee por cobrar antes; cero salvo en `fastest_payout`.                           |
+| `discount`         | Descuento en los pay-ins por cobrar al final; cero salvo en `highest_return`.   |
+| `catchUp`          | Puesta al día incluida en las cuotas al tomar una vacante; cero si no.          |
+| `retention`        | Parte del payout que se retiene y paga sus últimas cuotas (COPAYNI-60).         |
+| `allowed`          | `false` si la regla de confianza no le permite ese tipo de turno.               |
+| `notAllowedReason` | `trust_required`, `identity_required`, `income_required` o `null`.              |
+| `available`        | `false` si otro miembro ya ocupa el slot. La app lo muestra deshabilitado.      |
 
 Comportamiento de la app:
 
@@ -308,14 +353,14 @@ Cabeceras:
 }
 ```
 
-| Campo                     | Notas                                                                                                                                                                                                                                                                                                                                                                                                |
-| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `circleId`                | El `circleId` de `slots`. `null` abre el círculo nuevo que ofreció `slots`, con el mismo mes de inicio.                                                                                                                                                                                                                                                                                              |
+| Campo                     | Notas                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `circleId`                | El `circleId` de `slots`. `null` abre el círculo nuevo que ofreció `slots`, con el mismo mes de inicio.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `intent`                  | Opcional (COPAYNI-152). `"join"` se une al `circleId` indicado y **nunca** crea una junta: sin `circleId` responde `VALIDATION_ERROR` con `details: { circleId: "required_to_join" }`. `"originate"` abre una junta nueva y registra quién la originó; con `circleId` responde `VALIDATION_ERROR` con `details: { circleId: "not_allowed_when_originating" }`, y **exige el perfil habilitado** (COPAYNI-153, `ORIGINATE_NOT_ALLOWED`) y sitio en la cesta (COPAYNI-156, `OPEN_CIRCLE_LIMIT_REACHED`). **Si falta**, un `circleId` nulo abre la junta como hasta ahora y no se atribuye a nadie: es el camino de compatibilidad con los clientes publicados, se registra con la traza `circle.originated_without_intent` y se retirará cuando no quede ninguno sin declararla. |
-| `payoutAmount` / `months` | La combinación de `installment-options`. Si hay `circleId`, tienen que ser las condiciones de ese círculo.                                                                                                                                                                                                                                                                                           |
-| `position`                | El slot elegido.                                                                                                                                                                                                                                                                                                                                                                                     |
-| `visibility`              | Opcional, solo con `intent: "originate"` (COPAYNI-161). `"public"` —el valor por omisión— o `"private"`. Una junta privada no sale en el pool ni se alcanza por su identificador para quien no es miembro (COPAYNI-164): se entra por invitación. Un valor desconocido responde `VALIDATION_ERROR`, y mandarla con `intent: "join"` no hace nada: la visibilidad es de la junta, y quien se une no la elige. |
-| `termsVersion`            | La versión de los términos que el usuario aceptó: el `termsVersion` de `join-config`. Se guarda con la membresía, con la fecha de aceptación. Sin ella, `VALIDATION_ERROR`; si no es la vigente, `VALIDATION_ERROR` con `details.termsVersion: "outdated"` (la app debe mostrar los términos nuevos). Un reintento con la misma `Idempotency-Key` responde la unión aunque la versión haya cambiado. |
+| `payoutAmount` / `months` | La combinación de `installment-options`. Si hay `circleId`, tienen que ser las condiciones de ese círculo.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `position`                | El slot elegido.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `visibility`              | Opcional, solo con `intent: "originate"` (COPAYNI-161). `"public"` —el valor por omisión— o `"private"`. Una junta privada no sale en el pool ni se alcanza por su identificador para quien no es miembro (COPAYNI-164): se entra por invitación. Un valor desconocido responde `VALIDATION_ERROR`, y mandarla con `intent: "join"` no hace nada: la visibilidad es de la junta, y quien se une no la elige.                                                                                                                                                                                                                                                                                                                                                                   |
+| `termsVersion`            | La versión de los términos que el usuario aceptó: el `termsVersion` de `join-config`. Se guarda con la membresía, con la fecha de aceptación. Sin ella, `VALIDATION_ERROR`; si no es la vigente, `VALIDATION_ERROR` con `details.termsVersion: "outdated"` (la app debe mostrar los términos nuevos). Un reintento con la misma `Idempotency-Key` responde la unión aunque la versión haya cambiado.                                                                                                                                                                                                                                                                                                                                                                           |
 
 **201** (unión creada) o **200** (reintento con la misma clave: la unión ya existía):
 
@@ -364,11 +409,11 @@ Se comprueba en este orden, que es el orden en que la app resuelve cada caso:
 
 ### Regla de confianza y retención (COPAYNI-60, valores propuestos de R18)
 
-| Tipo de turno    | Requisito en una junta pública                                                        | En una junta privada                     | Motivo si no lo cumple |
-| ---------------- | ------------------------------------------------------------------------------------- | ---------------------------------------- | ---------------------- |
-| `fastest_payout` | `TRUST_FASTEST_MIN_COMPLETED_CIRCLES` círculos terminados sin expulsión (0 al lanzar) | `TRUST_PRIVATE_FASTEST_MIN_COMPLETED_CIRCLES` (0) | `trust_required`       |
-| `lowest_fees`    | Identidad verificada y, si `TRUST_INCOME_CHECK=required`, ingreso declarado            | `TRUST_PRIVATE_INCOME_CHECK=not_required`: solo identidad | `income_required`      |
-| `highest_return` | Identidad verificada                                                                    | Identidad verificada                     | `identity_required`    |
+| Tipo de turno    | Requisito en una junta pública                                                        | En una junta privada                                      | Motivo si no lo cumple |
+| ---------------- | ------------------------------------------------------------------------------------- | --------------------------------------------------------- | ---------------------- |
+| `fastest_payout` | `TRUST_FASTEST_MIN_COMPLETED_CIRCLES` círculos terminados sin expulsión (0 al lanzar) | `TRUST_PRIVATE_FASTEST_MIN_COMPLETED_CIRCLES` (0)         | `trust_required`       |
+| `lowest_fees`    | Identidad verificada y, si `TRUST_INCOME_CHECK=required`, ingreso declarado           | `TRUST_PRIVATE_INCOME_CHECK=not_required`: solo identidad | `income_required`      |
+| `highest_return` | Identidad verificada                                                                  | Identidad verificada                                      | `identity_required`    |
 
 - `slots` marca cada turno con `allowed` y `notAllowedReason`; la unión rechaza un turno no permitido con `SLOT_NOT_ALLOWED` (422, `details.reason`).
 
@@ -390,6 +435,7 @@ Decidido el 2026-12-12. Sin esta relajación **una familia de cuentas nuevas no 
   `retenidas = min(ceil(60 / días del turno), floor(pozo × 25 % / cuota base), turnos − posición)`
 
   El último turno no retiene nada. Antes se cortaba en la primera mitad, lo que dejaba al turno 6 de 10 con más exposición que al 5 (pending-scope §3.2, P1 y P5). `netPayout` ya la descuenta, y `retention` la muestra en `slots` y en la unión, antes de unirse.
+
 - **La cobertura va en días y no en número de cuotas** porque el mismo número dejaba de significar lo mismo al cambiar la cadencia: 2 cuotas cubren 2 meses en mensual y 2 semanas en semanal. **El tope manda sobre la cobertura** cuando la junta es corta o la cadencia rápida, y eso cambia dos casos respecto de lo que había antes del tope:
   - Junta **mensual de 6 turnos**: retiene 1 cuota y no 2 (del 33 % del pozo al 17 %).
   - Junta **semanal de 12 turnos**: retiene 3 cuotas, unas 3 semanas, y no las 9 de los 60 días, que serían tres cuartas partes del pozo.
@@ -403,16 +449,16 @@ Cada unión queda registrada en el log como `circles.joined`, con el usuario, el
 
 Con `intent: "originate"` la unión comprueba primero un **permiso**, antes de cotizar y antes de escribir nada. Son las dos decisiones del PO del 2 de diciembre de 2026:
 
-| Requisito                           | Parámetro                         | Valor | Por qué                                                                                                                                                 |
-| ----------------------------------- | --------------------------------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Cuotas consecutivas sin mora        | `ORIGINATE_MIN_PAID_INSTALLMENTS` | 6     | Se eligió el historial de pago y no las juntas terminadas: una junta mensual de 6 turnos tarda 6 meses, y exigir una terminada dejaría el producto medio año sin ningún originador posible. |
-| Juntas terminadas sin expulsión     | `ORIGINATE_MIN_COMPLETED_CIRCLES` | 1     | Solo lo pide la junta **pública**: allí nadie conoce a nadie y la garantía es el historial. |
-| Lo mismo, en una junta privada      | `ORIGINATE_PRIVATE_MIN_COMPLETED_CIRCLES` | 0 | La privada no lo pide: el originador elige a los miembros y los miembros lo conocen, así que la garantía la aporta el grupo (COPAYNI-163). |
-| Expulsiones toleradas               | `ORIGINATE_MAX_EXPULSIONS`        | 0     | Las dos visibilidades piden lo mismo: la privada perdona el **historial**, no la conducta. Si quien abre deja de pagar después de cobrar, responde el fondo de garantía y no el grupo (COPAYNI-163). |
+| Requisito                       | Parámetro                                 | Valor | Por qué                                                                                                                                                                                              |
+| ------------------------------- | ----------------------------------------- | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Cuotas consecutivas sin mora    | `ORIGINATE_MIN_PAID_INSTALLMENTS`         | 6     | Se eligió el historial de pago y no las juntas terminadas: una junta mensual de 6 turnos tarda 6 meses, y exigir una terminada dejaría el producto medio año sin ningún originador posible.          |
+| Juntas terminadas sin expulsión | `ORIGINATE_MIN_COMPLETED_CIRCLES`         | 1     | Solo lo pide la junta **pública**: allí nadie conoce a nadie y la garantía es el historial.                                                                                                          |
+| Lo mismo, en una junta privada  | `ORIGINATE_PRIVATE_MIN_COMPLETED_CIRCLES` | 0     | La privada no lo pide: el originador elige a los miembros y los miembros lo conocen, así que la garantía la aporta el grupo (COPAYNI-163).                                                           |
+| Expulsiones toleradas           | `ORIGINATE_MAX_EXPULSIONS`                | 0     | Las dos visibilidades piden lo mismo: la privada perdona el **historial**, no la conducta. Si quien abre deja de pagar después de cobrar, responde el fondo de garantía y no el grupo (COPAYNI-163). |
 
 Los cuatro son de puerta de entrada ([admin.md](admin.md)): se resuelven por vigencia y nada en curso los consulta, así que subirlos no cierra ninguna junta ya abierta. Con los cuatro en cero la puerta queda abierta, que es la configuración para lanzar si se decide arrancar el pool sin historial de nadie.
 
-El permiso informa **cuál** de los tres motivos falta y cuánto: `payment_history_required`, `completed_circle_required` o `clean_record_required`, con `required` y `current`. La expulsión se comprueba la primera, porque es el único motivo que no se arregla esperando: decirle «te faltan 2 cuotas» a quien no va a pasar la puerta sería mandarle a pagar seis meses para volver al mismo sitio.
+El permiso informa **cuál** de los tres motivos falta y cuánto: `payment_history_required`, `completed_circle_required` o `clean_record_required`, con `required` y `current`. La app no tiene que esperar al rechazo para saberlo: [`GET /v1/circles/origination`](#get-v1circlesorigination) responde lo mismo antes de empezar el flujo (COPAYNI-154). La expulsión se comprueba la primera, porque es el único motivo que no se arregla esperando: decirle «te faltan 2 cuotas» a quien no va a pasar la puerta sería mandarle a pagar seis meses para volver al mismo sitio.
 
 Una expulsión no es lo mismo que una junta terminada que no suma. `ORIGINATE_MIN_COMPLETED_CIRCLES` cuenta membresías sin expulsar en juntas terminadas, así que a quien echaron de una y terminó otra limpia le sale 1 y pasa; por eso las expulsiones se cuentan aparte, y cuentan esté la junta terminada o en curso.
 
@@ -459,23 +505,23 @@ Detalles de la cuenta:
 
 ### Errores
 
-| Error                    | HTTP | Cuándo                                                                                                                                                                         |
-| ------------------------ | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `VALIDATION_ERROR`       | 400  | Cuerpo inválido; `Idempotency-Key` ausente o inválida; `months: not_offered`; `circleId: terms_mismatch` (el círculo tiene otras condiciones).                                 |
-| `CIRCLE_NOT_FOUND`       | 404  | El `circleId` no existe, **o es de una junta privada de la que el usuario no es miembro** (COPAYNI-164). Los dos casos responden lo mismo a propósito: el filtro de `joinable()` no interviene cuando el cliente nombra la junta, así que esta es la puerta que impide entrar a una junta privada teniendo solo su identificador. |
-| `SLOT_TAKEN`             | 409  | Otro miembro tomó el slot.                                                                                                                                                     |
-| `ALREADY_MEMBER`         | 409  | El usuario ya tiene un slot en ese círculo.                                                                                                                                    |
-| `CIRCLE_ALREADY_STARTED` | 409  | El círculo empezó y no está en curso (p. ej. espera la aprobación de sus miembros, R2). En uno en curso solo se toman sus vacantes.                                            |
-| `VACANCY_CLOSED`         | 409  | La vacante ya no se puede tomar: venció su mes de cobro (COPAYNI-59).                                                                                                          |
-| `IDEMPOTENCY_KEY_REUSED` | 409  | La clave ya se usó con otros datos.                                                                                                                                            |
-| `MEMBER_BLOCKED`         | 409  | El usuario fue expulsado por impago y no saldó su deuda (COPAYNI-57). `details`: `amountDue` (lo vencido más el cargo por mora, en unidades menores, como texto) y `currency`. |
-| `PAYOUT_NOT_ALLOWED`     | 422  | Payout fuera del rango, del salto o del límite del usuario.                                                                                                                    |
-| `SLOT_OUT_OF_RANGE`      | 422  | `position` mayor que la duración.                                                                                                                                              |
-| Elegibilidad             | 422  | `NATIONAL_ID_REQUIRED`, `MONTHLY_LIMIT_EXCEEDED`, `PAYOUT_METHOD_REQUIRED`, `PAYOUT_METHOD_LIMIT_EXCEEDED`.                                                                    |
-| `SLOT_NOT_ALLOWED`       | 422  | La regla de confianza no le permite ese tipo de turno (COPAYNI-60). `details.reason`: `trust_required`, `identity_required` o `income_required`.                               |
-| `CIRCLE_QUEUE_REQUIRED`  | 409  | `CIRCLE_ORIGINATION_MODE` es `queue`: una junta no se abre al instante (COPAYNI-157). El camino es `POST /v1/circles/queue`. Alcanza también a un `circleId` nulo **sin** `intent`, que es el único caso en que ese camino de compatibilidad se cierra. |
-| `ORIGINATE_NOT_ALLOWED`  | 422  | Con `intent: "originate"`, el perfil todavía no habilita a abrir una junta (COPAYNI-153). `details`: `reason` (`payment_history_required` o `completed_circle_required`), `required` y `current`, los dos como texto, para poder escribir «te faltan N». Nada se guarda: la puerta corta antes de cotizar y de abrir el pagaré. |
-| `OPEN_CIRCLE_LIMIT_REACHED` | 422  | Con `intent: "originate"`, ya tiene abiertas tantas juntas de esa misma cesta como permite el tope (COPAYNI-156). `details`: `limit` y `current`, los dos como texto. Nada se guarda: corta junto al permiso, antes de cotizar y de abrir el pagaré. |
+| Error                       | HTTP | Cuándo                                                                                                                                                                                                                                                                                                                            |
+| --------------------------- | ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `VALIDATION_ERROR`          | 400  | Cuerpo inválido; `Idempotency-Key` ausente o inválida; `months: not_offered`; `circleId: terms_mismatch` (el círculo tiene otras condiciones).                                                                                                                                                                                    |
+| `CIRCLE_NOT_FOUND`          | 404  | El `circleId` no existe, **o es de una junta privada de la que el usuario no es miembro** (COPAYNI-164). Los dos casos responden lo mismo a propósito: el filtro de `joinable()` no interviene cuando el cliente nombra la junta, así que esta es la puerta que impide entrar a una junta privada teniendo solo su identificador. |
+| `SLOT_TAKEN`                | 409  | Otro miembro tomó el slot.                                                                                                                                                                                                                                                                                                        |
+| `ALREADY_MEMBER`            | 409  | El usuario ya tiene un slot en ese círculo.                                                                                                                                                                                                                                                                                       |
+| `CIRCLE_ALREADY_STARTED`    | 409  | El círculo empezó y no está en curso (p. ej. espera la aprobación de sus miembros, R2). En uno en curso solo se toman sus vacantes.                                                                                                                                                                                               |
+| `VACANCY_CLOSED`            | 409  | La vacante ya no se puede tomar: venció su mes de cobro (COPAYNI-59).                                                                                                                                                                                                                                                             |
+| `IDEMPOTENCY_KEY_REUSED`    | 409  | La clave ya se usó con otros datos.                                                                                                                                                                                                                                                                                               |
+| `MEMBER_BLOCKED`            | 409  | El usuario fue expulsado por impago y no saldó su deuda (COPAYNI-57). `details`: `amountDue` (lo vencido más el cargo por mora, en unidades menores, como texto) y `currency`.                                                                                                                                                    |
+| `PAYOUT_NOT_ALLOWED`        | 422  | Payout fuera del rango, del salto o del límite del usuario.                                                                                                                                                                                                                                                                       |
+| `SLOT_OUT_OF_RANGE`         | 422  | `position` mayor que la duración.                                                                                                                                                                                                                                                                                                 |
+| Elegibilidad                | 422  | `NATIONAL_ID_REQUIRED`, `MONTHLY_LIMIT_EXCEEDED`, `PAYOUT_METHOD_REQUIRED`, `PAYOUT_METHOD_LIMIT_EXCEEDED`.                                                                                                                                                                                                                       |
+| `SLOT_NOT_ALLOWED`          | 422  | La regla de confianza no le permite ese tipo de turno (COPAYNI-60). `details.reason`: `trust_required`, `identity_required` o `income_required`.                                                                                                                                                                                  |
+| `CIRCLE_QUEUE_REQUIRED`     | 409  | `CIRCLE_ORIGINATION_MODE` es `queue`: una junta no se abre al instante (COPAYNI-157). El camino es `POST /v1/circles/queue`. Alcanza también a un `circleId` nulo **sin** `intent`, que es el único caso en que ese camino de compatibilidad se cierra.                                                                           |
+| `ORIGINATE_NOT_ALLOWED`     | 422  | Con `intent: "originate"`, el perfil todavía no habilita a abrir una junta (COPAYNI-153). `details`: `reason` (`payment_history_required` o `completed_circle_required`), `required` y `current`, los dos como texto, para poder escribir «te faltan N». Nada se guarda: la puerta corta antes de cotizar y de abrir el pagaré.   |
+| `OPEN_CIRCLE_LIMIT_REACHED` | 422  | Con `intent: "originate"`, ya tiene abiertas tantas juntas de esa misma cesta como permite el tope (COPAYNI-156). `details`: `limit` y `current`, los dos como texto. Nada se guarda: corta junto al permiso, antes de cotizar y de abrir el pagaré.                                                                              |
 
 La firma del contrato y del pagaré se hace al unirse (COPAYNI-89, [agreements.md](agreements.md)): el turno queda reservado 48 h hasta firmar. Fuera de alcance, pendiente del diseño: el primer pago (D1).
 
@@ -543,14 +589,14 @@ La invitación **no reserva el turno**. Se elige al aceptar, por dos razones: re
 
 Anular una **ya aceptada** no es anular: la persona está dentro de la junta, y sacarla es otra operación con otras consecuencias —el pagaré, su turno, lo que haya aportado—. Anular dos veces tampoco se finge: la segunda llamada llegó tarde y se dice.
 
-| Error                   | HTTP | Cuándo                                                                                                                          |
-| ----------------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `CIRCLE_NOT_FOUND`      | 404  | La junta no existe, o quien pide no es miembro.                                                                                 |
-| `INVITATION_NOT_FOUND`  | 404  | La invitación no existe, o no es de esa junta. Pide las dos cosas a propósito: un identificador ajeno no cuela.                |
-| `NOT_CIRCLE_ORIGINATOR` | 403  | Es miembro, pero no la abrió.                                                                                                   |
-| `CIRCLE_NOT_PRIVATE`    | 403  | La junta es pública. Solo al emitir: listar y anular no lo comprueban, porque una junta pública no tiene invitaciones que ver.  |
+| Error                   | HTTP | Cuándo                                                                                                                                                                                                                                               |
+| ----------------------- | ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CIRCLE_NOT_FOUND`      | 404  | La junta no existe, o quien pide no es miembro.                                                                                                                                                                                                      |
+| `INVITATION_NOT_FOUND`  | 404  | La invitación no existe, o no es de esa junta. Pide las dos cosas a propósito: un identificador ajeno no cuela.                                                                                                                                      |
+| `NOT_CIRCLE_ORIGINATOR` | 403  | Es miembro, pero no la abrió.                                                                                                                                                                                                                        |
+| `CIRCLE_NOT_PRIVATE`    | 403  | La junta es pública. Solo al emitir: listar y anular no lo comprueban, porque una junta pública no tiene invitaciones que ver.                                                                                                                       |
 | `INVITATION_NOT_USABLE` | 409  | `details.reason`: `expired` al emitir si la junta ya empezó; al anular, `revoked` si ya estaba anulada y `already_used` si alguien entró con ella —incluso si lo hizo entre la lectura y la escritura, que es lo que detecta el UPDATE condicional—. |
-| `INVITATION_CODE_TAKEN` | 409  | El generador repitió un código tres veces seguidas. Con 8,5 × 10¹¹ combinaciones no debería pasar; lo detecta el índice único. |
+| `INVITATION_CODE_TAKEN` | 409  | El generador repitió un código tres veces seguidas. Con 8,5 × 10¹¹ combinaciones no debería pasar; lo detecta el índice único.                                                                                                                       |
 
 ## Entrar con la invitación (COPAYNI-162)
 
@@ -582,16 +628,16 @@ Es también la única lectura por la que una junta privada se deja ver por quien
 
 `state` dice qué dibujar, y es excluyente: `circle` solo viene con `open`.
 
-| `state`           | Qué pasó                                                                                                                                                   |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `open`            | Sirve y se puede entrar. El único estado con condiciones.                                                                                                   |
+| `state`           | Qué pasó                                                                                                                                                                                                                                                                                  |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `open`            | Sirve y se puede entrar. El único estado con condiciones.                                                                                                                                                                                                                                 |
 | `already_member`  | Ya estás dentro de esa junta: usaste esta invitación, o entraste por otro camino. Trae `memberOfCircleId`. No es un error, y va **antes** que cualquier motivo: es lo que le pasa a quien vuelve a abrir el enlace que ya usó, y decirle «la usó otro» le haría creer que se quedó fuera. |
-| `already_used`    | Entró **otra** persona con ella. Es el reenvío que llegó a quien no debía (D17-3).                                                                           |
-| `revoked`         | Quien invitó la anuló.                                                                                                                                      |
-| `declined`        | Se rechazó.                                                                                                                                                 |
-| `expired`         | La junta ya arrancó: una invitación vence el día del arranque.                                                                                              |
-| `already_started` | La junta arrancó hoy. Solo se ve **ese** día: la invitación todavía sirve y ya no hay dónde entrar.                                                          |
-| `full`            | Nadie la anuló y nadie la usó, pero los turnos se agotaron. Aquí **no se empareja ni se crea nada**, que es el criterio de la historia.                      |
+| `already_used`    | Entró **otra** persona con ella. Es el reenvío que llegó a quien no debía (D17-3).                                                                                                                                                                                                        |
+| `revoked`         | Quien invitó la anuló.                                                                                                                                                                                                                                                                    |
+| `declined`        | Se rechazó.                                                                                                                                                                                                                                                                               |
+| `expired`         | La junta ya arrancó: una invitación vence el día del arranque.                                                                                                                                                                                                                            |
+| `already_started` | La junta arrancó hoy. Solo se ve **ese** día: la invitación todavía sirve y ya no hay dónde entrar.                                                                                                                                                                                       |
+| `full`            | Nadie la anuló y nadie la usó, pero los turnos se agotaron. Aquí **no se empareja ni se crea nada**, que es el criterio de la historia.                                                                                                                                                   |
 
 Los cuatro motivos de invitación —`already_used`, `revoked`, `declined`, `expired`— se responden **sin condiciones**. Quien invitó anuló ese enlace precisamente para cerrarle la puerta a esa persona, y enseñarle el pozo y la duración después de anularlo sería dejarla entreabierta.
 
@@ -619,11 +665,11 @@ Rechazar una **vencida** se admite, y su motivo pasa a ser el rechazo: la person
 
 **Hueco conocido, el mismo que aceptar:** quien tenga el código puede rechazar, y una invitación reenviada la puede rechazar la persona equivocada. Es la cara barata de D17-3 —la cara cara es que se la quede y entre— y se recupera emitiendo otra, que nada limita.
 
-| Error                   | HTTP | Cuándo                                                                                                                                                      |
-| ----------------------- | ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `VALIDATION_ERROR`      | 400  | El código no tiene la forma de una invitación: `details.code` = `invalid`.                                                                                  |
-| `INVITATION_NOT_FOUND`  | 404  | No existe ninguna invitación con ese código.                                                                                                                |
-| `CIRCLE_NOT_FOUND`      | 404  | La junta de la invitación no existe. La clave ajena lo hace imposible; si pasa, no hay condiciones que mostrar ni junta a la que entrar.                     |
+| Error                   | HTTP | Cuándo                                                                                                                                                                                             |
+| ----------------------- | ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `VALIDATION_ERROR`      | 400  | El código no tiene la forma de una invitación: `details.code` = `invalid`.                                                                                                                         |
+| `INVITATION_NOT_FOUND`  | 404  | No existe ninguna invitación con ese código.                                                                                                                                                       |
+| `CIRCLE_NOT_FOUND`      | 404  | La junta de la invitación no existe. La clave ajena lo hace imposible; si pasa, no hay condiciones que mostrar ni junta a la que entrar.                                                           |
 | `INVITATION_NOT_USABLE` | 409  | Al aceptar o rechazar. `details.reason`: `already_used`, `revoked`, `declined` o `expired`. En `accept` también cuando la pierde una carrera, que es el reenvío que llegó a dos personas a la vez. |
 
 Al aceptar valen además todos los errores de `POST /v1/circles/join`, y por la misma razón: es la misma unión.
@@ -652,7 +698,12 @@ La **cesta** es lo que tiene que coincidir para acabar en la misma junta: pozo, 
 Apuntarse. Mismo cuerpo que `join` sin `circleId` ni `intent`, y la misma cabecera `Idempotency-Key`.
 
 ```json
-{ "payoutAmount": 6600000, "months": 6, "position": 3, "termsVersion": "2026-11" }
+{
+  "payoutAmount": 6600000,
+  "months": 6,
+  "position": 3,
+  "termsVersion": "2026-11"
+}
 ```
 
 **201** (o **200** si es un reintento con la misma clave):
@@ -680,12 +731,12 @@ Apuntarse. Mismo cuerpo que `join` sin `circleId` ni `intent`, y la misma cabece
 }
 ```
 
-| Campo                | Notas                                                                                                                                                       |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `status`             | `waiting` sigue en la cola; `born` esta petición completó la cesta y la junta ya existe, con esta persona como miembro; `released` la espera se liberó.      |
-| `circleId`           | La junta que nació con esta espera; `null` mientras no exista. **Mientras se espera no hay ninguna junta en la base**, que es el punto del ticket.           |
-| `missing`            | Cuántas esperas faltan. 0 cuando ya nació.                                                                                                                  |
-| `availablePositions` | Los turnos de la cesta que nadie ha reservado, para que la pantalla muestre qué queda por cubrir.                                                            |
+| Campo                | Notas                                                                                                                                                           |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `status`             | `waiting` sigue en la cola; `born` esta petición completó la cesta y la junta ya existe, con esta persona como miembro; `released` la espera se liberó.         |
+| `circleId`           | La junta que nació con esta espera; `null` mientras no exista. **Mientras se espera no hay ninguna junta en la base**, que es el punto del ticket.              |
+| `missing`            | Cuántas esperas faltan. 0 cuando ya nació.                                                                                                                      |
+| `availablePositions` | Los turnos de la cesta que nadie ha reservado, para que la pantalla muestre qué queda por cubrir.                                                               |
 | `indicative`         | `true` mientras se espera: la fecha de arranque y el precio son los que tendría la junta **si naciera hoy**. `false` cuando ya nació, y entonces son los suyos. |
 
 ### `GET /v1/circles/queue/mine` y `DELETE /v1/circles/queue/mine`
@@ -871,15 +922,15 @@ Mis círculos, de la unión más reciente a la más antigua, paginados por curso
 - `currentTurn` es el turno en curso. `currentMonth` es su alias y **solo** coincide en cadencia mensual, así que la app nueva usa `currentTurn`.
 - El estado de cada turno (`paid`, `current`, `upcoming`, `vacant`) se calcula **por turno**, no por mes: antes, cobrar el primer turno de una junta semanal habría marcado como cobrados los cuatro turnos de ese mes.
 
-| Campo                            | Notas                                                                                                                                                                                                                                                                                                                        |
-| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `state`                          | Estado del ciclo: `collecting`, `approving`, `contributing`, `paused`, `cancelled` o `finished`.                                                                                                                                                                                                                             |
-| `currentPeriod` / `currentMonth` | Mes en curso (`YYYY-MM`) y su número (1 a `months`); `null` si el círculo no empezó.                                                                                                                                                                                                                                         |
-| `position` … `retention`         | El precio del turno del usuario, como en `GET /v1/me/circles`.                                                                                                                                                                                                                                                               |
-| `visibility`                     | `public` o `private` (COPAYNI-160). Lo ve un miembro vigente, que ya está dentro: este endpoint no es un camino de descubrimiento. Las juntas anteriores a la columna son `public`.                                                                                                                                           |
+| Campo                            | Notas                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `state`                          | Estado del ciclo: `collecting`, `approving`, `contributing`, `paused`, `cancelled` o `finished`.                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `currentPeriod` / `currentMonth` | Mes en curso (`YYYY-MM`) y su número (1 a `months`); `null` si el círculo no empezó.                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `position` … `retention`         | El precio del turno del usuario, como en `GET /v1/me/circles`.                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `visibility`                     | `public` o `private` (COPAYNI-160). Lo ve un miembro vigente, que ya está dentro: este endpoint no es un camino de descubrimiento. Las juntas anteriores a la columna son `public`.                                                                                                                                                                                                                                                                                                                                        |
 | `originatedByMe`                 | Si esta junta la abrió quien pregunta (COPAYNI-161). Es lo que decide si la app le ofrece las invitaciones: en una privada **solo invita quien la abrió**, ningún otro miembro. Es un booleano y no el identificador de quien la abrió, porque eso es lo único que el cliente necesita y mandar el id le daría a cada miembro el de otra persona sin que nada de la pantalla lo use. Sin el campo, la app tendría que ofrecer «Invitaciones» a todos los miembros de una privada y dejar que el 403 explicara el callejón. |
-| `nextDue`                        | La próxima cuota que debe **en este círculo** (para pagarla con `POST /v1/me/installments/:id/pay`); `null` si no debe.                                                                                                                                                                                                      |
-| `turns`                          | Un turno por mes. `memberName` es el nombre abreviado ("María R.") por privacidad (L3): nunca el email ni el teléfono; `null` si el turno está vacante o el miembro no registró su nombre. `status`: `paid` (ya cobró), `current` (cobra este mes), `upcoming` o `vacant` (sin miembro: un expulsado o un turno sin llenar). |
+| `nextDue`                        | La próxima cuota que debe **en este círculo** (para pagarla con `POST /v1/me/installments/:id/pay`); `null` si no debe.                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `turns`                          | Un turno por mes. `memberName` es el nombre abreviado ("María R.") por privacidad (L3): nunca el email ni el teléfono; `null` si el turno está vacante o el miembro no registró su nombre. `status`: `paid` (ya cobró), `current` (cobra este mes), `upcoming` o `vacant` (sin miembro: un expulsado o un turno sin llenar).                                                                                                                                                                                               |
 
 Errores: **404** `CIRCLE_NOT_FOUND` si no existe o el usuario no es miembro vigente (un expulsado tampoco lo ve). **401** sin token.
 
@@ -922,11 +973,11 @@ Reglas del PO (pending-scope R3 y §3.1) con los valores propuestos en R18, todo
 
 Decisión del PO del 27/11/2026. El criterio es **igualar la carga anual**, no el porcentaje por cuota: la mensual cobra 300 bps doce veces al año, 3.600 bps anuales sobre el mismo capital. Mantener 300 bps en semanal serían 15.600 al año, cuatro veces más, sin que nadie lo hubiera decidido. La gracia guarda la misma proporción del ciclo que los 3 días de la mensual.
 
-| Cadencia  | Ciclo   | Gracia | Cargo por mora | Ocasiones al año |
-| --------- | ------- | ------ | -------------- | ---------------- |
-| `monthly` | 30 días | 3 días | 300 bps (3 %)  | 12               |
-| `biweekly`| 14 días | 2 días | 140 bps (1,4 %)| 26               |
-| `weekly`  | 7 días  | 1 día  | 70 bps (0,7 %) | 52               |
+| Cadencia   | Ciclo   | Gracia | Cargo por mora  | Ocasiones al año |
+| ---------- | ------- | ------ | --------------- | ---------------- |
+| `monthly`  | 30 días | 3 días | 300 bps (3 %)   | 12               |
+| `biweekly` | 14 días | 2 días | 140 bps (1,4 %) | 26               |
+| `weekly`   | 7 días  | 1 día  | 70 bps (0,7 %)  | 52               |
 
 - Los valores de la mensual son `DELINQUENCY_GRACE_DAYS` y `LATE_FEE_BPS`, que **no cambian**. Los de las otras van en `DELINQUENCY_GRACE_DAYS_BY_CADENCE` y `LATE_FEE_BPS_BY_CADENCE`, con estos valores por defecto.
 - Una cadencia habilitada sin sus valores **no arranca**: no caen en los de la mensual en silencio. La gracia tiene que ser más corta que el ciclo, o se solaparía con la cuota siguiente.

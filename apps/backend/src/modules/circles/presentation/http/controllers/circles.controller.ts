@@ -34,6 +34,7 @@ import {
   CIRCLE_TERMS_RESOLVER,
   type CircleTermsResolverPort,
 } from '../../../../parameters/application/cycle-settings-resolver';
+import { GetOriginationPermissionUseCase } from '../../../application/use-cases/get-origination-permission.use-case';
 import { GetJoinConfigUseCase } from '../../../application/use-cases/get-join-config.use-case';
 import {
   GetMyCircleQueueUseCase,
@@ -49,6 +50,7 @@ import {
 import { CircleQueueResponse, JoinCircleQueueRequest } from '../dto/circle-queue.dto';
 import { JoinCircleRequest, JoinCircleResponse } from '../dto/join-circle.dto';
 import { JoinConfigResponse } from '../dto/join-config.response';
+import { OriginationPermissionsResponse } from '../dto/origination-permission.dto';
 import { RecommendedCirclesResponse } from '../dto/recommended-circles.dto';
 import { CurrencyQuery } from '../dto/currency.dto';
 import { SlotsQuery, SlotsResponse } from '../dto/slots.dto';
@@ -69,6 +71,8 @@ interface StatusResponse {
 export class CirclesController {
   constructor(
     @Inject(GetJoinConfigUseCase) private readonly getJoinConfig: GetJoinConfigUseCase,
+    @Inject(GetOriginationPermissionUseCase)
+    private readonly getOriginationPermission: GetOriginationPermissionUseCase,
     @Inject(CIRCLE_TERMS_RESOLVER) private readonly termsSettings: CircleTermsResolverPort,
     @Inject(GetInstallmentOptionsUseCase)
     private readonly getInstallmentOptions: GetInstallmentOptionsUseCase,
@@ -100,6 +104,30 @@ export class CirclesController {
       this.termsSettings.current(),
     ]);
     return JoinConfigResponse.from(config, version);
+  }
+
+  /**
+   * Si puedo abrir una junta y qué me falta para poder hacerlo (COPAYNI-154).
+   *
+   * Se pregunta **al abrir el flujo de crear**, no al confirmarlo: responde lo mismo que
+   * respondería el 422 de `POST /circles/join` con `intent=originate`, y por eso devuelve el
+   * motivo con sus dos cifras en lugar de un sí o un no.
+   *
+   * Aparte de `join-config` porque cuesta tres lecturas del historial de la persona y
+   * `join-config` lo abre también quien solo va a unirse a una junta que ya existe.
+   */
+  @Get('origination')
+  @ApiOkResponse({
+    type: OriginationPermissionsResponse,
+    description: 'Envuelto en { success, data, traceId }',
+  })
+  @ApiUnauthorizedResponse({ description: 'Sin token o token inválido (UNAUTHORIZED)' })
+  async origination(
+    @CurrentPrincipal() principal: Principal,
+  ): Promise<OriginationPermissionsResponse> {
+    return OriginationPermissionsResponse.from(
+      await this.getOriginationPermission.execute(principal),
+    );
   }
 
   @ApiHeader({
