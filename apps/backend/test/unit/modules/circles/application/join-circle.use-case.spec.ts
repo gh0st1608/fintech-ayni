@@ -711,6 +711,40 @@ describe('JoinCircleUseCase', () => {
       expect(circles.size).toBe(0);
     });
 
+    it.each(['public', 'private'] as const)(
+      'con mora activa no se abre la %s, aunque las seis cuotas estén',
+      async (visibility) => {
+        /*
+         * El criterio de COPAYNI-153 que no tenía prueba propia: la mora activa corta antes de
+         * medir el perfil, así que no importa cuánto historial acumule quien debe. Se comprueba
+         * sobre el camino de originar y no solo sobre el de unirse porque son dos puertas: si
+         * alguien moviera `assertNotBlocked` detrás del permiso, la unión seguiría bloqueada y
+         * abrir una junta no, y eso no fallaría en ninguna otra parte.
+         */
+        const circles = new InMemoryCircleRepository();
+        const useCase = createJoinCircleUseCase(circles, {
+          installments: paidInstallmentsBefore(6),
+          completedCircles: 1,
+          debts: {
+            openDebtsOf: () =>
+              Promise.resolve([
+                {
+                  circleId: 'c-deuda',
+                  overdue: Money.of(33_000, 'PEN'),
+                  lateFee: Money.of(990, 'PEN'),
+                },
+              ]),
+            settle: () => Promise.resolve(null),
+          },
+        });
+
+        await expect(useCase.execute({ ...ORIGINATE, visibility })).rejects.toMatchObject({
+          code: 'MEMBER_BLOCKED',
+        });
+        expect(circles.size).toBe(0);
+      },
+    );
+
     it('una junta que no declara visibilidad nace pública', async () => {
       // La columna no es nula nunca: `insertCircle` escribe lo que el agregado resolvió, y sin
       // visibilidad pedida eso es `public`. Es lo que eran todas las juntas antes de COPAYNI-160.
