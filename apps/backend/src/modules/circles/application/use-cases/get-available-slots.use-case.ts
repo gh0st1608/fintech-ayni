@@ -225,7 +225,12 @@ export class GetAvailableSlotsUseCase {
         payout,
         turns: months,
         cadence,
-        startsOn: nextStart(today, cadence, assignment.startOffsetMonths),
+        startsOn: nextStart(
+          today,
+          cadence,
+          assignment.startOffsetMonths,
+          assignment.minJoinWindowDays,
+        ),
       });
     /*
      * Los términos que se cotizan son los de la **junta ofrecida**, no los pedidos: sus cuotas,

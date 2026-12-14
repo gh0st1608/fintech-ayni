@@ -241,6 +241,22 @@ Por qué es coherente con el dominio:
 - **Uno por usuario:** el agregado `Circle` ya impide que un usuario tenga dos slots en el mismo círculo, así que no se le ofrece uno donde ya está.
 - **Círculo nuevo:** empieza `CIRCLE_START_OFFSET_MONTHS` meses después del mes actual (1 por defecto). El mes actual se calcula en `BUSINESS_TIME_ZONE` (America/Lima por defecto). El círculo se crea al unirse el primer miembro (COPAYNI-31), no al consultar.
 
+#### La ventana para reunir gente (COPAYNI-149)
+
+Una junta admite miembros mientras su arranque sea **posterior a hoy**. Como el arranque se cuenta en pasos desde hoy, la ventana depende del día en que entró la primera persona, y en cadencia mensual eso era un defecto medible: una junta creada el 2 de noviembre arranca el 1 de diciembre y admite gente 28 días; una creada el 30 de noviembre arranca **el 1 de diciembre igual**, y deja de admitir a medianoche. Medido en el entorno local, la junta `760d3ebb` estuvo unible 19 minutos y quedó con 1 de 4 miembros. Quien la abrió la ve en «mis juntas» esperando a gente que ya no puede entrar.
+
+| Parámetro                     | Valor | Qué significa                                                                                                                                                       |
+| ----------------------------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CIRCLE_MIN_JOIN_WINDOW_DAYS` | 0     | Días mínimos que la junta admite miembros. Si el arranque que toca no los alcanza, se desplaza **un paso más de su cadencia** hasta alcanzarlo. `0` lo deja apagado |
+
+Detalles de la cuenta:
+
+- **La ventana se mide en días de calendario, no en pasos de la cadencia.** Lo que hace falta es tiempo real para que seis o diez personas encuentren la junta y entren, y eso no cambia porque luego vayan a pagar cada semana o cada mes. Lo que sí se expresa en la unidad de la cadencia es el **desplazamiento**: una semanal que no alcanza el suelo se va una semana más, no un mes, porque esperar un mes para empezar una junta de cuatro semanas es esperar más que lo que la junta dura.
+- **Cuenta el día de hoy**, igual que el filtro que decide si la junta se ofrece (`starts_on > hoy`): la junta que arranca mañana es unible hoy y solo hoy, o sea un día. Si la cuenta de aquí y la de la consulta no coincidieran, el suelo garantizado no sería el que se aplica.
+- **La invariante del día 1 no se toca** (COPAYNI-108): una mensual desplazada sigue arrancando el día 1 de algún mes, nunca a mitad.
+- **Es de puerta de entrada** ([admin.md](admin.md)): solo decide cuándo arranca una junta que todavía no existe. Subirlo no mueve el arranque de ninguna junta ya creada, porque su `starts_on` está escrito en la fila.
+- **Nace apagado**, así que hoy no cambia ninguna fecha. **El valor es decisión de negocio** y está pedido en [COPAYNI-149](https://copayni.atlassian.net/browse/COPAYNI-149): el mecanismo no puede elegir entre «una semana» y «tres días» sin saber cuánto tarda de verdad en llenarse una junta.
+
 #### Dirigir a la junta más cercana (COPAYNI-155)
 
 Hasta COPAYNI-155, «el más cercano» quería decir «el del payout exacto». El emparejamiento exigía pozo, moneda, turnos y cadencia idénticos, así que cada combinación era una cola que no se ayudaba con las demás: con el catálogo de dev —montos de 300.000 a 600.000 con salto de 50.000 y duraciones 4, 6, 8, 10, 12— solo 27 pares cumplen la cuota exacta, y por las 3 cadencias habilitadas en prd salen **81 cestas**. Con cien usuarios eso da algo más de una persona por cesta cuando una junta necesita de 4 a 12 integrantes, y el síntoma no es un error: es «mi junta nunca se llena».

@@ -577,7 +577,9 @@ function indicativeTerms(
   now: Date,
 ): CircleTerms {
   const today = LocalDate.fromDate(now, assignment.timeZone);
-  return basket.termsStarting(nextStart(today, basket.cadence, assignment.startOffsetMonths));
+  return basket.termsStarting(
+    nextStart(today, basket.cadence, assignment.startOffsetMonths, assignment.minJoinWindowDays),
+  );
 }
 
 /**

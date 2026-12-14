@@ -23,6 +23,16 @@ export interface CircleAssignmentSettings {
   /** Un círculo nuevo empieza este número de meses después del mes actual. */
   readonly startOffsetMonths: number;
   /**
+   * Suelo de la ventana de captación, en días (`CIRCLE_MIN_JOIN_WINDOW_DAYS`, COPAYNI-149). Si
+   * el arranque que toca no deja al menos estos días para que entre gente, se desplaza un paso
+   * más de la cadencia. Cero lo deja apagado y devuelve la fecha de antes.
+   *
+   * Va en este paquete porque decide, con el desplazamiento, **cuándo** arranca la junta que se
+   * le ofrece a alguien, y tiene que resolverse en la misma lectura: tomar el desplazamiento de
+   * una versión y la ventana de otra daría una fecha que ninguna de las dos habría producido.
+   */
+  readonly minJoinWindowDays: number;
+  /**
    * Margen del pozo al emparejar, en puntos básicos (`CIRCLE_MATCH_PAYOUT_TOLERANCE_BPS`,
    * COPAYNI-155). Cero exige coincidencia exacta y es el comportamiento anterior.
    *

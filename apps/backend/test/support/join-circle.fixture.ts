@@ -197,6 +197,10 @@ export const TEST_ASSIGNMENT: CircleAssignmentSettings = {
   strategy: 'fill_oldest',
   cadences: [Cadence.monthly],
   startOffsetMonths: 1,
+  // Y la ventana de captación apagada, como en producción (COPAYNI-149): así las fechas de
+  // arranque que las pruebas afirman siguen siendo las de siempre, y la que habla de la ventana
+  // la enciende a propósito.
+  minJoinWindowDays: 0,
   matchPayoutToleranceBps: 0,
   // Y el modo de siempre (COPAYNI-157): las pruebas que no hablan de la cola ven la junta que
   // nace con una persona, que es lo que hace el producto desplegado.

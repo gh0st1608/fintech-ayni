@@ -10,7 +10,7 @@
  * 2026-12-03: una junta que ya aporta no cambia de parámetros por nada; una que todavía no empezó
  * sí, aunque se reduzca.
  *
- * Son **62**: 10 que se congelan al aceptar, 10 que relee el motor y 42 de puerta de entrada.
+ * Son **64**: 10 que se congelan al aceptar, 10 que relee el motor y 44 de puerta de entrada.
  *
  * Lo que **no** está aquí, a propósito: OTP, passcode, base de datos, JWT, CORS, rate limits,
  * observabilidad, pasarelas, proveedores y secretos. Se quedan en el pipeline, como decidió
@@ -257,6 +257,13 @@ const ENTRY_GATE: readonly ParameterDefinition[] = [
     'Juntas abiertas a la vez por persona y cesta (COPAYNI-156); 0 = sin tope',
   ),
   gate('CIRCLE_START_OFFSET_MONTHS', 'commercial', 'integer', 'meses'),
+  gate(
+    'CIRCLE_MIN_JOIN_WINDOW_DAYS',
+    'commercial',
+    'integer',
+    'días',
+    'Suelo de la ventana para reunir gente (COPAYNI-149); 0 = sin suelo',
+  ),
   gate('RECOMMENDED_CIRCLES_LIMIT', 'commercial', 'integer', 'juntas'),
   gate(
     'TRUST_FASTEST_MIN_COMPLETED_CIRCLES',

@@ -563,7 +563,12 @@ export class JoinCircleUseCase {
         payout,
         turns: command.months,
         cadence,
-        startsOn: nextStart(today, cadence, assignment.startOffsetMonths),
+        startsOn: nextStart(
+          today,
+          cadence,
+          assignment.startOffsetMonths,
+          assignment.minJoinWindowDays,
+        ),
       });
       return {
         circle: Circle.open({

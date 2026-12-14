@@ -27,21 +27,21 @@ Con `oidc`:
 
 ## Endpoints
 
-| Método y ruta                                 | Roles                                             | Respuesta                                     |
-| --------------------------------------------- | ------------------------------------------------- | --------------------------------------------- |
-| `GET /admin/v1/me`                            | Todos                                             | `{ staffId, email, roles, authenticatedAt }`  |
-| `POST /admin/v1/dev/sessions`                 | — (solo con `dev`)                                | `{ accessToken, expiresIn }`                  |
-| `GET /admin/v1/circles?state=&cadence=&limit=&cursor=` | `support`, `operations`, `finance`, `super_admin` | `{ items, nextCursor }`. **Auditada** (`circle.search`)             |
-| `GET /admin/v1/circles/:circleId`             | `support`, `operations`, `finance`, `super_admin` | Detalle. **Auditada** (`circle.view`)         |
-| `POST /admin/v1/circles/:circleId/pause`      | `super_admin`, con step-up                        | Ver [circles.md](circles.md#pausa-copayni-61) |
-| `POST /admin/v1/circles/:circleId/resume`     | `super_admin`, con step-up                        | Igual                                         |
-| `GET /admin/v1/parameters`                    | `operations`, `finance`, `super_admin`            | `{ items, asOf }`                             |
-| `GET /admin/v1/parameters/:key/versions?asOf=` | `operations`, `finance`, `super_admin`           | `{ items }`                                   |
-| `POST /admin/v1/parameters/:key/preview`      | `finance`, `super_admin`                          | `{ impact, violations }`                      |
-| `POST /admin/v1/parameters/:key/proposals`    | `finance`, `super_admin`                          | `{ proposal, impact }`                        |
-| `GET /admin/v1/parameter-proposals?status=`   | `operations`, `finance`, `super_admin`            | `{ items, nextCursor }`                       |
-| `POST /admin/v1/parameter-proposals/:id/approve` | según el grupo, con step-up                    | La propuesta decidida                         |
-| `POST /admin/v1/parameter-proposals/:id/reject`  | según el grupo, con step-up                    | La propuesta decidida                         |
+| Método y ruta                                          | Roles                                             | Respuesta                                               |
+| ------------------------------------------------------ | ------------------------------------------------- | ------------------------------------------------------- |
+| `GET /admin/v1/me`                                     | Todos                                             | `{ staffId, email, roles, authenticatedAt }`            |
+| `POST /admin/v1/dev/sessions`                          | — (solo con `dev`)                                | `{ accessToken, expiresIn }`                            |
+| `GET /admin/v1/circles?state=&cadence=&limit=&cursor=` | `support`, `operations`, `finance`, `super_admin` | `{ items, nextCursor }`. **Auditada** (`circle.search`) |
+| `GET /admin/v1/circles/:circleId`                      | `support`, `operations`, `finance`, `super_admin` | Detalle. **Auditada** (`circle.view`)                   |
+| `POST /admin/v1/circles/:circleId/pause`               | `super_admin`, con step-up                        | Ver [circles.md](circles.md#pausa-copayni-61)           |
+| `POST /admin/v1/circles/:circleId/resume`              | `super_admin`, con step-up                        | Igual                                                   |
+| `GET /admin/v1/parameters`                             | `operations`, `finance`, `super_admin`            | `{ items, asOf }`                                       |
+| `GET /admin/v1/parameters/:key/versions?asOf=`         | `operations`, `finance`, `super_admin`            | `{ items }`                                             |
+| `POST /admin/v1/parameters/:key/preview`               | `finance`, `super_admin`                          | `{ impact, violations }`                                |
+| `POST /admin/v1/parameters/:key/proposals`             | `finance`, `super_admin`                          | `{ proposal, impact }`                                  |
+| `GET /admin/v1/parameter-proposals?status=`            | `operations`, `finance`, `super_admin`            | `{ items, nextCursor }`                                 |
+| `POST /admin/v1/parameter-proposals/:id/approve`       | según el grupo, con step-up                       | La propuesta decidida                                   |
+| `POST /admin/v1/parameter-proposals/:id/reject`        | según el grupo, con step-up                       | La propuesta decidida                                   |
 
 - `POST /admin/v1/dev/sessions` recibe `{ email, roles }`. Sin el modo `dev` responde 404.
 - **Listado:** del más nuevo al más antiguo. `limit` entre 1 y 100 (25 por defecto). `nextCursor` es `null` en la última página; un cursor alterado responde `VALIDATION_ERROR`.
@@ -131,11 +131,11 @@ COPAYNI-81: la cuenta donde la persona recibe su pozo la registra el personal ([
 
 Fase 3 de [backoffice-plan.md](../backoffice-plan.md). Roles: `finance` y `super_admin`. **Ninguno mueve dinero:** el capital semilla y las correcciones pasan por la [doble aprobación](#doble-aprobación-del-fondo-de-garantía).
 
-| Endpoint                                                            | Qué hace                                                                                                                      |
-| ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Endpoint                                                                     | Qué hace                                                                                                                                    |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | `GET /admin/v1/finance/installments?status=&period=&cadence=&limit=&cursor=` | Cuotas del vencimiento más reciente al más antiguo, con `totals` (cantidad y suma por estado, **cadencia** y moneda). `period` es `AAAA-MM` |
-| `GET /admin/v1/finance/payouts?limit=&cursor=`                      | Pozos entregados, del más reciente al más antiguo                                                                             |
-| `GET /admin/v1/finance/guarantee-fund?limit=&cursor=`               | `balances` por moneda (saldo, círculos en curso, `minimum` y `belowMinimum`), `totals` por cadencia y los movimientos del fondo |
+| `GET /admin/v1/finance/payouts?limit=&cursor=`                               | Pozos entregados, del más reciente al más antiguo                                                                                           |
+| `GET /admin/v1/finance/guarantee-fund?limit=&cursor=`                        | `balances` por moneda (saldo, círculos en curso, `minimum` y `belowMinimum`), `totals` por cadencia y los movimientos del fondo             |
 
 - **Estados de cuota:** `pending`, `paid`, `overdue`, `defaulted`, `retained` y `deducted`, como en el ciclo mensual.
 - **Persona:** solo `userId` y el nombre enmascarado; finanzas no necesita email ni teléfono.
@@ -215,13 +215,13 @@ Publicar una versión solo sirve si alguien la lee. Los grupos **A** (`frozen_on
 
 Del grupo **C** (`entry_gate`) quedan **4 de 37 claves** leyéndose del arranque, y ninguna de las cuatro es simple deuda pendiente:
 
-| Clave | Por qué sigue leyéndose al arrancar |
-| --- | --- |
-| `DEFAULT_CURRENCY`, `BUSINESS_TIME_ZONE` | `editable: false`. Cambiarlas reinterpreta importes guardados o mueve fechas ya calculadas: se migran, no se publican |
-| `CIRCLE_CADENCES_ENABLED` | Solo queda en la línea de registro del arranque, que describe **lo desplegado**. Resolverla por vigencia ahí sería mentir en el log |
-| `JOIN_IDENTITY_CHECK` | **Requiere una decisión de producto antes de migrarla**: con `assume_verified` da por verificada la identidad y por declarado el ingreso, así que resolverla por vigencia permitiría apagar el KYC en caliente desde el back-office. Lo que corresponde discutir es si debería ser `editable: false` |
+| Clave                                    | Por qué sigue leyéndose al arrancar                                                                                                                                                                                                                                                                  |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DEFAULT_CURRENCY`, `BUSINESS_TIME_ZONE` | `editable: false`. Cambiarlas reinterpreta importes guardados o mueve fechas ya calculadas: se migran, no se publican                                                                                                                                                                                |
+| `CIRCLE_CADENCES_ENABLED`                | Solo queda en la línea de registro del arranque, que describe **lo desplegado**. Resolverla por vigencia ahí sería mentir en el log                                                                                                                                                                  |
+| `JOIN_IDENTITY_CHECK`                    | **Requiere una decisión de producto antes de migrarla**: con `assume_verified` da por verificada la identidad y por declarado el ingreso, así que resolverla por vigencia permitiría apagar el KYC en caliente desde el back-office. Lo que corresponde discutir es si debería ser `editable: false` |
 
-Las dos claves que añadió COPAYNI-153 —`ORIGINATE_MIN_PAID_INSTALLMENTS` y `ORIGINATE_MIN_COMPLETED_CIRCLES`— nacen resueltas por vigencia, así que suben el grupo de 32 a 34 claves sin tocar las 6 pendientes. La que añadió COPAYNI-155 —`CIRCLE_MATCH_PAYOUT_TOLERANCE_BPS`— hace lo mismo y lo sube a 35, y la de COPAYNI-157 —`CIRCLE_ORIGINATION_MODE`— a 36. La de COPAYNI-156 —`CIRCLE_ORIGINATE_MAX_OPEN_PER_BASKET`— lo deja en 37, y la de COPAYNI-163 —`ORIGINATE_PRIVATE_MIN_COMPLETED_CIRCLES`— en 38. Las tres de COPAYNI-168 —`TRUST_PRIVATE_FASTEST_MIN_COMPLETED_CIRCLES`, `TRUST_INCOME_CHECK` y `TRUST_PRIVATE_INCOME_CHECK`— lo dejan en 41, y la de COPAYNI-161 —`CIRCLE_INVITE_LINK_BASE_URL`— en 42. La última de COPAYNI-163 —`ORIGINATE_MAX_EXPULSIONS`, las expulsiones toleradas al abrir junta— lo deja en 43.
+Las dos claves que añadió COPAYNI-153 —`ORIGINATE_MIN_PAID_INSTALLMENTS` y `ORIGINATE_MIN_COMPLETED_CIRCLES`— nacen resueltas por vigencia, así que suben el grupo de 32 a 34 claves sin tocar las 6 pendientes. La que añadió COPAYNI-155 —`CIRCLE_MATCH_PAYOUT_TOLERANCE_BPS`— hace lo mismo y lo sube a 35, y la de COPAYNI-157 —`CIRCLE_ORIGINATION_MODE`— a 36. La de COPAYNI-156 —`CIRCLE_ORIGINATE_MAX_OPEN_PER_BASKET`— lo deja en 37, y la de COPAYNI-163 —`ORIGINATE_PRIVATE_MIN_COMPLETED_CIRCLES`— en 38. Las tres de COPAYNI-168 —`TRUST_PRIVATE_FASTEST_MIN_COMPLETED_CIRCLES`, `TRUST_INCOME_CHECK` y `TRUST_PRIVATE_INCOME_CHECK`— lo dejan en 41, y la de COPAYNI-161 —`CIRCLE_INVITE_LINK_BASE_URL`— en 42. La última de COPAYNI-163 —`ORIGINATE_MAX_EXPULSIONS`, las expulsiones toleradas al abrir junta— lo deja en 43. Y la de COPAYNI-149 —`CIRCLE_MIN_JOIN_WINDOW_DAYS`, el suelo de la ventana para reunir gente— en 44.
 
 **COPAYNI-167 bajó el recuento de 6 a 4**: `SUPPORTED_CURRENCIES` y `EXCHANGE_RATES` ya se resuelven por vigencia. Las construía un proveedor `@Global()` sincrónico, y un valor resuelto por vigencia es necesariamente una promesa; ahora las entrega `CURRENCIES_RESOLVER`, con el mismo patrón que el resto del catálogo, y el proveedor del arranque desapareció. Abrir una moneda o corregir un tipo de cambio se nota desde su vigencia, sin desplegar. `DEFAULT_CURRENCY` sigue contando porque es `editable: false` y se lee también fuera de ese paquete.
 
@@ -246,11 +246,11 @@ Lo que se rechaza antes de registrar nada:
 
 `POST .../preview` responde lo mismo sin registrar nada, para que el formulario muestre el impacto antes de enviar. El impacto se calcula distinto por grupo, y cuenta **lo que falta congelar** en lugar de prometer que no pasa nada:
 
-| Grupo | Qué cuenta |
-| --- | --- |
+| Grupo              | Qué cuenta                                                                                                                                                  |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `frozen_on_accept` | Membresías sin precio congelado, que son las únicas que se recotizarían. La columna es `NOT NULL` desde COPAYNI-131, así que es cero y lo garantiza la base |
-| `read_at_runtime` | Juntas que aportan y todavía no fijaron su política de mora. Las fija la primera corrida del motor (COPAYNI-130), así que tiende a cero |
-| `entry_gate` | Nada existente; para una lista, qué valores entran y qué valores salen de la oferta |
+| `read_at_runtime`  | Juntas que aportan y todavía no fijaron su política de mora. Las fija la primera corrida del motor (COPAYNI-130), así que tiende a cero                     |
+| `entry_gate`       | Nada existente; para una lista, qué valores entran y qué valores salen de la oferta                                                                         |
 
 ### Quién puede qué (COPAYNI-141)
 
@@ -259,13 +259,13 @@ Hay **dos ejes y se exigen los dos**, porque responden preguntas distintas:
 - **El dominio** dice de qué trata el parámetro, y decide **quién lo lleva**. El ejemplo que lo justifica: quien gestiona los planes de ahorro no debería poder cambiar el cargo por mora, y por retroactividad los dos serían del mismo grupo.
 - **La retroactividad** dice a quién alcanza un cambio, y decide **quién puede aprobarlo**. Tener el dominio no basta para aprobar algo que alcanza a condiciones ya firmadas.
 
-| Dominio | Lo propone | Qué incluye |
-| --- | --- | --- |
-| `risk` | `finance`, `super_admin` | mora, retención, fondo, confianza, límites de pay-in |
-| `pricing` | `finance`, `super_admin` | tramos de turno, fee, descuento, gastos de administración |
-| `commercial` | `operations`, `finance`, `super_admin` | montos, duraciones, cadencias, planes de ahorro, referidos, monedas |
-| `identity` | `operations`, `super_admin` | consentimiento, intentos de verificación, sesión de identidad |
-| `operational` | `operations`, `super_admin` | plazos, día de vencimiento, versión de términos, zona de negocio |
+| Dominio       | Lo propone                             | Qué incluye                                                         |
+| ------------- | -------------------------------------- | ------------------------------------------------------------------- |
+| `risk`        | `finance`, `super_admin`               | mora, retención, fondo, confianza, límites de pay-in                |
+| `pricing`     | `finance`, `super_admin`               | tramos de turno, fee, descuento, gastos de administración           |
+| `commercial`  | `operations`, `finance`, `super_admin` | montos, duraciones, cadencias, planes de ahorro, referidos, monedas |
+| `identity`    | `operations`, `super_admin`            | consentimiento, intentos de verificación, sesión de identidad       |
+| `operational` | `operations`, `super_admin`            | plazos, día de vencimiento, versión de términos, zona de negocio    |
 
 `operational` no estaba en el ticket y hubo que añadirlo: hay parámetros de negocio que no son ninguno de los cuatro, y meterlos en «catálogo comercial» habría dado permiso sobre la zona horaria del producto a quien gestiona la oferta.
 
@@ -286,16 +286,16 @@ Si la publicación falla después de aprobar, la propuesta **vuelve a pendiente*
 
 ### Historial (COPAYNI-140)
 
-`GET .../versions` da el historial de un parámetro. Lleva **lo que se publicó y lo que se rechazó**, porque la pregunta de una auditoría se responde igual de bien sabiendo qué se decidió *no* cambiar.
+`GET .../versions` da el historial de un parámetro. Lleva **lo que se publicó y lo que se rechazó**, porque la pregunta de una auditoría se responde igual de bien sabiendo qué se decidió _no_ cambiar.
 
 Cada entrada trae su `kind` (`published` o `rejected`) y su `state`:
 
-| `state` | |
-| --- | --- |
-| `effective` | rige hoy |
-| `superseded` | rigió y la reemplazó una posterior |
-| `scheduled` | **todavía no entró**. Sin esta distinción el historial mostraría como vigente un valor con vigencia futura |
-| `rejected` | nunca llegó a regir; trae `rejectionReason` |
+| `state`      |                                                                                                            |
+| ------------ | ---------------------------------------------------------------------------------------------------------- |
+| `effective`  | rige hoy                                                                                                   |
+| `superseded` | rigió y la reemplazó una posterior                                                                         |
+| `scheduled`  | **todavía no entró**. Sin esta distinción el historial mostraría como vigente un valor con vigencia futura |
+| `rejected`   | nunca llegó a regir; trae `rejectionReason`                                                                |
 
 Se ordena por **cuándo se decidió**, no por vigencia: un rechazo no tiene vigencia que lo sitúe, y lo que se lee en una auditoría es la secuencia de decisiones. La vigencia de cada entrada va en su propio campo.
 
