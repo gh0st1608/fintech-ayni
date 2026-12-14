@@ -1,4 +1,5 @@
 import { ConflictError, ForbiddenError } from '../../../shared/errors/app-error';
+import { type DebtWriteOffProposal } from './services/debt-writeoff';
 import { type LateFeeWaiverProposal } from './services/late-fee-waiver';
 
 /**
@@ -16,6 +17,8 @@ export const APPROVAL_ACTIONS = [
   'business_parameter.version',
   /** Condonar o reducir el cargo por mora de una cuota vencida (COPAYNI-143). */
   'delinquency.late_fee_waiver',
+  /** Quita total o parcial de la deuda de un expulsado (COPAYNI-144). */
+  'delinquency.debt_writeoff',
 ] as const;
 export type ApprovalAction = (typeof APPROVAL_ACTIONS)[number];
 
@@ -46,7 +49,7 @@ export interface ParameterVersionProposal {
 
 /** Lo que una propuesta lleva, según su acción. */
 export type ApprovalPayload =
-  FundMovementProposal | ParameterVersionProposal | LateFeeWaiverProposal;
+  FundMovementProposal | ParameterVersionProposal | LateFeeWaiverProposal | DebtWriteOffProposal;
 
 export interface StaffActor {
   staffId: string;
@@ -85,6 +88,11 @@ export const isLateFeeWaiver = (
   approval: StaffApproval,
 ): approval is StaffApproval & { payload: LateFeeWaiverProposal } =>
   approval.action === 'delinquency.late_fee_waiver';
+
+export const isDebtWriteOff = (
+  approval: StaffApproval,
+): approval is StaffApproval & { payload: DebtWriteOffProposal } =>
+  approval.action === 'delinquency.debt_writeoff';
 
 /** Una pendiente vencida se informa como `expired` aunque nadie la haya cerrado todavía. */
 export function effectiveStatus(approval: StaffApproval, now: Date): ApprovalStatus {

@@ -16,11 +16,21 @@ export interface MemberDebt {
    * el back-office. Lo que se cobra es `overdue + lateFee - waived`: para eso está `outstandingOf`.
    */
   waived: Money;
+  /**
+   * Quitado de la deuda con doble aprobación (COPAYNI-144), cero si no hubo.
+   *
+   * También va aparte y por la misma razón que `waived`: la deuda que se registró al expulsar
+   * sigue siendo la que se ve, y lo que se dejó de cobrar es una excepción con su motivo.
+   */
+  writtenOff: Money;
 }
 
-/** Lo que de verdad queda por cobrar de una deuda: lo vencido más el cargo, menos lo condonado. */
+/**
+ * Lo que de verdad queda por cobrar de una deuda: lo vencido más el cargo, menos lo condonado
+ * (COPAYNI-143) y lo quitado (COPAYNI-144).
+ */
 export const outstandingOf = (debt: MemberDebt): Money =>
-  debt.overdue.add(debt.lateFee).subtract(debt.waived);
+  debt.overdue.add(debt.lateFee).subtract(debt.waived).subtract(debt.writtenOff);
 
 /**
  * Deudas por impago. Las registra la expulsión, en la misma transacción del ciclo
@@ -28,7 +38,7 @@ export const outstandingOf = (debt: MemberDebt): Money =>
  * círculo.
  */
 export interface MemberDebtsPort {
-  /** Las deudas sin saldar del usuario. */
+  /** Las deudas del usuario que siguen vivas: ni saldadas ni cerradas por quita. */
   openDebtsOf(userId: string): Promise<MemberDebt[]>;
   /**
    * Marca saldada la deuda del usuario en ese círculo y guarda, en la misma transacción, el

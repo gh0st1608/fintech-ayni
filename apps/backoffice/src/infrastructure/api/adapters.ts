@@ -32,12 +32,16 @@ import type {
   ApprovalsFilter,
   HelpRepositoryPort,
   DelinquencyFilter,
+  DebtWriteOffProposalsFilter,
   LateFeeWaiverProposalsFilter,
   HomeContentRepositoryPort,
 } from '@/domain/ports';
 import type {
   DebtDetail,
   DelinquencyPage,
+  DebtWriteOffInput,
+  DebtWriteOffProposal,
+  DebtWriteOffProposalsPage,
   LateFeeWaiverInput,
   LateFeeWaiverProposal,
   LateFeeWaiverProposalsPage,
@@ -103,6 +107,8 @@ import {
   homeContentSchema,
   debtDetailSchema,
   delinquencyPageSchema,
+  debtWriteOffProposalSchema,
+  debtWriteOffProposalsPageSchema,
   lateFeeWaiverProposalSchema,
   lateFeeWaiverProposalsPageSchema,
 } from './schemas';
@@ -396,6 +402,38 @@ export class FinanceApiRepository implements FinanceRepositoryPort {
     const id = encodeURIComponent(proposalId);
     return this.http.post(`/admin/v1/delinquency/late-fee-waivers/${id}/reject`, {
       schema: lateFeeWaiverProposalSchema,
+      body: { reason },
+    });
+  }
+
+  writeOffProposals(
+    filter: DebtWriteOffProposalsFilter,
+    signal?: AbortSignal,
+  ): Promise<DebtWriteOffProposalsPage> {
+    const query = pageQuery(filter, { status: filter.status });
+    return this.http.get(`/admin/v1/delinquency/write-offs${query}`, {
+      schema: debtWriteOffProposalsPageSchema,
+      signal,
+    });
+  }
+
+  proposeDebtWriteOff({ expulsionId, ...body }: DebtWriteOffInput): Promise<DebtWriteOffProposal> {
+    const path = `/admin/v1/delinquency/debts/${encodeURIComponent(expulsionId)}/write-offs`;
+    return this.http.post(path, { schema: debtWriteOffProposalSchema, body });
+  }
+
+  approveDebtWriteOff(proposalId: string): Promise<DebtWriteOffProposal> {
+    const id = encodeURIComponent(proposalId);
+    return this.http.post(`/admin/v1/delinquency/write-offs/${id}/approve`, {
+      schema: debtWriteOffProposalSchema,
+      body: {},
+    });
+  }
+
+  rejectDebtWriteOff(proposalId: string, reason: string): Promise<DebtWriteOffProposal> {
+    const id = encodeURIComponent(proposalId);
+    return this.http.post(`/admin/v1/delinquency/write-offs/${id}/reject`, {
+      schema: debtWriteOffProposalSchema,
       body: { reason },
     });
   }

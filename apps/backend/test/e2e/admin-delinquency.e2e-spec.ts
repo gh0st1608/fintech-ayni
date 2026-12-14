@@ -15,6 +15,7 @@ import { seededPrice } from '@test/support/seed-membership-price';
 /** La forma del desglose que devuelve `GET /admin/v1/delinquency/debts/:id` (COPAYNI-142). */
 interface DebtDetailBody {
   member: { name: string | null };
+  settledAt: string | null;
   total: { amount: number; currency: string };
   breakdown: {
     overdue: { turn: number; label: string; dueOn: string; lateFee: unknown }[];
@@ -27,8 +28,18 @@ interface DebtDetailBody {
     total: { amount: number; currency: string };
   } | null;
   waived: { amount: number; currency: string };
+  writtenOff: { amount: number; currency: string };
   outstanding: { amount: number; currency: string };
+  closedByWriteOff: boolean;
+  paid: { amount: number } | null;
+  refund: { amount: number } | null;
   waivers: {
+    amount: { amount: number; currency: string };
+    reasonCode: string;
+    note: string | null;
+    approvedBy: string | null;
+  }[];
+  writeOffs: {
     amount: { amount: number; currency: string };
     reasonCode: string;
     note: string | null;
@@ -481,6 +492,267 @@ describe('API del back-office: mora', () => {
       // Un motivo fuera del catálogo tampoco entra.
       const finance = await staff(['finance']);
       await propose(finance, expulsionId, { amount: 1000, reasonCode: 'porque-si' }).expect(400);
+    });
+  });
+
+  /**
+   * Quita de la deuda (COPAYNI-144). La deuda original no se toca: se registra la excepción con su
+   * motivo, el saldo baja al aprobarla y, si llega a cero, la deuda queda cerrada por quita.
+   */
+  describe('quita de la deuda', () => {
+    const detailOf = (token: string, expulsionId: string) =>
+      http()
+        .get(`/admin/v1/delinquency/debts/${expulsionId}`)
+        .set('Authorization', `Bearer ${token}`);
+    const propose = (token: string, expulsionId: string, body: Record<string, unknown>) =>
+      http()
+        .post(`/admin/v1/delinquency/debts/${expulsionId}/write-offs`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ reasonCode: 'unlocatable', ...body });
+    const decide = (token: string, id: string, decision: 'approve' | 'reject', reason?: string) =>
+      http()
+        .post(`/admin/v1/delinquency/write-offs/${id}/${decision}`)
+        .set('Authorization', `Bearer ${token}`)
+        .send(reason ? { reason } : {});
+    const writeOffRows = (expulsionId: string) =>
+      database.query<{ amount: string }[]>(
+        'SELECT amount::text AS amount FROM debt_writeoffs WHERE expulsion_id = $1',
+        [expulsionId],
+      );
+    const closedAt = async (expulsionId: string): Promise<Date | null> => {
+      const [row] = await database.query<{ written_off_at: Date | null }[]>(
+        'SELECT written_off_at FROM circle_expulsions WHERE id = $1',
+        [expulsionId],
+      );
+      return row?.written_off_at ?? null;
+    };
+
+    /**
+     * Un expulsado antes de su turno con la devolución **congelada por debajo del piso**: su junta
+     * congeló el 2 % de penalidad, así que recupera 392 000 de los 400 000 que pagó, más de lo que
+     * el 5 % del PO permite. Es el único escenario en que el piso llega a morder.
+     */
+    async function seedFrozenRefund(): Promise<string> {
+      const circleId = randomUUID();
+      const userId = randomUUID();
+      await database.query(
+        `INSERT INTO users (id, email, status, first_name, last_name)
+         VALUES ($1, $2, 'active', 'Marta', 'Soto')`,
+        [userId, `${userId}@mail.com`],
+      );
+      await database.query(
+        `INSERT INTO circles (id, payout_amount, currency, turns, starts_on, cycle_state)
+         VALUES ($1, 600000, 'PEN', 6, '2026-11-01', 'contributing')`,
+        [circleId],
+      );
+      const expulsionId = randomUUID();
+      await database.query(
+        `INSERT INTO circle_expulsions (id, circle_id, user_id, position, period, expelled_on,
+           overdue_amount, late_fee_amount, paid_amount, refund_amount, currency)
+         VALUES ($1, $2, $3, 5, date_trunc('month', $4::date), $4::date, 300000, 0, 400000,
+                 392000, 'PEN')`,
+        [expulsionId, circleId, userId, day(0)],
+      );
+      return expulsionId;
+    }
+
+    it('una persona propone, otra aprueba y recién entonces baja el saldo', async () => {
+      const { expulsionId } = await seedPaidOutDebt();
+      const ana = await session(['finance']);
+      const luis = await session(['finance']);
+
+      const before = (await detailOf(ana.token, expulsionId).expect(200)).body
+        .data as DebtDetailBody;
+      const proposed = (
+        await propose(ana.token, expulsionId, {
+          amount: 150_000,
+          note: 'Tres intentos de contacto sin respuesta',
+        }).expect(201)
+      ).body.data;
+      expect(proposed).toMatchObject({
+        status: 'pending',
+        writeOff: {
+          expulsionId,
+          amount: { amount: 150_000, currency: 'PEN' },
+          reasonCode: 'unlocatable',
+          note: 'Tres intentos de contacto sin respuesta',
+        },
+        proposedBy: { email: ana.email },
+        decidedBy: null,
+      });
+      // Pendiente no quita: el saldo sigue entero.
+      expect(await writeOffRows(expulsionId)).toHaveLength(0);
+      const pending = (await detailOf(ana.token, expulsionId).expect(200)).body
+        .data as DebtDetailBody;
+      expect(pending.writtenOff.amount).toBe(0);
+      expect(pending.outstanding).toEqual(before.total);
+
+      // Quien propuso no decide, ni siquiera con otro id si el correo es el mismo.
+      const self = await decide(ana.token, proposed.id, 'approve').expect(403);
+      expect(self.body.error.code).toBe('APPROVAL_SELF_DECISION');
+
+      const approved = (await decide(luis.token, proposed.id, 'approve').expect(200)).body.data;
+      expect(approved).toMatchObject({ status: 'approved', decidedBy: { email: luis.email } });
+      expect(await writeOffRows(expulsionId)).toEqual([{ amount: '150000' }]);
+
+      const after = (await detailOf(ana.token, expulsionId).expect(200)).body
+        .data as DebtDetailBody;
+      // La deuda original se sigue viendo entera; la quita es un componente aparte, con su motivo
+      // y su aprobador, y lo que baja es lo que queda por cobrar.
+      expect(after.total).toEqual(before.total);
+      expect(after.writtenOff).toEqual({ amount: 150_000, currency: 'PEN' });
+      expect(after.outstanding.amount).toBe(before.total.amount - 150_000);
+      expect(after.closedByWriteOff).toBe(false);
+      expect(after.writeOffs).toEqual([
+        expect.objectContaining({
+          amount: { amount: 150_000, currency: 'PEN' },
+          reasonCode: 'unlocatable',
+          note: 'Tres intentos de contacto sin respuesta',
+          approvedBy: luis.email,
+        }),
+      ]);
+      // Y la fila de la lista lo lleva también, con su propio total en la vista.
+      const debts = (await view(ana.token, 'debts').expect(200)).body.data as {
+        items: { id: string; writtenOff: unknown; writtenOffAt: string | null }[];
+        writtenOff: { amount: number; currency: string }[];
+      };
+      expect(debts.items.find((item) => item.id === expulsionId)).toMatchObject({
+        writtenOff: { amount: 150_000, currency: 'PEN' },
+        writtenOffAt: null,
+      });
+      expect(debts.writtenOff).toContainEqual(
+        expect.objectContaining({ currency: 'PEN', amount: expect.any(Number) }),
+      );
+    });
+
+    it('la quita que cubre el saldo cierra la deuda y deja de contar como pendiente', async () => {
+      const { expulsionId } = await seed();
+      const ana = await session(['finance']);
+      const luis = await session(['finance']);
+      // 100 000 de capital más 5 000 de cargo.
+      const proposed = (await propose(ana.token, expulsionId, { amount: 105_000 }).expect(201)).body
+        .data;
+      await decide(luis.token, proposed.id, 'approve').expect(200);
+
+      await expect(closedAt(expulsionId)).resolves.not.toBeNull();
+      const detail = (await detailOf(ana.token, expulsionId).expect(200)).body
+        .data as DebtDetailBody;
+      expect(detail.closedByWriteOff).toBe(true);
+      expect(detail.outstanding.amount).toBe(0);
+      // Cerrada por quita no es saldada: `settledAt` sigue vacío y el estado se lee aparte.
+      expect(detail.settledAt).toBeNull();
+      const debts = (await view(ana.token, 'debts').expect(200)).body.data as {
+        items: { id: string; writtenOffAt: string | null }[];
+      };
+      expect(debts.items.find((item) => item.id === expulsionId)?.writtenOffAt).not.toBeNull();
+
+      // Y sobre una deuda ya cerrada no se propone otra quita.
+      const again = await propose(ana.token, expulsionId, { amount: 1 }).expect(409);
+      expect(again.body.error.code).toBe('DEBT_ALREADY_WRITTEN_OFF');
+    });
+
+    it('no quita más que el saldo, ni suma más entre varias', async () => {
+      const { expulsionId } = await seed();
+      const ana = await session(['finance']);
+      const luis = await session(['finance']);
+
+      const tooMuch = await propose(ana.token, expulsionId, { amount: 105_001 }).expect(400);
+      expect(tooMuch.body.error.details).toMatchObject({
+        amount: 'exceeds_outstanding',
+        available: '105000',
+      });
+
+      const first = (await propose(ana.token, expulsionId, { amount: 100_000 }).expect(201)).body
+        .data;
+      // Mientras una espera decisión no se abre otra: dos pendientes sumarían más que el saldo.
+      const clash = await propose(ana.token, expulsionId, { amount: 1000 }).expect(409);
+      expect(clash.body.error.code).toBe('WRITEOFF_PROPOSAL_PENDING');
+
+      await decide(luis.token, first.id, 'approve').expect(200);
+      const overflow = await propose(ana.token, expulsionId, { amount: 5001 }).expect(400);
+      expect(overflow.body.error.details).toMatchObject({ available: '5000' });
+    });
+
+    it('rechaza la quita que violaría el piso del 5 % de penalidad', async () => {
+      const expulsionId = await seedFrozenRefund();
+      const ana = await session(['finance']);
+
+      const detail = (await detailOf(ana.token, expulsionId).expect(200)).body
+        .data as DebtDetailBody;
+      expect(detail.paid).toMatchObject({ amount: 400_000 });
+      expect(detail.refund).toMatchObject({ amount: 392_000 });
+
+      // El saldo es 300 000 y aun así no se puede quitar entero: su devolución ya recupera 12 000
+      // más de lo que el piso permite, y la quita no puede además perdonar ese exceso.
+      const breached = await propose(ana.token, expulsionId, {
+        amount: 300_000,
+        reasonCode: 'settlement_agreement',
+      }).expect(400);
+      expect(breached.body.error.details).toMatchObject({
+        amount: 'breaches_penalty_floor',
+        available: '288000',
+      });
+      expect(breached.body.error.message).toContain('penalidad mínima del 5 %');
+      await propose(ana.token, expulsionId, {
+        amount: 288_000,
+        reasonCode: 'settlement_agreement',
+      }).expect(201);
+    });
+
+    it('reintentar la misma aprobación no crea una segunda quita', async () => {
+      const { expulsionId } = await seed();
+      const ana = await session(['finance']);
+      const luis = await session(['finance']);
+      const proposed = (await propose(ana.token, expulsionId, { amount: 50_000 }).expect(201)).body
+        .data;
+
+      await decide(luis.token, proposed.id, 'approve').expect(200);
+      const retry = await decide(luis.token, proposed.id, 'approve').expect(409);
+      expect(retry.body.error.code).toBe('APPROVAL_NOT_PENDING');
+      expect(await writeOffRows(expulsionId)).toHaveLength(1);
+    });
+
+    it('rechazar cierra la propuesta con su motivo y no quita nada', async () => {
+      const { expulsionId } = await seed();
+      const ana = await session(['finance']);
+      const luis = await session(['finance']);
+      const proposed = (await propose(ana.token, expulsionId, { amount: 50_000 }).expect(201)).body
+        .data;
+
+      const rejected = (
+        await decide(luis.token, proposed.id, 'reject', 'Hay un teléfono nuevo').expect(200)
+      ).body.data;
+      expect(rejected).toMatchObject({
+        status: 'rejected',
+        decisionReason: 'Hay un teléfono nuevo',
+      });
+      expect(await writeOffRows(expulsionId)).toHaveLength(0);
+      const listed = (
+        await http()
+          .get('/admin/v1/delinquency/write-offs?status=rejected&limit=100')
+          .set('Authorization', `Bearer ${ana.token}`)
+          .expect(200)
+      ).body.data as { items: { id: string }[] };
+      expect(listed.items.map(({ id }) => id)).toContain(proposed.id);
+    });
+
+    it('operaciones ve las quitas pero no las propone, y soporte no ve nada', async () => {
+      const { expulsionId } = await seed();
+      const operations = await staff(['operations']);
+      const support = await staff(['support']);
+
+      await propose(operations, expulsionId, { amount: 1000 }).expect(403);
+      await http()
+        .get('/admin/v1/delinquency/write-offs')
+        .set('Authorization', `Bearer ${operations}`)
+        .expect(200);
+      await http()
+        .get('/admin/v1/delinquency/write-offs')
+        .set('Authorization', `Bearer ${support}`)
+        .expect(403);
+      // Un motivo del otro catálogo tampoco entra: condonar un cargo no es quitar deuda.
+      const finance = await staff(['finance']);
+      await propose(finance, expulsionId, { amount: 1000, reasonCode: 'goodwill' }).expect(400);
     });
   });
 

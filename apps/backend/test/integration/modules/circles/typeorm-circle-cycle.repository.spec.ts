@@ -264,6 +264,7 @@ describe('TypeOrmCircleCycleRepository', () => {
       lateFee: installment.percentage(300),
       // Sin condonaciones del cargo (COPAYNI-143): la deuda es la que aplicó la regla.
       waived: Money.zero('PEN'),
+      writtenOff: Money.zero('PEN'),
     };
     await expect(debts.openDebtsOf(defaulter.userId)).resolves.toEqual([debt]);
     const list = (status: 'active' | 'finished') =>

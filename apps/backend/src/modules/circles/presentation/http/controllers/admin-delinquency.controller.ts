@@ -44,12 +44,25 @@ import {
   ListDelinquencyUseCase,
 } from '../../../application/use-cases/admin-delinquency.use-cases';
 import {
+  DecideDebtWriteOffUseCase,
+  ListDebtWriteOffProposalsUseCase,
+  ProposeDebtWriteOffUseCase,
+} from '../../../application/use-cases/debt-writeoffs.use-cases';
+import {
   DecideLateFeeWaiverUseCase,
   ListLateFeeWaiverProposalsUseCase,
   ProposeLateFeeWaiverUseCase,
 } from '../../../application/use-cases/late-fee-waivers.use-cases';
 import { type DebtInstallment } from '../../../domain/services/debt-breakdown';
 import { type StaffActor } from '../../../domain/staff-approval';
+import {
+  DebtWriteOffProposalResponse,
+  DebtWriteOffProposalsQuery,
+  DebtWriteOffProposalsResponse,
+  DebtWriteOffResponse,
+  ProposeDebtWriteOffRequest,
+  RejectDebtWriteOffRequest,
+} from '../dto/debt-writeoffs.dto';
 import { MoneyResponse } from '../dto/join-config.response';
 import {
   LateFeeWaiverProposalResponse,
@@ -68,6 +81,8 @@ const DELINQUENCY_READERS: readonly StaffRole[] = ['finance', 'operations', 'sup
  * deciden, nunca la misma persona, como en el fondo (BO6 sigue sin cerrarse).
  */
 const WAIVER_OPERATORS: readonly StaffRole[] = ['finance', 'super_admin'];
+/** Quién quita deuda (COPAYNI-144). Los mismos que condonan: es la misma clase de excepción. */
+const WRITE_OFF_OPERATORS: readonly StaffRole[] = WAIVER_OPERATORS;
 const DEFAULT_PAGE_SIZE = 25;
 
 /** El id de la expulsión siempre es un uuid; el error es de validación, no un 400 genérico. */
@@ -139,6 +154,21 @@ export class DelinquencyItemResponse {
   })
   waived!: MoneyResponse | null;
 
+  @ApiProperty({
+    type: MoneyResponse,
+    nullable: true,
+    description: 'Quitado de la deuda (COPAYNI-144); ya descontado de pending',
+  })
+  writtenOff!: MoneyResponse | null;
+
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description: 'Cerrada por quita, que no es saldada',
+  })
+  writtenOffAt!: string | null;
+
   @ApiProperty({ type: String, format: 'date-time', nullable: true })
   settledAt!: string | null;
 
@@ -155,6 +185,8 @@ export class DelinquencyItemResponse {
       amount: MoneyResponse.from(item.amount),
       lateFee: item.lateFee ? MoneyResponse.from(item.lateFee) : null,
       waived: item.waived ? MoneyResponse.from(item.waived) : null,
+      writtenOff: item.writtenOff ? MoneyResponse.from(item.writtenOff) : null,
+      writtenOffAt: item.writtenOffAt?.toISOString() ?? null,
       settledAt: item.settledAt?.toISOString() ?? null,
       graceEndsOn: item.graceEndsOn,
     };
@@ -170,9 +202,15 @@ export class DelinquencyResponse {
 
   @ApiProperty({
     type: [MoneyResponse],
-    description: 'Pendiente por moneda: monto más cargo, menos lo condonado',
+    description: 'Pendiente por moneda: monto más cargo, menos lo condonado y lo quitado',
   })
   pending!: MoneyResponse[];
+
+  @ApiProperty({
+    type: [MoneyResponse],
+    description: 'Total propio de quitas por moneda (COPAYNI-144); vacío si no hubo',
+  })
+  writtenOff!: MoneyResponse[];
 }
 
 class DebtInstallmentResponse {
@@ -270,11 +308,37 @@ export class DebtDetailResponse {
   @ApiProperty({ type: MoneyResponse, description: 'Cargo condonado; cero si no hubo' })
   waived!: MoneyResponse;
 
-  @ApiProperty({ type: MoneyResponse, description: 'total - waived: lo que queda por cobrar' })
+  @ApiProperty({ type: MoneyResponse, description: 'Quitado de la deuda; cero si no hubo' })
+  writtenOff!: MoneyResponse;
+
+  @ApiProperty({
+    type: MoneyResponse,
+    description: 'total - waived - writtenOff: lo que queda por cobrar',
+  })
   outstanding!: MoneyResponse;
 
   @ApiProperty({ type: [LateFeeWaiverResponse], description: 'De la más reciente' })
   waivers!: LateFeeWaiverResponse[];
+
+  @ApiProperty({ type: [DebtWriteOffResponse], description: 'De la más reciente' })
+  writeOffs!: DebtWriteOffResponse[];
+
+  @ApiProperty({ description: 'La deuda quedó cerrada por quita: no se cobra ni bloquea' })
+  closedByWriteOff!: boolean;
+
+  @ApiProperty({
+    type: MoneyResponse,
+    nullable: true,
+    description: 'Lo aportado; null si ya había cobrado el pozo y no tiene devolución',
+  })
+  paid!: MoneyResponse | null;
+
+  @ApiProperty({
+    type: MoneyResponse,
+    nullable: true,
+    description: 'Su devolución congelada, ya neta de la penalidad; null si ya había cobrado',
+  })
+  refund!: MoneyResponse | null;
 
   static from(detail: DebtDetail): DebtDetailResponse {
     const { breakdown } = detail;
@@ -298,8 +362,13 @@ export class DebtDetailResponse {
         total: MoneyResponse.from(breakdown.total),
       },
       waived: MoneyResponse.from(detail.waived),
+      writtenOff: MoneyResponse.from(detail.writtenOff),
       outstanding: MoneyResponse.from(detail.outstanding),
       waivers: detail.waivers.map((waiver) => LateFeeWaiverResponse.from(waiver)),
+      writeOffs: detail.writeOffs.map((writeOff) => DebtWriteOffResponse.from(writeOff)),
+      closedByWriteOff: detail.closedByWriteOff,
+      paid: detail.refundPosition ? MoneyResponse.from(detail.refundPosition.paid) : null,
+      refund: detail.refundPosition ? MoneyResponse.from(detail.refundPosition.refund) : null,
     };
   }
 }
@@ -307,8 +376,9 @@ export class DebtDetailResponse {
 /**
  * Mora para el personal (COPAYNI-94): gracia, expulsiones, deudas y devoluciones.
  *
- * Lo único que escribe es la condonación del cargo por mora (COPAYNI-143), y ni siquiera esa
- * cambia nada por sí sola: deja una propuesta que otra persona tiene que aprobar.
+ * Lo único que escribe son las dos excepciones —condonar el cargo (COPAYNI-143) y quitar la deuda
+ * (COPAYNI-144)—, y ni siquiera esas cambian nada por sí solas: dejan una propuesta que otra
+ * persona tiene que aprobar.
  */
 @ApiTags('admin')
 @ApiBearerAuth()
@@ -323,6 +393,11 @@ export class AdminDelinquencyController {
     @Inject(ListLateFeeWaiverProposalsUseCase)
     private readonly proposals: ListLateFeeWaiverProposalsUseCase,
     @Inject(DecideLateFeeWaiverUseCase) private readonly decide: DecideLateFeeWaiverUseCase,
+    @Inject(ProposeDebtWriteOffUseCase)
+    private readonly proposeWriteOffUseCase: ProposeDebtWriteOffUseCase,
+    @Inject(ListDebtWriteOffProposalsUseCase)
+    private readonly writeOffProposals: ListDebtWriteOffProposalsUseCase,
+    @Inject(DecideDebtWriteOffUseCase) private readonly decideWriteOff: DecideDebtWriteOffUseCase,
   ) {}
 
   @Get()
@@ -341,6 +416,7 @@ export class AdminDelinquencyController {
       items: page.items.map((item) => DelinquencyItemResponse.from(item)),
       nextCursor: page.nextCursor,
       pending: page.pending.map((money) => MoneyResponse.from(money)),
+      writtenOff: page.writtenOff.map((money) => MoneyResponse.from(money)),
     };
   }
 
@@ -484,6 +560,145 @@ export class AdminDelinquencyController {
   ): Promise<LateFeeWaiverProposalResponse> {
     return LateFeeWaiverProposalResponse.from(
       await this.decide.execute({
+        id: approvalId,
+        decision: 'rejected',
+        reason: body.reason,
+        staff: actorOf(request),
+      }),
+    );
+  }
+
+  /**
+   * Propone quitar la deuda, entera o en parte (COPAYNI-144). **No cambia el saldo:** queda
+   * pendiente hasta que otra persona la apruebe con step-up.
+   *
+   * Dos techos, y los dos se explican en el error: el saldo pendiente (`exceeds_outstanding`) y lo
+   * que el piso del 5 % de penalidad permite recuperar (`breaches_penalty_floor`).
+   */
+  @Post('debts/:expulsionId/write-offs')
+  @RequireStaff(WRITE_OFF_OPERATORS)
+  @StaffAudited('delinquency.debt_writeoff.propose', {
+    entity: 'circle_expulsion',
+    idParam: 'expulsionId',
+    bodyFields: ['amount', 'reasonCode', 'note'],
+  })
+  @ApiCreatedResponse({
+    type: DebtWriteOffProposalResponse,
+    description: 'Envuelto. Queda pendiente: el saldo no cambia todavía',
+  })
+  @ApiBadRequestResponse({
+    description:
+      'amount o reasonCode inválidos, amount mayor que el saldo (exceeds_outstanding) o que lo' +
+      ' que el piso permite (breaches_penalty_floor)',
+  })
+  @ApiUnauthorizedResponse({ description: 'Sin token del personal o token inválido' })
+  @ApiForbiddenResponse({ description: 'El rol no quita deuda (FORBIDDEN)' })
+  @ApiNotFoundResponse({ description: 'DEBT_NOT_FOUND' })
+  @ApiConflictResponse({
+    description:
+      'DEBT_ALREADY_SETTLED, DEBT_ALREADY_WRITTEN_OFF o WRITEOFF_PROPOSAL_PENDING: ya hay una' +
+      ' esperando decisión',
+  })
+  async proposeWriteOff(
+    @Param('expulsionId', expulsionIdPipe()) expulsionId: string,
+    @Body() body: ProposeDebtWriteOffRequest,
+    @Req() request: AppRequest,
+  ): Promise<DebtWriteOffProposalResponse> {
+    return DebtWriteOffProposalResponse.from(
+      await this.proposeWriteOffUseCase.execute({
+        expulsionId,
+        amount: body.amount,
+        reasonCode: body.reasonCode,
+        note: body.note,
+        staff: actorOf(request),
+      }),
+    );
+  }
+
+  /** Las propuestas de quita, de la más reciente. Comparten riel con las condonaciones, no lista. */
+  @Get('write-offs')
+  @RequireStaff(DELINQUENCY_READERS)
+  @ApiOkResponse({
+    type: DebtWriteOffProposalsResponse,
+    description: 'Envuelto. De la más reciente',
+  })
+  @ApiBadRequestResponse({ description: 'status, limit o cursor inválidos' })
+  @ApiUnauthorizedResponse({ description: 'Sin token del personal o token inválido' })
+  @ApiForbiddenResponse({ description: 'El rol no ve la mora (FORBIDDEN)' })
+  async listWriteOffs(
+    @Query() query: DebtWriteOffProposalsQuery,
+  ): Promise<DebtWriteOffProposalsResponse> {
+    const page = await this.writeOffProposals.execute({
+      status: query.status,
+      limit: query.limit ?? DEFAULT_PAGE_SIZE,
+      cursor: query.cursor ?? null,
+    });
+    return {
+      items: page.items.map((approval) => DebtWriteOffProposalResponse.from(approval)),
+      nextCursor: page.nextCursor,
+    };
+  }
+
+  /**
+   * Aprueba la quita: aquí es donde el saldo baja y, si llega a cero, la deuda queda cerrada por
+   * quita. Exige step-up y nunca puede aprobarla quien la propuso.
+   */
+  @Post('write-offs/:approvalId/approve')
+  @HttpCode(HttpStatus.OK)
+  @RequireStaff(WRITE_OFF_OPERATORS, { stepUp: true })
+  @StaffAudited('delinquency.debt_writeoff.approve', {
+    entity: 'staff_approval',
+    idParam: 'approvalId',
+  })
+  @ApiOkResponse({
+    type: DebtWriteOffProposalResponse,
+    description: 'Envuelto. La quita queda registrada y el saldo baja en ese importe',
+  })
+  @ApiUnauthorizedResponse({ description: 'Sin token del personal o sin autenticación reciente' })
+  @ApiForbiddenResponse({
+    description:
+      'El rol no quita deuda (FORBIDDEN) o es tu propia propuesta (APPROVAL_SELF_DECISION)',
+  })
+  @ApiNotFoundResponse({ description: 'APPROVAL_NOT_FOUND o DEBT_NOT_FOUND' })
+  @ApiConflictResponse({
+    description: 'APPROVAL_NOT_PENDING, DEBT_ALREADY_SETTLED o DEBT_ALREADY_WRITTEN_OFF',
+  })
+  async approveWriteOff(
+    @Param('approvalId') approvalId: string,
+    @Req() request: AppRequest,
+  ): Promise<DebtWriteOffProposalResponse> {
+    return DebtWriteOffProposalResponse.from(
+      await this.decideWriteOff.execute({
+        id: approvalId,
+        decision: 'approved',
+        reason: null,
+        staff: actorOf(request),
+      }),
+    );
+  }
+
+  /** Rechaza la quita: la deuda se queda viva y la propuesta se cierra con su motivo. */
+  @Post('write-offs/:approvalId/reject')
+  @HttpCode(HttpStatus.OK)
+  @RequireStaff(WRITE_OFF_OPERATORS)
+  @StaffAudited('delinquency.debt_writeoff.reject', {
+    entity: 'staff_approval',
+    idParam: 'approvalId',
+    bodyFields: ['reason'],
+  })
+  @ApiOkResponse({ type: DebtWriteOffProposalResponse, description: 'Envuelto. No se quita nada' })
+  @ApiBadRequestResponse({ description: 'Falta el motivo (VALIDATION_ERROR)' })
+  @ApiUnauthorizedResponse({ description: 'Sin token del personal o token inválido' })
+  @ApiForbiddenResponse({ description: 'FORBIDDEN o APPROVAL_SELF_DECISION' })
+  @ApiNotFoundResponse({ description: 'APPROVAL_NOT_FOUND' })
+  @ApiConflictResponse({ description: 'APPROVAL_NOT_PENDING' })
+  async rejectWriteOff(
+    @Param('approvalId') approvalId: string,
+    @Body() body: RejectDebtWriteOffRequest,
+    @Req() request: AppRequest,
+  ): Promise<DebtWriteOffProposalResponse> {
+    return DebtWriteOffProposalResponse.from(
+      await this.decideWriteOff.execute({
         id: approvalId,
         decision: 'rejected',
         reason: body.reason,

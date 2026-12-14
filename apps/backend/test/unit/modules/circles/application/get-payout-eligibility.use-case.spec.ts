@@ -96,6 +96,7 @@ describe('GetPayoutEligibilityUseCase (COPAYNI-36)', () => {
               overdue: Money.of(1, 'PEN'),
               lateFee: Money.of(0, 'PEN'),
               waived: Money.of(0, 'PEN'),
+              writtenOff: Money.of(0, 'PEN'),
             },
           ]),
       }),

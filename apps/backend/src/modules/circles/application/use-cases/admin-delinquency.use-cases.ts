@@ -15,6 +15,11 @@ import {
 } from '../../domain/services/debt-breakdown';
 import { Cadence } from '../../domain/value-objects/cadence';
 import {
+  DEBT_WRITEOFFS,
+  type DebtWriteOff,
+  type DebtWriteOffsPort,
+} from '../ports/debt-writeoffs.port';
+import {
   DELINQUENCY_WAIVERS,
   type DelinquencyWaiver,
   type DelinquencyWaiversPort,
@@ -45,6 +50,14 @@ export interface DelinquencyItem {
    * y lo condonado es una excepción con su motivo. Lo que ya viene neto es `pending`.
    */
   waived: Money | null;
+  /**
+   * Quitado de la deuda con doble aprobación (COPAYNI-144); `null` donde no hay deuda que quitar.
+   *
+   * Como lo condonado, va aparte: la deuda que se registró al expulsar sigue siendo la que se ve.
+   */
+  writtenOff: Money | null;
+  /** Cuándo quedó cerrada por quita, si lo está. Cerrada por quita no es saldada. */
+  writtenOffAt: Date | null;
   /** Cuándo se saldó la deuda o se pagó la devolución; `null` si sigue pendiente. */
   settledAt: Date | null;
   /** Último día de gracia (solo la vista de gracia). */
@@ -54,8 +67,15 @@ export interface DelinquencyItem {
 export interface DelinquencyPage {
   items: DelinquencyItem[];
   nextCursor: string | null;
-  /** Lo pendiente (monto más cargo) por moneda, en toda la vista. */
+  /** Lo pendiente (monto más cargo, menos lo condonado y lo quitado) por moneda, en la vista. */
   pending: Money[];
+  /**
+   * Lo quitado por moneda, en toda la vista (COPAYNI-144): su total propio, aparte del pendiente.
+   *
+   * Va separado y no restado a secas porque una quita no es un cobro: finanzas tiene que poder
+   * decir cuánta deuda se dejó de cobrar y por qué, no solo que el pendiente bajó.
+   */
+  writtenOff: Money[];
 }
 
 /**
@@ -77,6 +97,17 @@ export interface StoredDebt {
   overdue: Money;
   lateFee: Money;
   settledAt: Date | null;
+  /** Cuándo quedó cerrada por quita (COPAYNI-144); `null` si no lo está. */
+  writtenOffAt: Date | null;
+  /**
+   * Lo que aportó antes de la expulsión; `null` si ya había cobrado el pozo.
+   *
+   * Va aquí porque es un insumo del piso del 5 % (COPAYNI-144), no del desglose: sin él no se
+   * puede saber cuánto llega a recuperar la persona si se le quita la deuda.
+   */
+  paid: Money | null;
+  /** Su devolución congelada, ya neta de la penalidad; `null` si ya había cobrado. */
+  refund: Money | null;
   /** Cuotas del precio congelado; `null` solo si la expulsión no tiene membresía que leer. */
   installments: Money[] | null;
   retention: Money;
@@ -104,10 +135,21 @@ export interface DebtDetail {
   breakdown: DebtBreakdown | null;
   /** Lo condonado del cargo por mora, cero si no hubo condonaciones. */
   waived: Money;
-  /** `total - waived`: lo que de verdad queda por cobrar. */
+  /** Lo quitado de la deuda (COPAYNI-144), cero si no hubo quitas. */
+  writtenOff: Money;
+  /** `total - waived - writtenOff`: lo que de verdad queda por cobrar. */
   outstanding: Money;
   /** Cada condonación con su motivo y su aprobador, de la más reciente. */
   waivers: DelinquencyWaiver[];
+  /** Cada quita con su motivo y su aprobador, de la más reciente. */
+  writeOffs: DebtWriteOff[];
+  /** La deuda quedó cerrada por quita: no se cobra y no bloquea unirse a otra junta. */
+  closedByWriteOff: boolean;
+  /**
+   * Lo que aportó y lo que se le devolverá, los insumos del piso del 5 %; `null` si ya había
+   * cobrado el pozo y por tanto no tiene devolución.
+   */
+  refundPosition: { paid: Money; refund: Money } | null;
 }
 
 export interface DelinquencyQueryPort {
@@ -174,23 +216,25 @@ export class GetDebtDetailUseCase {
   constructor(
     @Inject(DELINQUENCY_QUERY) private readonly query: DelinquencyQueryPort,
     @Inject(DELINQUENCY_WAIVERS) private readonly waivers: DelinquencyWaiversPort,
+    @Inject(DEBT_WRITEOFFS) private readonly writeOffs: DebtWriteOffsPort,
     @Inject(CYCLE_SETTINGS_RESOLVER) private readonly settings: CycleSettingsResolverPort,
   ) {}
 
   async execute(expulsionId: string): Promise<DebtDetail> {
     const debt = await this.query.debt(expulsionId);
     if (!debt) throw new NotFoundError('No existe esa deuda', 'DEBT_NOT_FOUND');
-    const [{ dueDay }, waivers] = await Promise.all([
+    const [{ dueDay }, waivers, writeOffs] = await Promise.all([
       this.settings.current(),
       this.waivers.listFor(expulsionId),
+      this.writeOffs.listFor(expulsionId),
     ]);
     const total = debt.overdue.add(debt.lateFee);
     // Se suma de las filas en vez de preguntar el total aparte: así el importe y el detalle que lo
     // explica salen de la misma lectura y no pueden discrepar.
-    const waived = waivers.reduce(
-      (sum, waiver) => sum.add(waiver.amount),
-      Money.zero(total.currency),
-    );
+    const sum = (amounts: { amount: Money }[]): Money =>
+      amounts.reduce((acc, { amount }) => acc.add(amount), Money.zero(total.currency));
+    const waived = sum(waivers);
+    const writtenOff = sum(writeOffs);
     return {
       id: debt.id,
       circleId: debt.circleId,
@@ -202,8 +246,12 @@ export class GetDebtDetailUseCase {
       lateFee: debt.lateFee,
       breakdown: breakdownOf(debt, dueDay),
       waived,
-      outstanding: total.subtract(waived),
+      writtenOff,
+      outstanding: total.subtract(waived).subtract(writtenOff),
       waivers,
+      writeOffs,
+      closedByWriteOff: debt.writtenOffAt !== null,
+      refundPosition: debt.paid && debt.refund ? { paid: debt.paid, refund: debt.refund } : null,
     };
   }
 }

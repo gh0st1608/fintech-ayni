@@ -30,6 +30,7 @@ describe('SettleMemberDebtUseCase', () => {
       overdue: Money.of(300_000, 'PEN'),
       lateFee: Money.of(9_000, 'PEN'),
       waived: Money.zero('PEN'),
+      writtenOff: Money.zero('PEN'),
     });
 
     await expect(useCase.execute({ userId: 'ana', circleId: 'c-1' })).resolves.toBe(true);
@@ -46,6 +47,7 @@ describe('SettleMemberDebtUseCase', () => {
       circleId: 'c-1',
       recovered: 309_000,
       waived: 0,
+      writtenOff: 0,
     });
   });
 
@@ -57,6 +59,7 @@ describe('SettleMemberDebtUseCase', () => {
       overdue: Money.of(300_000, 'PEN'),
       lateFee: Money.of(9_000, 'PEN'),
       waived: Money.of(6_000, 'PEN'),
+      writtenOff: Money.zero('PEN'),
     });
 
     await expect(useCase.execute({ userId: 'ana', circleId: 'c-1' })).resolves.toBe(true);
@@ -64,7 +67,27 @@ describe('SettleMemberDebtUseCase', () => {
     expect(recorded[0]!.netFor('guarantee_fund')).toEqual(Money.of(303_000, 'PEN'));
     expect(recorded[0]!.netFor('external')).toEqual(Money.of(-303_000, 'PEN'));
     expect(log).toHaveBeenCalledWith(
-      expect.objectContaining({ recovered: 303_000, waived: 6_000 }),
+      expect.objectContaining({ recovered: 303_000, waived: 6_000, writtenOff: 0 }),
+    );
+  });
+
+  it('con parte de la deuda quitada, al fondo vuelve el saldo que queda', async () => {
+    // COPAYNI-144: la quita no es un cobro. Si volviera al fondo el total, la conciliación diría
+    // que esa parte se recuperó cuando lo que se hizo fue dejar de cobrarla.
+    const log = jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
+    const { useCase, recorded } = setup({
+      circleId: 'c-1',
+      overdue: Money.of(300_000, 'PEN'),
+      lateFee: Money.of(9_000, 'PEN'),
+      waived: Money.of(9_000, 'PEN'),
+      writtenOff: Money.of(100_000, 'PEN'),
+    });
+
+    await expect(useCase.execute({ userId: 'ana', circleId: 'c-1' })).resolves.toBe(true);
+
+    expect(recorded[0]!.netFor('guarantee_fund')).toEqual(Money.of(200_000, 'PEN'));
+    expect(log).toHaveBeenCalledWith(
+      expect.objectContaining({ recovered: 200_000, waived: 9_000, writtenOff: 100_000 }),
     );
   });
 });

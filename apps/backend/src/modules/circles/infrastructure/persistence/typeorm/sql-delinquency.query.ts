@@ -28,6 +28,9 @@ interface DebtRow {
   late_fee_amount: string;
   currency: string;
   settled_at: Date | null;
+  written_off_at: Date | null;
+  paid_amount: string | null;
+  refund_amount: string | null;
   price: StoredSlotPrice | null;
   starts_on: string;
   cadence: string;
@@ -45,6 +48,8 @@ interface Row {
   amount: string;
   late_fee: string | null;
   waived: string | null;
+  written_off: string | null;
+  written_off_at: Date | null;
   currency: string;
   settled_at: Date | null;
   grace_ends_on: string | null;
@@ -58,6 +63,19 @@ interface Row {
 const WAIVED = `
         LEFT JOIN (SELECT expulsion_id, sum(amount) AS waived
                      FROM delinquency_waivers GROUP BY expulsion_id) w ON w.expulsion_id = e.id`;
+
+/** Lo quitado por deuda (COPAYNI-144). Mismo motivo que `WAIVED` para agregarlo antes de unir. */
+const WRITTEN_OFF = `
+        LEFT JOIN (SELECT expulsion_id, sum(amount) AS written_off
+                     FROM debt_writeoffs GROUP BY expulsion_id) o ON o.expulsion_id = e.id`;
+
+/** Las dos excepciones juntas: toda vista con deuda las une igual. */
+const EXCEPTIONS = `${WAIVED}${WRITTEN_OFF}`;
+
+/** Lo pendiente de una fila con deuda: lo guardado menos lo condonado y lo quitado. */
+const PENDING_DEBT =
+  'coalesce(v.amount::bigint, 0) + coalesce(v.late_fee::bigint, 0)' +
+  ' - coalesce(v.waived::bigint, 0) - coalesce(v.written_off::bigint, 0)';
 
 /**
  * Cada vista es un SELECT con las mismas columnas. `$1` es hoy y `$2` los días de gracia; las vistas
@@ -75,6 +93,7 @@ const VIEWS: Record<DelinquencyView, { from: string; pending: string }> = {
       SELECT i.id, i.circle_id, i.user_id, u.first_name, u.last_name,
              to_char(i.period, 'YYYY-MM') AS period, to_char(i.due_on, 'YYYY-MM-DD') AS date,
              i.amount::text AS amount, NULL::text AS late_fee, NULL::text AS waived,
+             NULL::text AS written_off, NULL::timestamptz AS written_off_at,
              i.currency, NULL::timestamptz AS settled_at,
              to_char(i.due_on + $2::int, 'YYYY-MM-DD') AS grace_ends_on,
              to_char(i.due_on, 'YYYY-MM-DD') AS sort_text
@@ -89,14 +108,12 @@ const VIEWS: Record<DelinquencyView, { from: string; pending: string }> = {
       SELECT e.id, e.circle_id, e.user_id, u.first_name, u.last_name,
              to_char(e.period, 'YYYY-MM') AS period, to_char(e.expelled_on, 'YYYY-MM-DD') AS date,
              e.overdue_amount::text AS amount, e.late_fee_amount::text AS late_fee,
-             w.waived::text AS waived, e.currency,
-             e.settled_at, NULL::text AS grace_ends_on,
+             w.waived::text AS waived, o.written_off::text AS written_off, e.written_off_at,
+             e.currency, e.settled_at, NULL::text AS grace_ends_on,
              to_char(e.expelled_on, 'YYYY-MM-DD') AS sort_text
-        FROM circle_expulsions e JOIN users u ON u.id = e.user_id${WAIVED}
+        FROM circle_expulsions e JOIN users u ON u.id = e.user_id${EXCEPTIONS}
        WHERE $1::date IS NOT NULL AND $2::int IS NOT NULL`,
-    pending:
-      'coalesce(v.amount::bigint, 0) + coalesce(v.late_fee::bigint, 0)' +
-      ' - coalesce(v.waived::bigint, 0)',
+    pending: PENDING_DEBT,
   },
   // Lo vencido más el cargo por mora de los expulsados, saldado o no.
   debts: {
@@ -104,15 +121,13 @@ const VIEWS: Record<DelinquencyView, { from: string; pending: string }> = {
       SELECT e.id, e.circle_id, e.user_id, u.first_name, u.last_name,
              to_char(e.period, 'YYYY-MM') AS period, to_char(e.expelled_on, 'YYYY-MM-DD') AS date,
              e.overdue_amount::text AS amount, e.late_fee_amount::text AS late_fee,
-             w.waived::text AS waived, e.currency,
-             e.settled_at, NULL::text AS grace_ends_on,
+             w.waived::text AS waived, o.written_off::text AS written_off, e.written_off_at,
+             e.currency, e.settled_at, NULL::text AS grace_ends_on,
              to_char(e.expelled_on, 'YYYY-MM-DD') AS sort_text
-        FROM circle_expulsions e JOIN users u ON u.id = e.user_id${WAIVED}
+        FROM circle_expulsions e JOIN users u ON u.id = e.user_id${EXCEPTIONS}
        WHERE e.overdue_amount + e.late_fee_amount > 0 AND $1::date IS NOT NULL
          AND $2::int IS NOT NULL`,
-    pending:
-      'coalesce(v.amount::bigint, 0) + coalesce(v.late_fee::bigint, 0)' +
-      ' - coalesce(v.waived::bigint, 0)',
+    pending: PENDING_DEBT,
   },
   // Cuotas a devolver a quien fue expulsado antes de su turno.
   refunds: {
@@ -120,7 +135,7 @@ const VIEWS: Record<DelinquencyView, { from: string; pending: string }> = {
       SELECT e.id, e.circle_id, e.user_id, u.first_name, u.last_name,
              to_char(e.period, 'YYYY-MM') AS period, to_char(e.expelled_on, 'YYYY-MM-DD') AS date,
              e.refund_amount::text AS amount, NULL::text AS late_fee, NULL::text AS waived,
-             e.currency,
+             NULL::text AS written_off, NULL::timestamptz AS written_off_at, e.currency,
              e.refunded_at AS settled_at, NULL::text AS grace_ends_on,
              to_char(e.expelled_on, 'YYYY-MM-DD') AS sort_text
         FROM circle_expulsions e JOIN users u ON u.id = e.user_id
@@ -165,8 +180,13 @@ export class SqlDelinquencyQuery implements DelinquencyQueryPort {
         ORDER BY v.sort_text DESC, v.id DESC LIMIT $${params.length}`,
       params,
     );
-    const totals = await this.dataSource.query<{ currency: string; pending: string }[]>(
-      `SELECT v.currency, sum(${view.pending})::text AS pending
+    // Los dos totales salen de la **misma** subconsulta: pedirlos por separado dejaría que una
+    // quita aprobada entre medias apareciera en uno y no en el otro.
+    const totals = await this.dataSource.query<
+      { currency: string; pending: string; written_off: string }[]
+    >(
+      `SELECT v.currency, sum(${view.pending})::text AS pending,
+              sum(coalesce(v.written_off::bigint, 0))::text AS written_off
          FROM (${view.from}) v WHERE v.settled_at IS NULL
         GROUP BY v.currency ORDER BY v.currency`,
       [filter.today, filter.graceDays],
@@ -184,12 +204,18 @@ export class SqlDelinquencyQuery implements DelinquencyQueryPort {
           amount: Money.of(Number(row.amount ?? 0), currency),
           lateFee: row.late_fee === null ? null : Money.of(Number(row.late_fee), currency),
           waived: row.late_fee === null ? null : Money.of(Number(row.waived ?? 0), currency),
+          writtenOff:
+            row.late_fee === null ? null : Money.of(Number(row.written_off ?? 0), currency),
+          writtenOffAt: row.written_off_at ? new Date(row.written_off_at) : null,
           settledAt: row.settled_at ? new Date(row.settled_at) : null,
           graceEndsOn: row.grace_ends_on,
         };
       }),
       nextCursor: rows.length > filter.limit ? encodeCursor(items.at(-1)!) : null,
       pending: totals.map(({ currency, pending }) => Money.of(Number(pending), currency.trim())),
+      writtenOff: totals
+        .filter(({ written_off: amount }) => Number(amount) > 0)
+        .map(({ currency, written_off: amount }) => Money.of(Number(amount), currency.trim())),
     };
   }
 
@@ -209,6 +235,8 @@ export class SqlDelinquencyQuery implements DelinquencyQueryPort {
               to_char(e.expelled_on, 'YYYY-MM-DD') AS expelled_on,
               e.position, e.overdue_amount::text AS overdue_amount,
               e.late_fee_amount::text AS late_fee_amount, e.currency, e.settled_at,
+              e.written_off_at, e.paid_amount::text AS paid_amount,
+              e.refund_amount::text AS refund_amount,
               m.price, to_char(c.starts_on, 'YYYY-MM-DD') AS starts_on, c.cadence, c.turns
          FROM circle_expulsions e
          JOIN users u ON u.id = e.user_id
@@ -230,6 +258,11 @@ export class SqlDelinquencyQuery implements DelinquencyQueryPort {
       overdue: Money.of(Number(row.overdue_amount), currency),
       lateFee: Money.of(Number(row.late_fee_amount), currency),
       settledAt: row.settled_at ? new Date(row.settled_at) : null,
+      writtenOffAt: row.written_off_at ? new Date(row.written_off_at) : null,
+      // Los dos van juntos o no van: quien ya cobró el pozo no tiene ni lo uno ni lo otro, y medio
+      // par dejaría la comprobación del piso leyendo una devolución sin saber sobre qué base.
+      paid: row.paid_amount === null ? null : Money.of(Number(row.paid_amount), currency),
+      refund: row.refund_amount === null ? null : Money.of(Number(row.refund_amount), currency),
       installments: price?.installments ?? null,
       retention: price?.retention ?? Money.zero(currency),
       startsOn: row.starts_on,

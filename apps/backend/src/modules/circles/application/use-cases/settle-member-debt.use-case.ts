@@ -10,9 +10,9 @@ import { MEMBER_DEBTS, outstandingOf, type MemberDebtsPort } from '../ports/memb
  * este mismo caso de uso. Es idempotente: saldar dos veces no falla.
  *
  * Lo recuperado, lo vencido más el cargo por mora, vuelve al fondo de garantía (COPAYNI-58,
- * pending-scope §3.1). Si parte del cargo se condonó (COPAYNI-143), lo recuperado es lo que la
- * persona de verdad paga: asentar el cargo entero diría que entró al fondo un dinero que nadie
- * cobró.
+ * pending-scope §3.1). Si parte del cargo se condonó (COPAYNI-143) o parte de la deuda se quitó
+ * (COPAYNI-144), lo recuperado es lo que la persona de verdad paga: asentar la deuda entera diría
+ * que entró al fondo un dinero que nadie cobró.
  */
 @Injectable()
 export class SettleMemberDebtUseCase {
@@ -40,6 +40,7 @@ export class SettleMemberDebtUseCase {
       ...command,
       recovered: outstandingOf(settled).amount,
       waived: settled.waived.amount,
+      writtenOff: settled.writtenOff.amount,
     });
     return true;
   }

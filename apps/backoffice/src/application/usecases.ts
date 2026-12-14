@@ -24,6 +24,7 @@ import type {
   HelpRepositoryPort,
   HomeContentRepositoryPort,
   DelinquencyFilter,
+  DebtWriteOffProposalsFilter,
   LateFeeWaiverProposalsFilter,
 } from '@/domain/ports';
 import type {
@@ -35,9 +36,12 @@ import type {
 import type {
   DebtDetail,
   DelinquencyPage,
+  DebtWriteOffProposal,
+  DebtWriteOffProposalsPage,
   LateFeeWaiverProposal,
   LateFeeWaiverProposalsPage,
   WaiverReason,
+  WriteOffReason,
 } from '@/domain/finance/Delinquency';
 import {
   type HelpContent,
@@ -338,6 +342,7 @@ function assertCan(
     | 'payouts.register'
     | 'finance.operate'
     | 'delinquency.waive'
+    | 'delinquency.write_off'
     | 'help.edit',
 ): void {
   if (!can(staff, permission)) throw new AppError('forbidden', 'Tu rol no permite esta acción');
@@ -588,6 +593,66 @@ export class DecideLateFeeWaiverUseCase {
     return decision.action === 'approve'
       ? this.finance.approveLateFeeWaiver(proposalId)
       : this.finance.rejectLateFeeWaiver(proposalId, cleanReason(decision.reason));
+  }
+}
+
+/** Las propuestas de quita de deuda (COPAYNI-144). */
+export class ListDebtWriteOffProposalsUseCase {
+  constructor(private readonly finance: FinanceRepositoryPort) {}
+
+  execute(
+    filter: DebtWriteOffProposalsFilter,
+    signal?: AbortSignal,
+  ): Promise<DebtWriteOffProposalsPage> {
+    return this.finance.writeOffProposals(filter, signal);
+  }
+}
+
+/**
+ * Propone quitar la deuda (COPAYNI-144). No cambia el saldo: deja una propuesta.
+ *
+ * Los dos techos —el saldo pendiente y el piso del 5 % de penalidad— los comprueba el backend, que
+ * es el único sitio donde la devolución congelada y lo ya excepcionado están al día; aquí solo se
+ * ataja lo que no es un monto.
+ */
+export class ProposeDebtWriteOffUseCase {
+  constructor(private readonly finance: FinanceRepositoryPort) {}
+
+  execute(
+    staff: StaffMember,
+    input: { expulsionId: string; amount: string; reasonCode: WriteOffReason; note: string },
+  ): Promise<DebtWriteOffProposal> {
+    assertCan(staff, 'delinquency.write_off');
+    const amount = parseAmount(input.amount);
+    if (amount === null || amount <= 0) {
+      throw new AppError('validation', 'Escribe un importe válido, con hasta 2 decimales');
+    }
+    const note = input.note.trim();
+    if (note.length > MAX_REASON_LENGTH) {
+      throw new AppError('validation', `La nota admite hasta ${MAX_REASON_LENGTH} caracteres`);
+    }
+    return this.finance.proposeDebtWriteOff({
+      expulsionId: input.expulsionId,
+      amount,
+      reasonCode: input.reasonCode,
+      note: note || null,
+    });
+  }
+}
+
+/** Aprueba o rechaza una quita propuesta por otra persona. Rechazar exige motivo. */
+export class DecideDebtWriteOffUseCase {
+  constructor(private readonly finance: FinanceRepositoryPort) {}
+
+  execute(
+    staff: StaffMember,
+    proposalId: string,
+    decision: { action: 'approve' } | { action: 'reject'; reason: string },
+  ): Promise<DebtWriteOffProposal> {
+    assertCan(staff, 'delinquency.write_off');
+    return decision.action === 'approve'
+      ? this.finance.approveDebtWriteOff(proposalId)
+      : this.finance.rejectDebtWriteOff(proposalId, cleanReason(decision.reason));
   }
 }
 

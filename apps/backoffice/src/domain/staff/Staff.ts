@@ -29,6 +29,8 @@ export const PERMISSIONS = {
    * quien excepciona una regla de dinero es finanzas; nunca la misma persona propone y aprueba.
    */
   'delinquency.waive': ['finance', 'super_admin'],
+  /** Quitar la deuda de un expulsado (COPAYNI-144): la misma clase de excepción, y los mismos. */
+  'delinquency.write_off': ['finance', 'super_admin'],
   'users.support': ['support', 'operations', 'super_admin'],
   'users.reveal': ['operations', 'super_admin'],
   'payouts.read': ['support', 'operations', 'finance', 'super_admin'],

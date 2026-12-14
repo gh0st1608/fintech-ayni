@@ -28,6 +28,7 @@ import type {
   HelpRepositoryPort,
   HomeContentRepositoryPort,
   DelinquencyFilter,
+  DebtWriteOffProposalsFilter,
   LateFeeWaiverProposalsFilter,
   CycleRunsRepositoryPort,
   ParametersRepositoryPort,
@@ -48,6 +49,9 @@ import type {
 import type {
   DebtDetail,
   DelinquencyPage,
+  DebtWriteOffInput,
+  DebtWriteOffProposal,
+  DebtWriteOffProposalsPage,
   LateFeeWaiverInput,
   LateFeeWaiverProposal,
   LateFeeWaiverProposalsPage,
@@ -699,7 +703,12 @@ export class InMemoryFinance implements FinanceRepositoryPort {
     this.delinquencyRequests.push(filter);
     return Promise.resolve(
       structuredClone(
-        this.delinquencyPages[filter.view] ?? { items: [], nextCursor: null, pending: [] },
+        this.delinquencyPages[filter.view] ?? {
+          items: [],
+          nextCursor: null,
+          pending: [],
+          writtenOff: [],
+        },
       ),
     );
   }
@@ -771,10 +780,7 @@ export class InMemoryFinance implements FinanceRepositoryPort {
     if (status === 'approved' && found.waiver && detail) {
       const amount = found.waiver.amount;
       detail.waived = { amount: detail.waived.amount + amount.amount, currency: amount.currency };
-      detail.outstanding = {
-        amount: detail.total.amount - detail.waived.amount,
-        currency: amount.currency,
-      };
+      recomputeOutstanding(detail);
       detail.waivers = [
         {
           id: `w-${String(detail.waivers.length + 1)}`,
@@ -800,6 +806,95 @@ export class InMemoryFinance implements FinanceRepositoryPort {
     this.waiverDecisions.push({ proposalId, action: 'reject', reason });
     return this.settleWaiver(proposalId, 'rejected', reason);
   }
+
+  /** Quitas de deuda (COPAYNI-144). */
+  writeOffItems: DebtWriteOffProposal[] = [];
+  readonly writeOffInputs: DebtWriteOffInput[] = [];
+  readonly writeOffDecisions: { proposalId: string; action: string; reason?: string }[] = [];
+
+  writeOffProposals(filter: DebtWriteOffProposalsFilter): Promise<DebtWriteOffProposalsPage> {
+    return Promise.resolve(
+      structuredClone({
+        items: this.writeOffItems.filter((item) => !filter.status || item.status === filter.status),
+        nextCursor: null,
+      }),
+    );
+  }
+
+  proposeDebtWriteOff(input: DebtWriteOffInput): Promise<DebtWriteOffProposal> {
+    this.writeOffInputs.push(input);
+    const proposal: DebtWriteOffProposal = {
+      id: `00000000-0000-4000-d000-${String(this.writeOffItems.length + 1).padStart(12, '0')}`,
+      writeOff: {
+        expulsionId: input.expulsionId,
+        amount: { amount: input.amount, currency: 'PEN' },
+        reasonCode: input.reasonCode,
+        note: input.note,
+      },
+      status: 'pending',
+      proposedBy: this.proposer,
+      proposedAt: NOW,
+      expiresAt: new Date(NOW.getTime() + 72 * 3_600_000),
+      decidedBy: null,
+      decidedAt: null,
+      decisionReason: null,
+    };
+    this.writeOffItems = [proposal, ...this.writeOffItems];
+    return Promise.resolve(structuredClone(proposal));
+  }
+
+  private settleWriteOff(id: string, status: 'approved' | 'rejected', reason: string | null) {
+    const found = this.writeOffItems.find((item) => item.id === id);
+    if (!found) return Promise.reject(new AppError('not_found', 'No existe', 'APPROVAL_NOT_FOUND'));
+    Object.assign(found, {
+      status,
+      decidedBy: { staffId: 'dev:luis@ayni.local', email: 'luis@ayni.local' },
+      decidedAt: NOW,
+      decisionReason: reason,
+    });
+    // Aprobar quita: el saldo sembrado baja y, si llega a cero, la deuda queda cerrada por quita.
+    const detail = found.writeOff && this.debts[found.writeOff.expulsionId];
+    if (status === 'approved' && found.writeOff && detail) {
+      const amount = found.writeOff.amount;
+      detail.writtenOff = {
+        amount: detail.writtenOff.amount + amount.amount,
+        currency: amount.currency,
+      };
+      recomputeOutstanding(detail);
+      detail.closedByWriteOff = detail.outstanding.amount === 0;
+      detail.writeOffs = [
+        {
+          id: `o-${String(detail.writeOffs.length + 1)}`,
+          approvalId: found.id,
+          amount,
+          reasonCode: found.writeOff.reasonCode,
+          note: found.writeOff.note,
+          createdAt: NOW,
+          approvedBy: 'luis@ayni.local',
+        },
+        ...detail.writeOffs,
+      ];
+    }
+    return Promise.resolve(structuredClone(found));
+  }
+
+  approveDebtWriteOff(proposalId: string): Promise<DebtWriteOffProposal> {
+    this.writeOffDecisions.push({ proposalId, action: 'approve' });
+    return this.settleWriteOff(proposalId, 'approved', null);
+  }
+
+  rejectDebtWriteOff(proposalId: string, reason: string): Promise<DebtWriteOffProposal> {
+    this.writeOffDecisions.push({ proposalId, action: 'reject', reason });
+    return this.settleWriteOff(proposalId, 'rejected', reason);
+  }
+}
+
+/** `total - waived - writtenOff`, como lo calcula el backend (COPAYNI-143 y COPAYNI-144). */
+function recomputeOutstanding(detail: DebtDetail): void {
+  detail.outstanding = {
+    amount: detail.total.amount - detail.waived.amount - detail.writtenOff.amount,
+    currency: detail.total.currency,
+  };
 }
 
 export class InMemoryHelp implements HelpRepositoryPort {
