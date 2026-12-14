@@ -188,6 +188,32 @@ COPAYNI-94. `GET /admin/v1/delinquency?view=grace|expelled|debts|refunds&limit=&
 - De lo más reciente a lo más antiguo; `limit` entre 1 y 100 (25 por defecto).
 - Back-office: sección "Mora" con las cuatro vistas y enlaces a la persona y a la junta.
 
+### De qué se compone una deuda (COPAYNI-142)
+
+`GET /admin/v1/delinquency/debts/:expulsionId`, mismos roles. El total que lista la vista `debts` es un número que operaciones no puede defender en una conversación: a la persona le parece que se le cobra por meses en los que ya no está en la junta. Esto lo descompone.
+
+Responde `{ id, circleId, member, period, expelledOn, settledAt, total, breakdown }`. **`total` es el guardado y no cambia**; `breakdown` solo lo descompone:
+
+| Campo                                | Qué es                                                                      |
+| ------------------------------------ | --------------------------------------------------------------------------- |
+| `overdue[]`                          | Cuotas ya vencidas el día de la expulsión. Al menos una: la que la causó      |
+| `upcoming[]`                         | Cuotas que aún no vencían. Vacío para quien salió antes de su turno           |
+| `overdueSubtotal`, `upcomingSubtotal`| Suma de cada sección, con las cuotas enteras                                  |
+| `principal`                          | Capital: los dos subtotales menos `retention`                                 |
+| `lateFee`                            | Cargo por mora, **aparte** del capital: son dos conceptos y se negocian distinto |
+| `retention`                          | Lo retenido del pozo, que ya fue al fondo (COPAYNI-60)                        |
+| `total`                              | `principal + lateFee`, igual al `total` de arriba                             |
+
+Cada cuota de las dos listas trae `turn` (ordinal, **no** un mes), `label` («Mes 4 · 2027-04-01», en la unidad de la cadencia), `dueOn` y `amount`; `lateFee` solo en la que causó la expulsión, porque sobre las que nunca vencieron no se devengó ninguno. El turno y el día identifican la cuota en lugar del mes porque en semanal y quincenal el mes mezcla varias (COPAYNI-118).
+
+**Qué entra en la deuda no es siempre lo mismo.** R20 dice que incluye todas las cuotas restantes, y eso vale para **quien ya cobró el pozo**: debe los turnos que le quedaban, menos la retención. A quien fue expulsado **antes de su turno** se le debe lo contrario: su deuda es la única cuota impaga, y lo pagado se le devuelve menos la penalidad al cerrar la junta. Por eso un desglose trae siete cuotas futuras y otro ninguna, y ambos están bien.
+
+**El desglose se recompone, no se lee.** Las cuotas que lo forman no existen como filas: al expulsar se dejan de abrir, así que los turnos pendientes nunca llegaron a `circle_installments`. Se recompone de tres datos congelados —el precio del slot (`circle_memberships.price`, el mismo que usó la expulsión), el arranque y la cadencia de la junta— y se entrega **solo si suma exactamente `total`**. Si no suma, `breakdown` es `null` y queda el total: antes que un desglose que invite a negociar sobre una cifra equivocada, ninguno. Con el esquema de hoy no debería ocurrir (el precio es obligatorio desde COPAYNI-131), así que un `null` señala una incoherencia que merece mirarse.
+
+Las secciones se separan por la **fecha de la expulsión**, no por hoy: la deuda quedó fijada ese día, y medirlas contra hoy haría que «lo vencido» creciera solo con el calendario sin que nadie cobre nada.
+
+Errores: `VALIDATION_ERROR` (400, `expulsionId` no es un UUID), `FORBIDDEN` (403), `DEBT_NOT_FOUND` (404).
+
 ## Ejecuciones del ciclo mensual
 
 `GET /admin/v1/cycle-runs?limit=&cursor=` (`support`, `operations`, `finance` y `super_admin`): cada ejecución de la tarea diaria, de la más reciente a la más antigua, con `businessDate` (día del negocio en America/Lima), `advanced`, `locked`, `failed` y `failures` (`circleId` y el mensaje del error, recortado a 300 caracteres). La tarea guarda el resumen al terminar; si no puede guardarlo, la ejecución igual termina y queda el error `circles.cycle.run_record_failed` en el log.

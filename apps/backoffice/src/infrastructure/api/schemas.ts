@@ -306,6 +306,36 @@ export const delinquencyPageSchema = z.object({
   pending: z.array(money),
 });
 
+const debtInstallmentSchema = z.object({
+  turn: z.number().int().positive(),
+  label: z.string(),
+  dueOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  amount: money,
+  lateFee: money.nullable(),
+});
+
+export const debtDetailSchema = z.object({
+  id: z.uuid(),
+  circleId: z.uuid(),
+  member: z.object({ userId: z.uuid(), name: z.string().nullable() }),
+  period: z.string().regex(/^\d{4}-\d{2}$/),
+  expelledOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  settledAt: isoDate.nullable(),
+  total: money,
+  breakdown: z
+    .object({
+      overdue: z.array(debtInstallmentSchema),
+      upcoming: z.array(debtInstallmentSchema),
+      overdueSubtotal: money,
+      upcomingSubtotal: money,
+      principal: money,
+      lateFee: money,
+      retention: money,
+      total: money,
+    })
+    .nullable(),
+});
+
 export const helpContentSchema = z.object({
   language: z.enum(HELP_LANGUAGES),
   faqs: z.array(z.object({ id: z.string().min(1), question: z.string(), answer: z.string() })),

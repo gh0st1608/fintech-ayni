@@ -10,7 +10,29 @@ import {
   type DelinquencyPage,
   type DelinquencyQueryPort,
   type DelinquencyView,
+  type StoredDebt,
 } from '../../../application/use-cases/admin-delinquency.use-cases';
+import { fromStoredPrice, type StoredSlotPrice } from './slot-price.mapper';
+
+/** Una deuda con los insumos del desglose: la expulsión, el precio congelado y el cronograma. */
+interface DebtRow {
+  id: string;
+  circle_id: string;
+  user_id: string;
+  first_name: string | null;
+  last_name: string | null;
+  period: string;
+  expelled_on: string;
+  position: number;
+  overdue_amount: string;
+  late_fee_amount: string;
+  currency: string;
+  settled_at: Date | null;
+  price: StoredSlotPrice | null;
+  starts_on: string;
+  cadence: string;
+  turns: number;
+}
 
 interface Row {
   id: string;
@@ -149,6 +171,51 @@ export class SqlDelinquencyQuery implements DelinquencyQueryPort {
       }),
       nextCursor: rows.length > filter.limit ? encodeCursor(items.at(-1)!) : null,
       pending: totals.map(({ currency, pending }) => Money.of(Number(pending), currency.trim())),
+    };
+  }
+
+  /**
+   * Los insumos del desglose de una deuda (COPAYNI-142).
+   *
+   * El `LEFT JOIN` a la membresía es deliberado: una expulsión siempre tiene membresía, pero su
+   * `price` puede ser `NULL` en las anteriores a COPAYNI-55, y entonces no hay desglose que
+   * recomponer. Perder la fila entera por eso dejaría la deuda sin detalle **ni total**, que es
+   * peor que un detalle ausente.
+   */
+  async debt(expulsionId: string): Promise<StoredDebt | null> {
+    if (!isUuid(expulsionId)) return null;
+    const [row] = await this.dataSource.query<DebtRow[]>(
+      `SELECT e.id, e.circle_id, e.user_id, u.first_name, u.last_name,
+              to_char(e.period, 'YYYY-MM') AS period,
+              to_char(e.expelled_on, 'YYYY-MM-DD') AS expelled_on,
+              e.position, e.overdue_amount::text AS overdue_amount,
+              e.late_fee_amount::text AS late_fee_amount, e.currency, e.settled_at,
+              m.price, to_char(c.starts_on, 'YYYY-MM-DD') AS starts_on, c.cadence, c.turns
+         FROM circle_expulsions e
+         JOIN users u ON u.id = e.user_id
+         JOIN circles c ON c.id = e.circle_id
+         LEFT JOIN circle_memberships m ON m.circle_id = e.circle_id AND m.user_id = e.user_id
+        WHERE e.id = $1::uuid`,
+      [expulsionId],
+    );
+    if (!row) return null;
+    const currency = row.currency.trim();
+    const price = row.price ? fromStoredPrice(row.price) : null;
+    return {
+      id: row.id,
+      circleId: row.circle_id,
+      member: { userId: row.user_id, name: maskName(row.first_name, row.last_name) },
+      period: row.period,
+      expelledOn: row.expelled_on,
+      position: row.position,
+      overdue: Money.of(Number(row.overdue_amount), currency),
+      lateFee: Money.of(Number(row.late_fee_amount), currency),
+      settledAt: row.settled_at ? new Date(row.settled_at) : null,
+      installments: price?.installments ?? null,
+      retention: price?.retention ?? Money.zero(currency),
+      startsOn: row.starts_on,
+      cadence: row.cadence.trim(),
+      turns: row.turns,
     };
   }
 }

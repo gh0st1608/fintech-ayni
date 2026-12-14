@@ -31,7 +31,7 @@ import type {
   ParameterVersionEntry,
   ProposalStatus,
 } from '@/domain/parameters/BusinessParameter';
-import type { DelinquencyPage } from '@/domain/finance/Delinquency';
+import type { DebtDetail, DelinquencyPage } from '@/domain/finance/Delinquency';
 import {
   type HelpContent,
   type HelpInput,
@@ -503,6 +503,19 @@ export class ListDelinquencyUseCase {
 
   execute(filter: DelinquencyFilter, signal?: AbortSignal): Promise<DelinquencyPage> {
     return this.finance.delinquency(filter, signal);
+  }
+}
+
+/**
+ * De qué se compone una deuda (COPAYNI-142), para poder explicarle la cifra a la persona.
+ *
+ * El total no cambia: es el que ya mostraba la lista. Esto solo lo descompone.
+ */
+export class GetDebtDetailUseCase {
+  constructor(private readonly finance: FinanceRepositoryPort) {}
+
+  execute(expulsionId: string, signal?: AbortSignal): Promise<DebtDetail> {
+    return this.finance.debt(expulsionId, signal);
   }
 }
 

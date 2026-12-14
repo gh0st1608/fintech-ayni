@@ -44,7 +44,7 @@ import type {
   ContentKind,
   HomeContent,
 } from '@/domain/content/HomeContent';
-import type { DelinquencyPage } from '@/domain/finance/Delinquency';
+import type { DebtDetail, DelinquencyPage } from '@/domain/finance/Delinquency';
 import { AppError } from '@/domain/shared/AppError';
 import type {
   BusinessParameter,
@@ -695,6 +695,18 @@ export class InMemoryFinance implements FinanceRepositoryPort {
         this.delinquencyPages[filter.view] ?? { items: [], nextCursor: null, pending: [] },
       ),
     );
+  }
+
+  /** Desgloses por id de expulsión (COPAYNI-142); sin uno sembrado, la deuda no existe. */
+  debts: Record<string, DebtDetail> = {};
+  readonly debtRequests: string[] = [];
+
+  debt(expulsionId: string): Promise<DebtDetail> {
+    this.debtRequests.push(expulsionId);
+    const detail = this.debts[expulsionId];
+    return detail
+      ? Promise.resolve(structuredClone(detail))
+      : Promise.reject(new Error('DEBT_NOT_FOUND'));
   }
 
   reject(approvalId: string, reason: string): Promise<Approval> {
