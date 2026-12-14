@@ -28,6 +28,16 @@ export interface DelinquencyItem {
    * `lateFee`: el cargo que la regla aplicó se sigue viendo. Lo que ya viene neto es `pending`.
    */
   waived: Money | null;
+  /** Quitado de la deuda (COPAYNI-144); `null` donde no hay deuda que quitar. Tampoco descontado. */
+  writtenOff: Money | null;
+  /** Cerrada por quita, que no es lo mismo que saldada; `null` si no lo está. */
+  writtenOffAt: Date | null;
+  /**
+   * Devolución retenida porque su dueño todavía debe (opción X); `null` si no lo está. En la vista
+   * de devoluciones separa la retenida de la que sencillamente aún no vence porque la junta sigue
+   * en curso: las dos salen sin `settledAt` y no significan lo mismo.
+   */
+  refundFrozenAt: Date | null;
   /** Deuda saldada o devolución pagada; `null` si sigue pendiente. */
   settledAt: Date | null;
   graceEndsOn: string | null;
@@ -36,8 +46,10 @@ export interface DelinquencyItem {
 export interface DelinquencyPage {
   items: DelinquencyItem[];
   nextCursor: string | null;
-  /** Pendiente por moneda en toda la vista. */
+  /** Pendiente por moneda en toda la vista, ya neto de condonaciones y quitas. */
   pending: Money[];
+  /** Total propio de quitas por moneda (COPAYNI-144); vacío si no hubo. */
+  writtenOff: Money[];
 }
 /** Una cuota del desglose de la deuda (COPAYNI-142). */
 export interface DebtInstallment {
@@ -88,10 +100,25 @@ export interface DebtDetail {
   breakdown: DebtBreakdown | null;
   /** Lo condonado del cargo por mora (COPAYNI-143), cero si no hubo. */
   waived: Money;
-  /** `total - waived`: lo que queda por cobrar. */
+  /** Lo quitado de la deuda (COPAYNI-144), cero si no hubo. */
+  writtenOff: Money;
+  /** `total - waived - writtenOff`: lo que queda por cobrar. */
   outstanding: Money;
   /** Cada condonación con su motivo y su aprobador, de la más reciente. */
   waivers: LateFeeWaiver[];
+  /** Cada quita con su motivo y su aprobador, de la más reciente. */
+  writeOffs: DebtWriteOff[];
+  /** La deuda quedó cerrada por quita: no se cobra ni bloquea unirse a otra junta. */
+  closedByWriteOff: boolean;
+  /** Lo que aportó; `null` si ya había cobrado el pozo y por tanto no tiene devolución. */
+  paid: Money | null;
+  /** Su devolución, ya neta de la penalidad; `null` si ya había cobrado. */
+  refund: Money | null;
+  /**
+   * Retenida por esta misma deuda y sin pagar (opción X); `null` si no hay nada retenido. Cobrar
+   * la deuda la libera sola: no hace falta que nadie apruebe nada para que salga.
+   */
+  frozenRefund: Money | null;
 }
 
 /** Por qué se excepciona la regla (COPAYNI-143). Catálogo cerrado: la nota es aparte. */
@@ -153,4 +180,95 @@ export interface LateFeeWaiverInput {
   amount: number;
   reasonCode: WaiverReason;
   note: string | null;
+}
+
+/**
+ * Por qué esa deuda no se va a cobrar (COPAYNI-144). Catálogo propio y no el de las condonaciones:
+ * allí se excepciona un cargo que no debió aplicarse, aquí se cierra un cobro que no va a ocurrir.
+ */
+export const WRITE_OFF_REASONS = [
+  'unlocatable',
+  'cost_exceeds_debt',
+  'settlement_agreement',
+  'ayni_error',
+  'legal_resolution',
+] as const;
+export type WriteOffReason = (typeof WRITE_OFF_REASONS)[number];
+
+export const WRITE_OFF_REASON_LABELS: Record<WriteOffReason, string> = {
+  unlocatable: 'Ilocalizable',
+  cost_exceeds_debt: 'Cuesta más que la deuda',
+  settlement_agreement: 'Acuerdo por menos',
+  ayni_error: 'Error de Ayni',
+  legal_resolution: 'Resolución o concurso',
+};
+
+/** Una quita ya registrada: lo que un revisor tiene que poder leer. */
+export interface DebtWriteOff {
+  id: string;
+  /** La propuesta que la autorizó. */
+  approvalId: string;
+  amount: Money;
+  reasonCode: WriteOffReason;
+  note: string | null;
+  createdAt: Date;
+  /** Quién la aprobó. */
+  approvedBy: string | null;
+}
+
+/** Una propuesta de quita esperando decisión, o ya decidida. */
+export interface DebtWriteOffProposal {
+  id: string;
+  /** Nulo solo si el riel devolviera otra clase de propuesta; el listado filtra por acción. */
+  writeOff: {
+    expulsionId: string;
+    amount: Money;
+    reasonCode: WriteOffReason;
+    note: string | null;
+  } | null;
+  status: ApprovalStatus;
+  proposedBy: StaffRef;
+  proposedAt: Date;
+  expiresAt: Date;
+  decidedBy: StaffRef | null;
+  decidedAt: Date | null;
+  decisionReason: string | null;
+}
+
+export interface DebtWriteOffProposalsPage {
+  items: DebtWriteOffProposal[];
+  nextCursor: string | null;
+}
+
+/** Lo que se envía al proponer una quita. El importe va en unidades menores. */
+export interface DebtWriteOffInput {
+  expulsionId: string;
+  amount: number;
+  reasonCode: WriteOffReason;
+  note: string | null;
+}
+
+/**
+ * El piso de la penalidad de devolución que fijó el PO (R20), en bps.
+ *
+ * Se repite aquí para poder **anticipar** el techo de una quita en la pantalla. Quien decide sigue
+ * siendo el backend: esto solo evita ofrecer un importe que va a rebotar.
+ */
+export const REFUND_PENALTY_FLOOR_BPS = 500;
+
+/**
+ * Hasta cuánto se puede quitar de esa deuda: el saldo, o menos si la devolución congelada ya
+ * recupera más de lo que el piso permite (COPAYNI-144).
+ *
+ * Quien ya cobró el pozo no tiene devolución que inflar, así que su techo es el saldo entero.
+ */
+export function writeOffCeiling(detail: DebtDetail): Money {
+  const { outstanding, paid, refund } = detail;
+  if (!paid || !refund) return outstanding;
+  const penalty = Math.round((paid.amount * REFUND_PENALTY_FLOOR_BPS) / 10_000);
+  const byFloor = paid.amount - penalty - refund.amount + outstanding.amount;
+  return {
+    amount: Math.max(0, Math.min(byFloor, outstanding.amount)),
+    currency: outstanding.currency,
+  };
 }

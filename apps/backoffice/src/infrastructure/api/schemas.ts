@@ -7,7 +7,7 @@ import { KYC_DOCUMENT_STATES, USER_STATUSES } from '@/domain/users/User';
 import { INSTALLMENT_STATUSES } from '@/domain/finance/Finance';
 import { APPROVAL_STATUSES, FUND_MOVEMENT_KINDS } from '@/domain/finance/Approval';
 import { HELP_LANGUAGES } from '@/domain/help/Help';
-import { WAIVER_REASONS } from '@/domain/finance/Delinquency';
+import { WAIVER_REASONS, WRITE_OFF_REASONS } from '@/domain/finance/Delinquency';
 import {
   HISTORY_KINDS,
   HISTORY_STATES,
@@ -300,12 +300,16 @@ export const delinquencyPageSchema = z.object({
       amount: money,
       lateFee: money.nullable(),
       waived: money.nullable(),
+      writtenOff: money.nullable(),
+      writtenOffAt: isoDate.nullable(),
+      refundFrozenAt: isoDate.nullable(),
       settledAt: isoDate.nullable(),
       graceEndsOn: z.string().nullable(),
     }),
   ),
   nextCursor: z.string().nullable(),
   pending: z.array(money),
+  writtenOff: z.array(money),
 });
 
 const debtInstallmentSchema = z.object({
@@ -351,6 +355,41 @@ export const lateFeeWaiverProposalsPageSchema = z.object({
   nextCursor: z.string().nullable(),
 });
 
+const debtWriteOffSchema = z.object({
+  id: z.uuid(),
+  approvalId: z.uuid(),
+  amount: money,
+  reasonCode: z.enum(WRITE_OFF_REASONS),
+  note: z.string().nullable(),
+  createdAt: isoDate,
+  approvedBy: z.string().nullable(),
+});
+
+/** Una propuesta de quita sobre el mismo riel de doble aprobación (COPAYNI-144). */
+export const debtWriteOffProposalSchema = z.object({
+  id: z.uuid(),
+  writeOff: z
+    .object({
+      expulsionId: z.uuid(),
+      amount: money,
+      reasonCode: z.enum(WRITE_OFF_REASONS),
+      note: z.string().nullable(),
+    })
+    .nullable(),
+  status: z.enum(APPROVAL_STATUSES),
+  proposedBy: staffRef,
+  proposedAt: isoDate,
+  expiresAt: isoDate,
+  decidedBy: staffRef.nullable(),
+  decidedAt: isoDate.nullable(),
+  decisionReason: z.string().nullable(),
+});
+
+export const debtWriteOffProposalsPageSchema = z.object({
+  items: z.array(debtWriteOffProposalSchema),
+  nextCursor: z.string().nullable(),
+});
+
 export const debtDetailSchema = z.object({
   id: z.uuid(),
   circleId: z.uuid(),
@@ -373,8 +412,14 @@ export const debtDetailSchema = z.object({
     })
     .nullable(),
   waived: money,
+  writtenOff: money,
   outstanding: money,
   waivers: z.array(lateFeeWaiverSchema),
+  writeOffs: z.array(debtWriteOffSchema),
+  closedByWriteOff: z.boolean(),
+  paid: money.nullable(),
+  refund: money.nullable(),
+  frozenRefund: money.nullable(),
 });
 
 export const helpContentSchema = z.object({

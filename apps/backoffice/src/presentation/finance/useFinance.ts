@@ -2,7 +2,12 @@ import type { Cadence } from '@/domain/circles/Circle';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import type { ApprovalStatus, FundMovementKind } from '@/domain/finance/Approval';
-import type { LateFeeWaiverProposal, WaiverReason } from '@/domain/finance/Delinquency';
+import type {
+  DebtWriteOffProposal,
+  LateFeeWaiverProposal,
+  WaiverReason,
+  WriteOffReason,
+} from '@/domain/finance/Delinquency';
 import type { InstallmentStatus } from '@/domain/finance/Finance';
 
 import { useContainer, useStaff } from '../providers/AppProviders';
@@ -141,6 +146,43 @@ export function useDecideWaiver(proposalId: string) {
   return useMutation({
     mutationFn: (decision: { action: 'approve' } | { action: 'reject'; reason: string }) =>
       finance.decideWaiver.execute(staff, proposalId, decision),
+    onSuccess: refresh,
+  });
+}
+
+/**
+ * Las quitas pendientes de esa deuda (COPAYNI-144). Como las condonaciones: una sola consulta de
+ * la bandeja, filtrada aquí, porque el backend no la filtra por deuda.
+ */
+export function usePendingWriteOffs(expulsionId: string) {
+  const { finance } = useContainer();
+  return useQuery({
+    queryKey: ['finance', 'delinquency', 'write-offs', 'pending'],
+    queryFn: ({ signal }) =>
+      finance.writeOffProposals.execute({ status: 'pending', limit: 100 }, signal),
+    select: (page): DebtWriteOffProposal[] =>
+      page.items.filter((item) => item.writeOff?.expulsionId === expulsionId),
+  });
+}
+
+export function useProposeWriteOff(expulsionId: string) {
+  const { finance } = useContainer();
+  const staff = useStaff();
+  const refresh = useRefreshDelinquency();
+  return useMutation({
+    mutationFn: (input: { amount: string; reasonCode: WriteOffReason; note: string }) =>
+      finance.proposeWriteOff.execute(staff, { expulsionId, ...input }),
+    onSuccess: refresh,
+  });
+}
+
+export function useDecideWriteOff(proposalId: string) {
+  const { finance } = useContainer();
+  const staff = useStaff();
+  const refresh = useRefreshDelinquency();
+  return useMutation({
+    mutationFn: (decision: { action: 'approve' } | { action: 'reject'; reason: string }) =>
+      finance.decideWriteOff.execute(staff, proposalId, decision),
     onSuccess: refresh,
   });
 }

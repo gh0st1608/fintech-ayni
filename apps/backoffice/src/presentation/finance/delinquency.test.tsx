@@ -25,6 +25,9 @@ const item = (overrides: Partial<DelinquencyItem> = {}): DelinquencyItem => ({
   amount: { amount: 100_000, currency: 'PEN' },
   lateFee: null,
   waived: null,
+  writtenOff: null,
+  writtenOffAt: null,
+  refundFrozenAt: null,
   settledAt: null,
   graceEndsOn: '2026-12-04',
   ...overrides,
@@ -33,7 +36,12 @@ const item = (overrides: Partial<DelinquencyItem> = {}): DelinquencyItem => ({
 function finance() {
   const repository = new InMemoryFinance();
   repository.delinquencyPages = {
-    grace: { items: [item()], nextCursor: null, pending: [{ amount: 100_000, currency: 'PEN' }] },
+    grace: {
+      items: [item()],
+      nextCursor: null,
+      pending: [{ amount: 100_000, currency: 'PEN' }],
+      writtenOff: [],
+    },
     debts: {
       items: [
         item({
@@ -46,6 +54,7 @@ function finance() {
       ],
       nextCursor: null,
       pending: [],
+      writtenOff: [],
     },
   };
   return repository;
@@ -91,8 +100,15 @@ const debtDetail = (overrides: Partial<DebtDetail> = {}): DebtDetail => ({
     total: PEN(205_000),
   },
   waived: PEN(0),
+  writtenOff: PEN(0),
   outstanding: PEN(205_000),
   waivers: [],
+  writeOffs: [],
+  closedByWriteOff: false,
+  // Cobró el pozo en enero, así que no tiene devolución: el piso del 5 % no le aplica.
+  paid: null,
+  refund: null,
+  frozenRefund: null,
   ...overrides,
 });
 
@@ -261,6 +277,185 @@ describe('mora (COPAYNI-94)', () => {
 
     expect(await screen.findByRole('region', { name: 'Resumen de la deuda' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Condonar el cargo' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Quitar la deuda' })).toBeNull();
+  });
+
+  it('una persona propone la quita, otra la aprueba y la deuda queda cerrada (COPAYNI-144)', async () => {
+    const repository = finance();
+    repository.debts[DEBT_ID] = debtDetail();
+    const { user } = renderApp({
+      path: '/delinquency?view=debts',
+      auth: signedIn(['finance']),
+      finance: repository,
+    });
+
+    await user.click(await screen.findByRole('button', { name: 'Ver desglose' }));
+    await user.click(await screen.findByRole('button', { name: 'Quitar la deuda' }));
+    // El techo que se ofrece es el saldo: quien ya cobró el pozo no tiene devolución que proteger.
+    expect(screen.getByText(/Como máximo S\/ 2,050\.00, que es el saldo pendiente/)).toBeVisible();
+    await user.type(screen.getByLabelText('Importe a quitar'), '2050');
+    await user.selectOptions(screen.getByLabelText('Motivo'), 'cost_exceeds_debt');
+    await user.type(screen.getByLabelText('Nota'), 'Cuesta más gestionarlo');
+    await user.click(screen.getByRole('button', { name: 'Proponer' }));
+
+    await waitFor(() => expect(repository.writeOffInputs).toHaveLength(1));
+    expect(repository.writeOffInputs[0]).toEqual({
+      expulsionId: DEBT_ID,
+      amount: 205_000,
+      reasonCode: 'cost_exceeds_debt',
+      note: 'Cuesta más gestionarlo',
+    });
+    // Proponer no quita nada: el saldo sigue entero hasta que otra persona apruebe.
+    expect(repository.debts[DEBT_ID].writeOffs).toEqual([]);
+    expect(await screen.findByText(/Quita propuesta/)).toBeVisible();
+
+    await user.click(screen.getByRole('button', { name: 'Aprobar' }));
+    await user.click(screen.getByRole('button', { name: 'Confirmar' }));
+
+    await waitFor(() => expect(repository.writeOffDecisions).toHaveLength(1));
+    expect(repository.writeOffDecisions[0]).toMatchObject({ action: 'approve' });
+    // La deuda original se sigue viendo; lo quitado resta aparte, con su motivo y su aprobador.
+    const summary = within(await screen.findByRole('region', { name: 'Resumen de la deuda' }));
+    expect(summary.getByText('Total').nextElementSibling).toHaveTextContent('S/ 2,050.00');
+    expect(summary.getByText('Deuda quitada').nextElementSibling).toHaveTextContent('S/ 2,050.00');
+    expect(summary.getByText('Queda por cobrar').nextElementSibling).toHaveTextContent('S/ 0.00');
+    const registered = within(await screen.findByRole('list', { name: 'Quitas registradas' }));
+    expect(registered.getByText(/Cuesta más que la deuda/)).toBeInTheDocument();
+    expect(registered.getByText(/Aprobó luis@ayni.local/)).toBeInTheDocument();
+    expect(await screen.findByText(/cerrada por quita/)).toBeVisible();
+  });
+
+  it('con la devolución por encima del piso, el techo de la quita baja y lo dice', async () => {
+    const repository = finance();
+    // Una junta que congeló el 2 %: recupera 3.920 de los 4.000 que pagó, 120 más de lo que el
+    // piso del 5 % permite (3.800), así que la quita no puede además perdonar ese exceso.
+    repository.debts[DEBT_ID] = debtDetail({
+      total: PEN(100_000),
+      lateFee: PEN(0),
+      breakdown: null,
+      outstanding: PEN(100_000),
+      paid: PEN(400_000),
+      refund: PEN(392_000),
+      // Con la deuda viva, esa devolución está retenida: así es como llega de la junta cerrada.
+      frozenRefund: PEN(392_000),
+    });
+    const { user } = renderApp({
+      path: '/delinquency?view=debts',
+      auth: signedIn(['finance']),
+      finance: repository,
+    });
+
+    await user.click(await screen.findByRole('button', { name: 'Ver desglose' }));
+    const summary = within(await screen.findByRole('region', { name: 'Resumen de la deuda' }));
+    expect(
+      summary.getByText('Devolución bloqueada por deuda activa').nextElementSibling,
+    ).toHaveTextContent('S/ 3,920.00');
+
+    await user.click(screen.getByRole('button', { name: 'Quitar la deuda' }));
+    expect(
+      screen.getByText(/Como máximo S\/ 880\.00: el piso del 5 % de penalidad no deja quitar/),
+    ).toBeVisible();
+  });
+
+  it('rechazar la quita exige motivo y deja la deuda viva', async () => {
+    const repository = finance();
+    repository.debts[DEBT_ID] = debtDetail();
+    await repository.proposeDebtWriteOff({
+      expulsionId: DEBT_ID,
+      amount: 50_000,
+      reasonCode: 'unlocatable',
+      note: null,
+    });
+    const { user } = renderApp({
+      path: '/delinquency?view=debts',
+      auth: signedIn(['finance']),
+      finance: repository,
+    });
+
+    await user.click(await screen.findByRole('button', { name: 'Ver desglose' }));
+    await user.click(await screen.findByRole('button', { name: 'Rechazar' }));
+    await user.type(screen.getByLabelText('Motivo'), 'Hay un teléfono nuevo');
+    await user.click(screen.getByRole('button', { name: 'Confirmar' }));
+
+    await waitFor(() => expect(repository.writeOffDecisions).toHaveLength(1));
+    expect(repository.writeOffDecisions[0]).toMatchObject({
+      action: 'reject',
+      reason: 'Hay un teléfono nuevo',
+    });
+    expect(repository.debts[DEBT_ID].writeOffs).toEqual([]);
+    expect(repository.debts[DEBT_ID].closedByWriteOff).toBe(false);
+  });
+
+  it('una devolución retenida se ve retenida, no pendiente de pagar (opción X)', async () => {
+    // pending-scope §3.1: están las dos sin pagar y no son lo mismo. La retenida tiene un motivo
+    // —su dueño debe— y se suelta sola al cobrar la deuda; la otra solo espera a que la junta
+    // cierre. Llamar «Pendiente» a las dos escondía esa diferencia en la pestaña de devoluciones.
+    const repository = finance();
+    repository.delinquencyPages.refunds = {
+      items: [
+        item({
+          id: '00000000-0000-4000-a000-000000000003',
+          member: { userId: '00000000-0000-4000-c000-000000000003', name: 'Rosa Q.' },
+          amount: PEN(380_000),
+          graceEndsOn: null,
+          refundFrozenAt: NOW,
+        }),
+        item({
+          id: '00000000-0000-4000-a000-000000000004',
+          member: { userId: '00000000-0000-4000-c000-000000000004', name: 'Ema Q.' },
+          amount: PEN(190_000),
+          graceEndsOn: null,
+        }),
+      ],
+      nextCursor: null,
+      pending: [PEN(570_000)],
+      writtenOff: [],
+    };
+    renderApp({
+      path: '/delinquency?view=refunds',
+      auth: signedIn(['finance']),
+      finance: repository,
+    });
+
+    expect(await screen.findByText(/Bloqueada por deuda activa/)).toBeInTheDocument();
+    expect(screen.getByText('Pendiente')).toBeInTheDocument();
+  });
+
+  it('en el detalle, la devolución retenida dice por qué lo está', async () => {
+    const repository = finance();
+    repository.debts[DEBT_ID] = debtDetail({
+      paid: PEN(400_000),
+      refund: PEN(380_000),
+      frozenRefund: PEN(380_000),
+    });
+    const { user } = renderApp({
+      path: '/delinquency?view=debts',
+      auth: signedIn(['finance']),
+      finance: repository,
+    });
+
+    await user.click(await screen.findByRole('button', { name: 'Ver desglose' }));
+
+    const summary = within(screen.getByRole('region', { name: 'Resumen de la deuda' }));
+    expect(
+      summary.getByText('Devolución bloqueada por deuda activa').nextElementSibling,
+    ).toHaveTextContent('S/ 3,800.00');
+  });
+
+  it('una devolución que solo espera el cierre no se anuncia como bloqueada', async () => {
+    const repository = finance();
+    repository.debts[DEBT_ID] = debtDetail({ paid: PEN(400_000), refund: PEN(380_000) });
+    const { user } = renderApp({
+      path: '/delinquency?view=debts',
+      auth: signedIn(['finance']),
+      finance: repository,
+    });
+
+    await user.click(await screen.findByRole('button', { name: 'Ver desglose' }));
+
+    const summary = within(screen.getByRole('region', { name: 'Resumen de la deuda' }));
+    expect(summary.getByText('Su devolución').nextElementSibling).toHaveTextContent('S/ 3,800.00');
+    expect(summary.queryByText(/bloqueada por deuda activa/i)).toBeNull();
   });
 
   it('soporte no tiene acceso a la mora', async () => {

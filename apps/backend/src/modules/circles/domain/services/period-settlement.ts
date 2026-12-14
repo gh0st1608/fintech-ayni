@@ -251,14 +251,20 @@ export function settlePeriod(input: PeriodSettlementInput): PeriodSettlement {
 /**
  * Devolución al expulsado antes de su turno, al cerrar el círculo (pending-scope §3.1): lo que
  * pagó pasa a devolución, la penalidad queda en el fondo y se le paga el resto.
+ *
+ * Con `release` en `false` la devolución queda **congelada** (opción X, R20-4): nacen los dos
+ * primeros asientos y no el pago, así que el dinero espera en `refunds_payable`. Liberarla
+ * después es emitir ese tercer asiento con `refundPaidTransaction`, que lleva la misma clave: el
+ * ledger la ignora si ya está, y por eso una liberación repetida no paga dos veces.
  */
 export function refundTransactions(props: {
   circleId: string;
   userId: string;
   paid: Money;
   refund: Money;
+  release?: boolean;
 }): LedgerTransaction[] {
-  const { circleId, userId, paid, refund } = props;
+  const { circleId, userId, paid, refund, release = true } = props;
   const at = `${circleId}:${userId}`;
   const payable = { account: 'refunds_payable' as const, userId };
   const fund = { account: 'guarantee_fund' as const };
@@ -279,13 +285,27 @@ export function refundTransactions(props: {
       amount: paid.subtract(refund),
       circleId,
     }),
-    LedgerTransaction.transfer({
-      key: `refund_paid:${at}`,
-      kind: 'refund_paid',
-      from: payable,
-      to: { account: 'external', userId },
-      amount: refund,
-      circleId,
-    }),
+    release ? refundPaidTransaction({ circleId, userId, refund }) : null,
   ].filter((transaction): transaction is LedgerTransaction => transaction !== null);
+}
+
+/**
+ * El pago de una devolución: sale de la cuenta por pagar de la persona hacia fuera. Lo emite el
+ * cierre cuando no hay deuda, y la liberación de una congelada cuando la deuda se cobra
+ * (automática) o finanzas la excepciona con doble aprobación (COPAYNI-145).
+ */
+export function refundPaidTransaction(props: {
+  circleId: string;
+  userId: string;
+  refund: Money;
+}): LedgerTransaction | null {
+  const { circleId, userId, refund } = props;
+  return LedgerTransaction.transfer({
+    key: `refund_paid:${circleId}:${userId}`,
+    kind: 'refund_paid',
+    from: { account: 'refunds_payable', userId },
+    to: { account: 'external', userId },
+    amount: refund,
+    circleId,
+  });
 }

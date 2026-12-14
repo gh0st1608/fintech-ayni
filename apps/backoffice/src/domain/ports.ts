@@ -31,6 +31,9 @@ import type { HelpContent, HelpInput, HelpLanguage } from './help/Help';
 import type { ContentInput, ContentItem, ContentKind, HomeContent } from './content/HomeContent';
 import type {
   DebtDetail,
+  DebtWriteOffInput,
+  DebtWriteOffProposal,
+  DebtWriteOffProposalsPage,
   DelinquencyPage,
   DelinquencyView,
   LateFeeWaiverInput,
@@ -161,9 +164,24 @@ export interface FinanceRepositoryPort {
   proposeLateFeeWaiver(input: LateFeeWaiverInput): Promise<LateFeeWaiverProposal>;
   approveLateFeeWaiver(proposalId: string): Promise<LateFeeWaiverProposal>;
   rejectLateFeeWaiver(proposalId: string, reason: string): Promise<LateFeeWaiverProposal>;
+  /**
+   * Quitar la deuda (COPAYNI-144). Mismo riel y mismas reglas que la condonación: proponer no
+   * cambia el saldo, y la aprobación la hace otra persona con autenticación reciente.
+   */
+  writeOffProposals(
+    filter: DebtWriteOffProposalsFilter,
+    signal?: AbortSignal,
+  ): Promise<DebtWriteOffProposalsPage>;
+  proposeDebtWriteOff(input: DebtWriteOffInput): Promise<DebtWriteOffProposal>;
+  approveDebtWriteOff(proposalId: string): Promise<DebtWriteOffProposal>;
+  rejectDebtWriteOff(proposalId: string, reason: string): Promise<DebtWriteOffProposal>;
 }
 
 export interface LateFeeWaiverProposalsFilter extends PageFilter {
+  status?: ApprovalStatus;
+}
+
+export interface DebtWriteOffProposalsFilter extends PageFilter {
   status?: ApprovalStatus;
 }
 

@@ -3,19 +3,25 @@ import { Fragment, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 
 import { MAX_REASON_LENGTH } from '@/application/usecases';
+import type { Money } from '@/domain/circles/Circle';
 import { isSameStaff } from '@/domain/finance/Approval';
 import {
   DELINQUENCY_VIEW_LABELS,
   DELINQUENCY_VIEWS,
   WAIVER_REASON_LABELS,
   WAIVER_REASONS,
+  WRITE_OFF_REASON_LABELS,
+  WRITE_OFF_REASONS,
+  writeOffCeiling,
   type DebtBreakdown,
   type DebtDetail,
   type DebtInstallment,
+  type DebtWriteOffProposal,
   type DelinquencyItem,
   type DelinquencyView,
   type LateFeeWaiverProposal,
   type WaiverReason,
+  type WriteOffReason,
 } from '@/domain/finance/Delinquency';
 import { AppError } from '@/domain/shared/AppError';
 import { can } from '@/domain/staff/Staff';
@@ -32,7 +38,14 @@ import {
 } from '../components/ui';
 import { formatDateTime, formatDay, formatMoney, formatPeriod } from '../format';
 import { useContainer, useSession, useStaff } from '../providers/AppProviders';
-import { useDecideWaiver, usePendingWaivers, useProposeWaiver } from './useFinance';
+import {
+  useDecideWaiver,
+  useDecideWriteOff,
+  usePendingWaivers,
+  usePendingWriteOffs,
+  useProposeWaiver,
+  useProposeWriteOff,
+} from './useFinance';
 
 const isView = (value: string | null): value is DelinquencyView =>
   (DELINQUENCY_VIEWS as readonly string[]).includes(value ?? '');
@@ -163,6 +176,9 @@ function DelinquencyTable({ view, items }: { view: DelinquencyView; items: Delin
                 <th scope="col" className="px-4 py-2 font-medium">
                   Condonado
                 </th>
+                <th scope="col" className="px-4 py-2 font-medium">
+                  Quitado
+                </th>
               </Fragment>
             )}
             <th scope="col" className="px-4 py-2 font-medium">
@@ -215,6 +231,13 @@ function DelinquencyTable({ view, items }: { view: DelinquencyView; items: Delin
                         '—'
                       )}
                     </td>
+                    <td className="px-4 py-2">
+                      {item.writtenOff && item.writtenOff.amount > 0 ? (
+                        <span>−{formatMoney(item.writtenOff)}</span>
+                      ) : (
+                        '—'
+                      )}
+                    </td>
                   </Fragment>
                 )}
                 <td className="px-4 py-2">
@@ -226,6 +249,17 @@ function DelinquencyTable({ view, items }: { view: DelinquencyView; items: Delin
                     <Badge tone="success">
                       {view === 'refunds' ? 'Devuelto' : 'Saldada'} el{' '}
                       {formatDateTime(item.settledAt)}
+                    </Badge>
+                  ) : item.writtenOffAt ? (
+                    // Cerrada por quita no es saldada: nadie pagó, se dejó de cobrar.
+                    <Badge tone="neutral">
+                      Cerrada por quita el {formatDateTime(item.writtenOffAt)}
+                    </Badge>
+                  ) : item.refundFrozenAt ? (
+                    // Retenida no es pendiente de pagar: hay un motivo, y cobrar la deuda la
+                    // libera sola (opción X). Decir solo «Pendiente» haría pensar que se traspapeló.
+                    <Badge tone="warning">
+                      Bloqueada por deuda activa desde {formatDateTime(item.refundFrozenAt)}
                     </Badge>
                   ) : (
                     <Badge tone="danger">Pendiente</Badge>
@@ -247,7 +281,7 @@ function DelinquencyTable({ view, items }: { view: DelinquencyView; items: Delin
               </tr>
               {view === 'debts' && open === item.id && (
                 <tr id={`desglose-${item.id}`}>
-                  <td colSpan={7} className="bg-muted/40 px-4 py-4">
+                  <td colSpan={8} className="bg-muted/40 px-4 py-4">
                     <DebtDetailPanel expulsionId={item.id} />
                   </td>
                 </tr>
@@ -309,6 +343,7 @@ function DebtDetailPanel({ expulsionId }: { expulsionId: string }) {
       )}
       <DebtSummary detail={detail.data} />
       <WaiverPanel detail={detail.data} />
+      <WriteOffPanel detail={detail.data} />
     </div>
   );
 }
@@ -319,7 +354,7 @@ function DebtDetailPanel({ expulsionId }: { expulsionId: string }) {
  * de esa persona es justo lo que una auditoría no puede leer.
  */
 function DebtSummary({ detail }: { detail: DebtDetail }) {
-  const { breakdown, waived, outstanding, total, lateFee } = detail;
+  const { breakdown, waived, writtenOff, outstanding, total, lateFee } = detail;
   return (
     <section aria-label="Resumen de la deuda" className="border-t border-line pt-3">
       <dl className="flex flex-col gap-1 text-sm">
@@ -344,16 +379,33 @@ function DebtSummary({ detail }: { detail: DebtDetail }) {
           <dd>{formatMoney(total)}</dd>
         </div>
         {waived.amount > 0 && (
-          <Fragment>
-            <div className="flex justify-between gap-4">
-              <dt className="text-ink-soft">Cargo condonado</dt>
-              <dd>−{formatMoney(waived)}</dd>
-            </div>
-            <div className="flex justify-between gap-4 font-semibold">
-              <dt>Queda por cobrar</dt>
-              <dd>{formatMoney(outstanding)}</dd>
-            </div>
-          </Fragment>
+          <div className="flex justify-between gap-4">
+            <dt className="text-ink-soft">Cargo condonado</dt>
+            <dd>−{formatMoney(waived)}</dd>
+          </div>
+        )}
+        {writtenOff.amount > 0 && (
+          <div className="flex justify-between gap-4">
+            <dt className="text-ink-soft">Deuda quitada</dt>
+            <dd>−{formatMoney(writtenOff)}</dd>
+          </div>
+        )}
+        {(waived.amount > 0 || writtenOff.amount > 0) && (
+          <div className="flex justify-between gap-4 font-semibold">
+            <dt>Queda por cobrar</dt>
+            <dd>{formatMoney(outstanding)}</dd>
+          </div>
+        )}
+        {detail.refund && (
+          // Dos estados distintos y una sola cifra: la devolución está retenida por esta deuda
+          // (opción X) o sencillamente todavía no vence porque la junta no ha cerrado. Llamar
+          // «congelada» a las dos daba por bloqueado un dinero que nadie llegó a retener.
+          <div className="flex justify-between gap-4">
+            <dt className="text-ink-soft">
+              {detail.frozenRefund ? 'Devolución bloqueada por deuda activa' : 'Su devolución'}
+            </dt>
+            <dd>{formatMoney(detail.refund)}</dd>
+          </div>
         )}
       </dl>
     </section>
@@ -606,6 +658,297 @@ function ProposeWaiverDialog({
           )}
         </Field>
         <Field label="Nota" hint="Opcional: el caso, el ticket o la hora del fallo.">
+          {(field) => (
+            <textarea
+              {...field}
+              className={inputClass}
+              rows={2}
+              maxLength={MAX_REASON_LENGTH}
+              value={note}
+              onChange={(event) => setNote(event.target.value)}
+            />
+          )}
+        </Field>
+        {propose.isError && <ErrorAlert error={propose.error} />}
+        <div className="flex justify-end gap-2">
+          <Button variant="secondary" onClick={onClose}>
+            Cancelar
+          </Button>
+          <Button type="submit" loading={propose.isPending}>
+            Proponer
+          </Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+/**
+ * Quitar la deuda (COPAYNI-144): la acción, la propuesta que espera decisión y las quitas ya
+ * registradas con su motivo y su aprobador.
+ *
+ * El techo son dos cosas a la vez —el saldo pendiente y lo que el piso del 5 % de penalidad deja
+ * recuperar— y las comprueba el backend; aquí se enseña el menor de los dos para que nadie escriba
+ * un importe que va a rebotar.
+ */
+function WriteOffPanel({ detail }: { detail: DebtDetail }) {
+  const staff = useStaff();
+  const [proposing, setProposing] = useState(false);
+  const pending = usePendingWriteOffs(detail.id);
+  const proposals = pending.data ?? [];
+  const available = writeOffCeiling(detail);
+  const canWriteOff = can(staff, 'delinquency.write_off');
+  const offerAction =
+    canWriteOff && !detail.settledAt && !detail.closedByWriteOff && available.amount > 0;
+
+  return (
+    <section aria-label="Quita de la deuda" className="flex flex-col gap-3">
+      {detail.closedByWriteOff && (
+        <p className="text-sm text-ink-soft">
+          Esta deuda está <strong className="font-semibold text-ink">cerrada por quita</strong>: no
+          se cobra y ya no impide que la persona se una a otra junta. La deuda original sigue
+          registrada por {formatMoney(detail.total)}.
+        </p>
+      )}
+      {detail.writeOffs.length > 0 && (
+        <ul className="flex flex-col gap-2 text-sm" aria-label="Quitas registradas">
+          {detail.writeOffs.map((writeOff) => (
+            <li key={writeOff.id} className="rounded-md border border-line bg-surface p-3">
+              <p className="font-medium">
+                {formatMoney(writeOff.amount)} · {WRITE_OFF_REASON_LABELS[writeOff.reasonCode]}
+              </p>
+              {writeOff.note && <p className="text-ink-soft">{writeOff.note}</p>}
+              <p className="text-xs text-ink-soft">
+                Aprobó {writeOff.approvedBy ?? 'otra persona'} el{' '}
+                {formatDateTime(writeOff.createdAt)}
+              </p>
+            </li>
+          ))}
+        </ul>
+      )}
+      {proposals.map((proposal) => (
+        <WriteOffProposalCard key={proposal.id} proposal={proposal} />
+      ))}
+      {proposals.length === 0 && offerAction && (
+        <div>
+          <Button variant="secondary" onClick={() => setProposing(true)}>
+            Quitar la deuda
+          </Button>
+        </div>
+      )}
+      {proposals.length === 0 &&
+        canWriteOff &&
+        available.amount === 0 &&
+        !detail.settledAt &&
+        !detail.closedByWriteOff && (
+          <p className="text-sm text-ink-soft">
+            {detail.outstanding.amount === 0
+              ? 'Esta deuda ya no tiene saldo que quitar.'
+              : 'El piso del 5 % de penalidad no deja quitar nada de esta deuda: su devolución ya' +
+                ' recupera todo lo que el piso permite.'}
+          </p>
+        )}
+      {proposing && (
+        <ProposeWriteOffDialog
+          expulsionId={detail.id}
+          available={available}
+          outstanding={detail.outstanding}
+          onClose={() => setProposing(false)}
+          onDone={() => setProposing(false)}
+        />
+      )}
+      {pending.isError && (
+        <ErrorAlert error={pending.error} onRetry={() => void pending.refetch()} />
+      )}
+    </section>
+  );
+}
+
+function WriteOffProposalCard({ proposal }: { proposal: DebtWriteOffProposal }) {
+  const staff = useStaff();
+  const [deciding, setDeciding] = useState<'approve' | 'reject' | null>(null);
+  const own = isSameStaff(proposal.proposedBy, staff);
+  const { writeOff } = proposal;
+  if (!writeOff) return null;
+
+  return (
+    <article className="flex flex-col gap-2 rounded-md border border-warning bg-surface p-3 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="font-medium">
+          Quita propuesta: {formatMoney(writeOff.amount)} ·{' '}
+          {WRITE_OFF_REASON_LABELS[writeOff.reasonCode]}
+        </p>
+        <Badge tone="warning">Pendiente</Badge>
+      </div>
+      {writeOff.note && <p className="text-ink-soft">{writeOff.note}</p>}
+      <p className="text-xs text-ink-soft">
+        Propuso {proposal.proposedBy.email ?? proposal.proposedBy.staffId} el{' '}
+        {formatDateTime(proposal.proposedAt)} · Vence el {formatDateTime(proposal.expiresAt)}
+      </p>
+      {can(staff, 'delinquency.write_off') &&
+        (own ? (
+          <p className="text-xs text-ink-soft">Es tu propuesta: la decide otra persona.</p>
+        ) : (
+          <div className="flex gap-2">
+            <Button onClick={() => setDeciding('approve')}>Aprobar</Button>
+            <Button variant="danger" onClick={() => setDeciding('reject')}>
+              Rechazar
+            </Button>
+          </div>
+        ))}
+      {deciding && (
+        <DecideWriteOffDialog
+          key={deciding}
+          proposal={proposal}
+          action={deciding}
+          onClose={() => setDeciding(null)}
+        />
+      )}
+    </article>
+  );
+}
+
+function DecideWriteOffDialog({
+  proposal,
+  action,
+  onClose,
+}: {
+  proposal: DebtWriteOffProposal;
+  action: 'approve' | 'reject';
+  onClose: () => void;
+}) {
+  const decide = useDecideWriteOff(proposal.id);
+  const { signOut } = useSession();
+  const [reason, setReason] = useState('');
+  const stepUp = decide.error instanceof AppError && decide.error.kind === 'step_up_required';
+  const amount = proposal.writeOff ? formatMoney(proposal.writeOff.amount) : '';
+
+  return (
+    <Dialog
+      open
+      title={action === 'approve' ? 'Aprobar la quita' : 'Rechazar la quita'}
+      onClose={onClose}
+    >
+      <form
+        className="flex flex-col gap-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          decide.mutate(action === 'approve' ? { action } : { action, reason }, {
+            onSuccess: onClose,
+          });
+        }}
+      >
+        <p className="text-sm">
+          {action === 'approve'
+            ? `El saldo bajará ${amount} y, si llega a cero, la deuda quedará cerrada por quita. La deuda original queda registrada igual, con esta excepción y su motivo. Pide una autenticación reciente.`
+            : 'La deuda se queda viva. El motivo queda en la auditoría.'}
+        </p>
+        {action === 'reject' && (
+          <Field label="Motivo">
+            {(field) => (
+              <textarea
+                {...field}
+                className={inputClass}
+                rows={2}
+                maxLength={MAX_REASON_LENGTH}
+                value={reason}
+                onChange={(event) => setReason(event.target.value)}
+              />
+            )}
+          </Field>
+        )}
+        {decide.isError && <ErrorAlert error={decide.error} />}
+        <div className="flex justify-end gap-2">
+          {stepUp ? (
+            <Button onClick={signOut}>Volver a iniciar sesión</Button>
+          ) : (
+            <>
+              <Button variant="secondary" onClick={onClose}>
+                Cancelar
+              </Button>
+              <Button
+                type="submit"
+                variant={action === 'approve' ? 'primary' : 'danger'}
+                loading={decide.isPending}
+              >
+                Confirmar
+              </Button>
+            </>
+          )}
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+function ProposeWriteOffDialog({
+  expulsionId,
+  available,
+  outstanding,
+  onClose,
+  onDone,
+}: {
+  expulsionId: string;
+  available: Money;
+  /** El saldo, para poder decir cuándo el techo lo recorta el piso y no el saldo. */
+  outstanding: Money;
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const propose = useProposeWriteOff(expulsionId);
+  const [amount, setAmount] = useState('');
+  const [reasonCode, setReasonCode] = useState<WriteOffReason>('unlocatable');
+  const [note, setNote] = useState('');
+  const cappedByFloor = available.amount < outstanding.amount;
+
+  return (
+    <Dialog open title="Quitar la deuda" onClose={onClose}>
+      <form
+        className="flex flex-col gap-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          propose.mutate({ amount, reasonCode, note }, { onSuccess: onDone });
+        }}
+      >
+        <p className="text-sm">
+          No cambia el saldo todavía: queda pendiente hasta que otra persona la apruebe. La deuda
+          original se sigue viendo; lo que se registra es la excepción con su motivo.
+        </p>
+        <Field
+          label="Importe a quitar"
+          hint={
+            cappedByFloor
+              ? `Como máximo ${formatMoney(available)}: el piso del 5 % de penalidad no deja quitar el saldo entero, que es ${formatMoney(outstanding)}.`
+              : `Como máximo ${formatMoney(available)}, que es el saldo pendiente.`
+          }
+        >
+          {(field) => (
+            <input
+              {...field}
+              className={inputClass}
+              inputMode="decimal"
+              value={amount}
+              onChange={(event) => setAmount(event.target.value)}
+            />
+          )}
+        </Field>
+        <Field label="Motivo">
+          {(field) => (
+            <select
+              {...field}
+              className={inputClass}
+              value={reasonCode}
+              onChange={(event) => setReasonCode(event.target.value as WriteOffReason)}
+            >
+              {WRITE_OFF_REASONS.map((value) => (
+                <option key={value} value={value}>
+                  {WRITE_OFF_REASON_LABELS[value]}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
+        <Field label="Nota" hint="Opcional: la gestión de cobro, el acuerdo o el expediente.">
           {(field) => (
             <textarea
               {...field}

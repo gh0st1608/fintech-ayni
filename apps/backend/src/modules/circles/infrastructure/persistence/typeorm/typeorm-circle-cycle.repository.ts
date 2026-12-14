@@ -20,6 +20,7 @@ import { type StartApproval, type StartDecision } from '../../../domain/services
 import { Cadence } from '../../../domain/value-objects/cadence';
 import { CircleTerms } from '../../../domain/value-objects/circle-terms';
 import { CircleEntity } from './circle.entity';
+import { outstandingDebtOf } from './debt-exceptions.sql';
 import { fundBalance, insertLedgerTransaction, lockFund } from './ledger.sql';
 import { fromStoredPrice, type StoredSlotPrice, toStoredPrice } from './slot-price.mapper';
 
@@ -202,12 +203,23 @@ export class TypeOrmCircleCycleRepository implements CircleCycleRepositoryPort {
       : [];
 
     const pendingRefunds = await manager.query<
-      { user_id: string; paid_amount: string; refund_amount: string; currency: string }[]
+      {
+        user_id: string;
+        paid_amount: string;
+        refund_amount: string;
+        debt_amount: string;
+        currency: string;
+      }[]
     >(
+      // La deuda viene en la misma fila y neta de condonaciones (COPAYNI-143) y quitas
+      // (COPAYNI-144), porque es la que decide si la devolución se congela al cerrar (opción X).
+      // Una ya congelada no vuelve: su cierre ya ocurrió, y quien la libera es el cobro de la
+      // deuda o finanzas (COPAYNI-145), no otra corrida del ciclo.
       `SELECT user_id, paid_amount::text AS paid_amount, refund_amount::text AS refund_amount,
-              currency
+              currency,
+              ${outstandingDebtOf('circle_expulsions')}::text AS debt_amount
          FROM circle_expulsions
-        WHERE circle_id = $1 AND refunded_at IS NULL
+        WHERE circle_id = $1 AND refunded_at IS NULL AND refund_frozen_at IS NULL
               AND paid_amount IS NOT NULL AND refund_amount IS NOT NULL`,
       [circleId],
     );
@@ -229,6 +241,7 @@ export class TypeOrmCircleCycleRepository implements CircleCycleRepositoryPort {
         userId: row.user_id,
         paid: Money.of(Number(row.paid_amount), row.currency),
         refund: Money.of(Number(row.refund_amount), row.currency),
+        debt: Money.of(Number(row.debt_amount), row.currency),
       })),
       terms,
       state: circle.cycle_state,
@@ -390,12 +403,26 @@ export class TypeOrmCircleCycleRepository implements CircleCycleRepositoryPort {
       await insertLedgerTransaction(manager, transaction);
     }
     if (cycle.isFinished()) {
-      // Las devoluciones se decidieron y pagaron al terminar (CircleCycle.refunds).
-      await manager.query(
-        `UPDATE circle_expulsions SET refunded_at = now()
-          WHERE circle_id = $1 AND refund_amount IS NOT NULL AND refunded_at IS NULL`,
-        [cycle.circleId],
-      );
+      // El cierre decidió devolución por devolución (CircleCycle.decideRefunds), así que aquí se
+      // marca a quién se le pagó y a quién se le retuvo, por usuario. Marcar el círculo entero
+      // daba por pagada también la devolución de quien seguía debiendo (opción X, R20-4).
+      const paid = cycle.refunds.map((refund) => refund.userId);
+      const frozen = cycle.frozenRefunds.map((refund) => refund.userId);
+      if (paid.length > 0) {
+        await manager.query(
+          `UPDATE circle_expulsions SET refunded_at = now()
+            WHERE circle_id = $1 AND user_id = ANY($2::uuid[]) AND refunded_at IS NULL`,
+          [cycle.circleId, paid],
+        );
+      }
+      if (frozen.length > 0) {
+        await manager.query(
+          `UPDATE circle_expulsions SET refund_frozen_at = now()
+            WHERE circle_id = $1 AND user_id = ANY($2::uuid[])
+              AND refunded_at IS NULL AND refund_frozen_at IS NULL`,
+          [cycle.circleId, frozen],
+        );
+      }
     }
   }
 }

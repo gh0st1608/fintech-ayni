@@ -12,10 +12,13 @@ import {
   GetHomeContentUseCase,
   SaveHomeContentUseCase,
   RemoveHomeContentUseCase,
+  DecideDebtWriteOffUseCase,
   DecideLateFeeWaiverUseCase,
   GetDebtDetailUseCase,
   ListDelinquencyUseCase,
+  ListDebtWriteOffProposalsUseCase,
   ListLateFeeWaiverProposalsUseCase,
+  ProposeDebtWriteOffUseCase,
   ProposeLateFeeWaiverUseCase,
   SaveHelpUseCase,
   ProposeFundMovementUseCase,
@@ -138,6 +141,9 @@ export interface AppContainer {
     waiverProposals: ListLateFeeWaiverProposalsUseCase;
     proposeWaiver: ProposeLateFeeWaiverUseCase;
     decideWaiver: DecideLateFeeWaiverUseCase;
+    writeOffProposals: ListDebtWriteOffProposalsUseCase;
+    proposeWriteOff: ProposeDebtWriteOffUseCase;
+    decideWriteOff: DecideDebtWriteOffUseCase;
   };
 }
 
@@ -222,6 +228,9 @@ export function createContainer(adapters: ContainerAdapters): AppContainer {
       waiverProposals: new ListLateFeeWaiverProposalsUseCase(adapters.finance),
       proposeWaiver: new ProposeLateFeeWaiverUseCase(adapters.finance),
       decideWaiver: new DecideLateFeeWaiverUseCase(adapters.finance),
+      writeOffProposals: new ListDebtWriteOffProposalsUseCase(adapters.finance),
+      proposeWriteOff: new ProposeDebtWriteOffUseCase(adapters.finance),
+      decideWriteOff: new DecideDebtWriteOffUseCase(adapters.finance),
     },
   };
 }

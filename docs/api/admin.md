@@ -175,17 +175,19 @@ Errores: `VALIDATION_ERROR` (400), `APPROVAL_SELF_DECISION` o `FORBIDDEN` (403),
 
 ## Mora
 
-COPAYNI-94. `GET /admin/v1/delinquency?view=grace|expelled|debts|refunds&limit=&cursor=`, de lectura, para `finance`, `operations` y `super_admin`. Responde `{ items, nextCursor, pending }`; `pending` suma por moneda lo que queda por cobrar en toda la vista: monto más cargo, **menos lo condonado** (COPAYNI-143).
+COPAYNI-94. `GET /admin/v1/delinquency?view=grace|expelled|debts|refunds&limit=&cursor=`, de lectura, para `finance`, `operations` y `super_admin`. Responde `{ items, nextCursor, pending, writtenOff }`; `pending` suma por moneda lo que queda por cobrar en toda la vista —monto más cargo, **menos lo condonado** (COPAYNI-143) y **menos lo quitado** (COPAYNI-144)— y `writtenOff` suma lo quitado, que tiene total propio porque una quita no es un cobro.
 
-| Vista      | Qué lista                                                                                | `amount`   | `lateFee`      | `waived`      | `settledAt`                |
-| ---------- | ---------------------------------------------------------------------------------------- | ---------- | -------------- | ------------- | -------------------------- |
-| `grace`    | Cuotas vencidas sin pagar dentro de la gracia (`DELINQUENCY_GRACE_DAYS`), sin expulsados | La cuota   | `null`         | `null`        | `null`; trae `graceEndsOn` |
-| `expelled` | Todas las expulsiones                                                                    | Lo vencido | Cargo por mora | Lo condonado  | Deuda saldada              |
-| `debts`    | Expulsiones con deuda (vencido más cargo mayor que cero)                                 | Lo vencido | Cargo por mora | Lo condonado  | Deuda saldada              |
-| `refunds`  | Expulsiones con cuotas a devolver (salieron antes de su turno)                           | A devolver | `null`         | `null`        | Devolución pagada          |
+| Vista      | Qué lista                                                                                | `amount`   | `lateFee`      | `waived`     | `writtenOff` | `settledAt`                |
+| ---------- | ---------------------------------------------------------------------------------------- | ---------- | -------------- | ------------ | ------------ | -------------------------- |
+| `grace`    | Cuotas vencidas sin pagar dentro de la gracia (`DELINQUENCY_GRACE_DAYS`), sin expulsados | La cuota   | `null`         | `null`       | `null`       | `null`; trae `graceEndsOn` |
+| `expelled` | Todas las expulsiones                                                                    | Lo vencido | Cargo por mora | Lo condonado | Lo quitado   | Deuda saldada              |
+| `debts`    | Expulsiones con deuda (vencido más cargo mayor que cero)                                 | Lo vencido | Cargo por mora | Lo condonado | Lo quitado   | Deuda saldada              |
+| `refunds`  | Expulsiones con cuotas a devolver (salieron antes de su turno)                           | A devolver | `null`         | `null`       | `null`       | Devolución pagada          |
 
 - Cada ítem trae `id` (cuota o expulsión), `circleId`, `member` (`userId` y el nombre enmascarado), `period` y `date` (vencimiento o expulsión).
-- `waived` **no** está descontado de `lateFee`: la fila sigue mostrando el cargo que la regla aplicó, y lo que viene neto es `pending`.
+- `waived` y `writtenOff` **no** están descontados de `amount` ni de `lateFee`: la fila sigue mostrando la deuda que se registró al expulsar, y lo que viene neto es `pending`.
+- `writtenOffAt` lleva la fecha en que la deuda quedó **cerrada por quita**, que no es lo mismo que saldada: nadie pagó, se dejó de cobrar.
+- `refundFrozenAt` lleva la fecha en que la devolución quedó **retenida por deuda viva** (opción X, ver abajo). En `refunds` separa dos filas que de otro modo se leen igual: la retenida y la que solo espera a que la junta cierre.
 - De lo más reciente a lo más antiguo; `limit` entre 1 y 100 (25 por defecto).
 - Back-office: sección "Mora" con las cuatro vistas y enlaces a la persona y a la junta.
 
@@ -193,7 +195,7 @@ COPAYNI-94. `GET /admin/v1/delinquency?view=grace|expelled|debts|refunds&limit=&
 
 `GET /admin/v1/delinquency/debts/:expulsionId`, mismos roles. El total que lista la vista `debts` es un número que operaciones no puede defender en una conversación: a la persona le parece que se le cobra por meses en los que ya no está en la junta. Esto lo descompone.
 
-Responde `{ id, circleId, member, period, expelledOn, settledAt, total, lateFee, breakdown, waived, outstanding, waivers }`. **`total` es el guardado y no cambia**; `breakdown` solo lo descompone:
+Responde `{ id, circleId, member, period, expelledOn, settledAt, total, lateFee, breakdown, waived, writtenOff, outstanding, waivers, writeOffs, closedByWriteOff, paid, refund }`. **`total` es el guardado y no cambia**; `breakdown` solo lo descompone:
 
 | Campo                                | Qué es                                                                      |
 | ------------------------------------ | --------------------------------------------------------------------------- |
@@ -221,20 +223,71 @@ Errores: `VALIDATION_ERROR` (400, `expulsionId` no es un UUID), `FORBIDDEN` (403
 
 Cuando la pasarela falla un cobro por su cuenta, el cargo por mora se aplica igual. Esto lo excepciona, y es lo único que la pantalla de mora escribe.
 
-**No se edita el cargo: se registra la excepción.** El cargo original sigue intacto en `circle_expulsions`, y la condonación se guarda aparte, con su motivo, en `delinquency_waivers`. La diferencia importa en una auditoría: un revisor tiene que poder ver que la regla se aplicó y que alguien la excepcionó por un motivo, no un cero sin explicación en la fila de esa persona. Por eso el detalle devuelve las tres cosas: `lateFee` (lo que la regla aplicó), `waived` (lo condonado) y `outstanding` (`total - waived`, lo que queda por cobrar); `waivers[]` trae cada una con `amount`, `reasonCode`, `note`, `createdAt` y `approvedBy`.
+**No se edita el cargo: se registra la excepción.** El cargo original sigue intacto en `circle_expulsions`, y la condonación se guarda aparte, con su motivo, en `delinquency_waivers`. La diferencia importa en una auditoría: un revisor tiene que poder ver que la regla se aplicó y que alguien la excepcionó por un motivo, no un cero sin explicación en la fila de esa persona. Por eso el detalle devuelve las tres cosas: `lateFee` (lo que la regla aplicó), `waived` (lo condonado) y `outstanding` (`total - waived - writtenOff`, lo que queda por cobrar); `waivers[]` trae cada una con `amount`, `reasonCode`, `note`, `createdAt` y `approvedBy`.
 
-**No hay asiento de condonación en el ledger, y no es un olvido.** El ledger es de doble entrada y sus asientos suman cero entre dos cuentas reales; la deuda de un expulsado no está asentada —vive en `circle_expulsions` y solo su cobro genera un movimiento (`debt_recovered`)—, así que condonar un cargo que nunca se asentó no tiene contrapartida que abonar. Lo que sí cambia es **lo que entra al fondo al saldar**: se recupera `vencido + cargo − condonado`, porque asentar el cargo entero diría que entró un dinero que nadie cobró. La deuda que ve la persona en la app baja igual.
+**No hay asiento de condonación en el ledger, y no es un olvido.** El ledger es de doble entrada y sus asientos suman cero entre dos cuentas reales; la deuda de un expulsado no está asentada —vive en `circle_expulsions` y solo su cobro genera un movimiento (`debt_recovered`)—, así que condonar un cargo que nunca se asentó no tiene contrapartida que abonar. Lo que sí cambia es **lo que entra al fondo al saldar**: se recupera `vencido + cargo − condonado − quitado`, porque asentar la deuda entera diría que entró un dinero que nadie cobró. La deuda que ve la persona en la app baja igual.
 
 - `POST /admin/v1/delinquency/debts/:expulsionId/late-fee-waivers` (`finance` y `super_admin`; operaciones ve la mora pero no excepciona reglas de dinero). Cuerpo: `amount` en unidades menores, `reasonCode` del catálogo cerrado —`gateway_failure`, `ayni_error`, `goodwill`, `legal_resolution`— y `note` opcional. **No cambia la deuda**: deja una propuesta pendiente en el mismo riel de `staff_approvals` que el fondo (COPAYNI-73).
 - `GET /admin/v1/delinquency/late-fee-waivers?status=&limit=&cursor=` (los mismos roles que leen la mora): las propuestas, de la más reciente. Filtra por acción, así que no mezcla con las del fondo ni con las de parámetros.
 - `POST /admin/v1/delinquency/late-fee-waivers/:approvalId/approve` **exige autenticación reciente** (step-up) y que decida otra persona. Aquí es donde la deuda baja.
 - `POST .../reject` con `reason`: el cargo se queda como está y el motivo queda en la auditoría.
 
-Reglas: lo condonado nunca supera el cargo aplicado **menos lo ya condonado** (dos condonaciones parciales no pueden sumar más que el cargo), solo se condona el cargo y nunca el capital —eso es una quita de deuda, que es otra historia—, y mientras una propuesta espera decisión no se abre otra sobre la misma deuda, porque cada una se comprueba contra lo aprobado y ninguna vería a la otra. El techo se comprueba al proponer **y** al aprobar: entre las dos cosas la deuda pudo saldarse o condonarse por otra vía, y entonces se niega la aprobación y la propuesta sigue pendiente, para que una persona decida si la cierra o la reescribe.
+Reglas: lo condonado nunca supera el cargo aplicado **menos lo ya condonado** (dos condonaciones parciales no pueden sumar más que el cargo), solo se condona el cargo y nunca el capital —eso es una quita de deuda, abajo—, y mientras una propuesta espera decisión no se abre otra sobre la misma deuda, porque cada una se comprueba contra lo aprobado y ninguna vería a la otra. El techo se comprueba al proponer **y** al aprobar: entre las dos cosas la deuda pudo saldarse o condonarse por otra vía, y entonces se niega la aprobación y la propuesta sigue pendiente, para que una persona decida si la cierra o la reescribe.
 
 **Idempotencia:** `delinquency_waivers.approval_id` es único. Una aprobación produce una condonación y solo una, así que dos personas aprobando a la vez no condonan dos veces, y si el registro falla la propuesta vuelve a pendiente: aprobada sin condonación sería una mentira en la auditoría.
 
 Errores: `VALIDATION_ERROR` (400, con `amount: exceeds_late_fee` y `available` para que la pantalla diga cuánto queda), `FORBIDDEN` (403, o `APPROVAL_SELF_DECISION` si la propuso la misma persona), `DEBT_NOT_FOUND` y `APPROVAL_NOT_FOUND` (404), `DEBT_ALREADY_SETTLED`, `WAIVER_PROPOSAL_PENDING` y `APPROVAL_NOT_PENDING` (409).
+
+### Quitar la deuda (COPAYNI-144)
+
+Hay deudas que no se van a cobrar: la persona es ilocalizable, gestionarlo cuesta más que el importe, o se llega a un acuerdo por menos. Esto las cierra sin dejar la cifra abierta para siempre, con el mismo patrón de excepción registrada que la condonación.
+
+**La deuda original no se toca.** Sigue intacta en `circle_expulsions` y la quita se guarda aparte, con su motivo, en `debt_writeoffs`. El detalle devuelve `writtenOff` (lo quitado), `writeOffs[]` (cada una con `amount`, `reasonCode`, `note`, `createdAt` y `approvedBy`) y `closedByWriteOff`. La vista de mora añade la columna `writtenOff` por fila, el total propio `writtenOff` por moneda —aparte de `pending`, porque una quita no es un cobro y finanzas tiene que poder decir cuánta deuda se dejó de cobrar— y `writtenOffAt` cuando la deuda quedó cerrada.
+
+**Tabla propia y no una columna más en `delinquency_waivers`.** Se parecen y no son lo mismo: el techo de la condonación es el cargo por mora y su catálogo habla de por qué el cargo no debió aplicarse; el de la quita es el saldo entero, capital incluido, y su catálogo habla de por qué esa deuda no se va a cobrar. Compartir tabla obligaría a un `CHECK` condicional por ámbito, que es la forma elegante de no comprobar nada.
+
+**`written_off_at` y no `settled_at`.** `settled_at` significa cobrado: lo escribe el pago y alimenta el asiento `debt_recovered`. Reutilizarlo diría que entró al fondo un dinero que nadie pagó. La columna nueva dice lo otro —cerrada sin cobrar— y es lo que permite que el índice parcial de deudas abiertas siga siendo parcial: `openDebtsOf` está en el camino de unirse a una junta y se consulta en cada intento. Una deuda cerrada por quita **deja de bloquear** esa unión.
+
+- `POST /admin/v1/delinquency/debts/:expulsionId/write-offs` (`finance` y `super_admin`). Cuerpo: `amount` en unidades menores, `reasonCode` del catálogo cerrado —`unlocatable`, `cost_exceeds_debt`, `settlement_agreement`, `ayni_error`, `legal_resolution`— y `note` opcional. **No cambia el saldo**: deja una propuesta pendiente en el mismo riel de `staff_approvals`.
+- `GET /admin/v1/delinquency/write-offs?status=&limit=&cursor=` (los mismos roles que leen la mora): las propuestas, de la más reciente. Filtra por acción.
+- `POST /admin/v1/delinquency/write-offs/:approvalId/approve` **exige autenticación reciente** (step-up) y que decida otra persona. Aquí es donde el saldo baja y, si llega a cero, la deuda queda cerrada por quita, en la misma transacción que el registro.
+- `POST .../reject` con `reason`: la deuda se queda viva y el motivo queda en la auditoría.
+
+#### El piso del 5 %, y cuándo muerde de verdad
+
+El PO fijó (R20) que la penalidad de devolución no baja del 5 % de lo pagado, y la regla de esta historia es que una quita no puede dejar al expulsado **recuperando más** de lo que ese piso permite. Conviene decir con precisión cuándo se activa, porque no es siempre.
+
+Lo que la persona recupera en neto es su devolución congelada menos lo que siga debiendo: `recuperado = devolución − (saldo − quita)`, y el piso exige `recuperado ≤ pagado − 5 % de pagado`. Como la devolución se calcula al expulsar **ya neta** de la penalidad congelada de esa junta, y esa penalidad no baja del piso mientras la valide el back-office, la desigualdad se cumple sola para cualquier quita que no supere el saldo: **el caso normal nunca la viola**, y una quita total deja a la persona perdiendo exactamente el 5 %.
+
+Muerde en el caso que sí importa: una junta que congeló una penalidad **por debajo** del piso. El `CHECK` de `circles.delinquency_refund_penalty_bps` admite de 0 a 10 000 y la validación del piso solo mira los valores nuevos, así que una junta antigua puede llevar una penalidad menor. Ahí la devolución ya recupera más de lo que el piso permite, y la comprobación es lo que impide que una quita lo agrave. Quien **ya cobró el pozo** no tiene devolución que inflar, así que su techo es el saldo entero.
+
+Reglas: la quita nunca supera el saldo pendiente —que ya viene neto de lo condonado y de lo ya quitado— ni el techo del piso, y mientras una propuesta espera decisión no se abre otra sobre la misma deuda. Los dos techos se comprueban al proponer **y** al aprobar; si entre las dos cosas la deuda se cobró o se cerró, se niega la aprobación y la propuesta sigue pendiente.
+
+**Idempotencia:** `debt_writeoffs.approval_id` es único. Una aprobación produce una quita y solo una, el reintento devuelve la que había sin volver a cerrar nada, y si el registro falla la propuesta vuelve a pendiente.
+
+Errores: `VALIDATION_ERROR` (400, con `amount: exceeds_outstanding` o `amount: breaches_penalty_floor`, y `available` para que la pantalla diga hasta cuánto llega), `FORBIDDEN` (403, o `APPROVAL_SELF_DECISION`), `DEBT_NOT_FOUND` y `APPROVAL_NOT_FOUND` (404), `DEBT_ALREADY_SETTLED`, `DEBT_ALREADY_WRITTEN_OFF`, `WRITEOFF_PROPOSAL_PENDING` y `APPROVAL_NOT_PENDING` (409).
+
+### La devolución se congela mientras la deuda siga viva (opción X)
+
+El PO decidió el 14/11/2026 que deuda y devolución **no se compensan** (pending-scope R20-4 y §3.1): la devolución se **congela** mientras la deuda esté activa y se libera **automáticamente** al pagarla. La decisión llegó después de cerrar COPAYNI-57, que es donde habría entrado, así que durante un tiempo no estuvo implementada: al cerrar la junta se pagaba toda devolución con `paid` y `refund`, sin mirar la deuda. Esto la implementa, y es lo que COPAYNI-145 presupone para poder liberar una congelada a mano.
+
+**Dónde se decide:** al cerrar la junta, devolución por devolución (`CircleCycle.decideRefunds`), con el saldo de ese momento ya neto de condonaciones (COPAYNI-143) y quitas (COPAYNI-144). La deuda de quien se expulsó en esa misma corrida es la que la expulsión acaba de registrar.
+
+**Qué cambia en el ledger.** Congelar no es compensar: los montos no se tocan. De los tres asientos de una devolución, el cierre emite siempre los dos primeros y retiene el tercero:
+
+| Asiento       | De              | A               | Congelada | Liberada |
+| ------------- | --------------- | --------------- | --------- | -------- |
+| `refund_due`  | fondo           | `refunds_payable` | sí      | sí       |
+| `penalty`     | `refunds_payable` | fondo         | sí        | sí       |
+| `refund_paid` | `refunds_payable` | `external`    | **no**    | sí       |
+
+El fondo pierde lo mismo en los dos casos y se queda con la penalidad en los dos: lo que cambia es que el dinero espera en `refunds_payable`, con dueño y nombre, en vez de salir. Por eso el balance del fondo del ejemplo de §3.1 sigue cerrando en +600.
+
+**Cómo se libera.** Cobrar la deuda emite ese tercer asiento y paga, sin que nadie apruebe nada (`SettleMemberDebtUseCase`): la escritura de la deuda y la de la devolución van en la misma transacción, porque partirlas dejaría a alguien con la deuda saldada y el dinero retenido. La transferencia va después y es idempotente por (`circleId`, `userId`), y la clave del asiento, `refund_paid:<circleId>:<userId>`, es la misma que usaría el cierre: un reintento no paga dos veces. Liberarla **sin** cobrar la deuda es una excepción con motivo y doble aprobación, y va por COPAYNI-145.
+
+**Por qué una columna y no un estado derivado.** `circle_expulsions.refund_frozen_at` existe porque `refunded_at IS NULL` significaba dos cosas que la vista necesita separar: que la junta no cerró, o que cerró y la devolución quedó retenida. Derivarlo de la deuda tampoco sirve: la congelación se decide al cerrar y con el saldo de ese momento, y pagar la deuda después es justo lo que la libera; si el estado se recalculase, una deuda saldada borraría la prueba de que llegó a congelarse.
+
+**Dónde no alcanza.** Quien **ya cobró su pozo** no tiene devolución que congelar, y es justo quien deja la deuda grande. La opción X no protege en el escenario de mayor pérdida (pending-scope P6); eso se contiene con la retención del payout (COPAYNI-60) y el tope del pozo.
 
 ## Ejecuciones del ciclo mensual
 
