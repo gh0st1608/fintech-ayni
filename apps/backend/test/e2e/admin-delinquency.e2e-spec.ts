@@ -12,6 +12,22 @@ import { LocalDate } from '@src/shared/domain/value-objects/local-date';
 import { createTestApp } from '@test/support/create-test-app';
 import { seededPrice } from '@test/support/seed-membership-price';
 
+/** La forma del desglose que devuelve `GET /admin/v1/delinquency/debts/:id` (COPAYNI-142). */
+interface DebtDetailBody {
+  member: { name: string | null };
+  total: { amount: number; currency: string };
+  breakdown: {
+    overdue: { turn: number; label: string; dueOn: string; lateFee: unknown }[];
+    upcoming: { turn: number; lateFee: unknown }[];
+    overdueSubtotal: { amount: number };
+    upcomingSubtotal: { amount: number };
+    principal: { amount: number };
+    lateFee: { amount: number; currency: string };
+    retention: { amount: number };
+    total: { amount: number; currency: string };
+  } | null;
+}
+
 const TODAY = LocalDate.fromDate(new Date(), 'America/Lima').toString();
 const day = (offset: number): string => {
   const date = new Date(`${TODAY}T12:00:00Z`);
@@ -134,6 +150,160 @@ describe('API del back-office: mora', () => {
     const expelledIds = (expelled.items as { id: string }[]).map((item) => item.id);
     expect(expelledIds).toContain(expulsionId);
     expect(JSON.stringify(expelled)).not.toContain('@mail.com');
+  });
+
+  /**
+   * Una junta con un expulsado que **ya habia cobrado el pozo**: es el caso que R20 castiga con
+   * todas las cuotas restantes, y el unico en el que el desglose tiene dos secciones.
+   *
+   * Los importes no se escriben a mano: se derivan del mismo precio congelado que se siembra, tal
+   * y como los habria escrito `CircleCycle.expel()`. Si se fijaran a mano, la prueba pasaria con un
+   * desglose que cuadra contra un numero inventado y no contra el que guarda la aplicacion.
+   */
+  async function seedPaidOutDebt(
+    options: { position?: number; expelledTurn?: number; withMembership?: boolean } = {},
+  ): Promise<{ expulsionId: string; installments: number[] }> {
+    const { position = 1, expelledTurn = 3, withMembership = true } = options;
+    const circleId = randomUUID();
+    const ana = randomUUID();
+    await database.query(
+      `INSERT INTO users (id, email, status, first_name, last_name)
+       VALUES ($1, $2, 'active', 'Ana', 'Rojas')`,
+      [ana, `${ana}@mail.com`],
+    );
+    await database.query(
+      `INSERT INTO circles (id, payout_amount, currency, turns, starts_on, cycle_state)
+       VALUES ($1, 600000, 'PEN', 6, '2027-01-01', 'contributing')`,
+      [circleId],
+    );
+    const price = await seededPrice(app, { payout: 600_000, turns: 6, position });
+    const { installments, retention = 0 } = JSON.parse(price) as {
+      installments: number[];
+      retention?: number;
+    };
+    if (withMembership) {
+      await database.query(
+        `INSERT INTO circle_memberships
+           (id, circle_id, user_id, position, idempotency_key, expelled_at, price)
+         VALUES ($1, $2, $3, $4, $5, now(), $6)`,
+        [randomUUID(), circleId, ana, position, randomUUID(), price],
+      );
+    }
+    // Quien ya cobro debe los turnos que le quedaban; quien no, solo la cuota impaga.
+    const alreadyPaidOut = position <= expelledTurn - 1;
+    const owedTurns = alreadyPaidOut
+      ? installments.slice(expelledTurn - 1)
+      : [installments[expelledTurn - 1]!];
+    const owed = owedTurns.reduce((total, amount) => total + amount, 0);
+    const applied = alreadyPaidOut ? Math.min(retention, owed) : 0;
+    const lateFee = 5000;
+    const expulsionId = randomUUID();
+    const dueOn = `2027-0${expelledTurn}-01`;
+    await database.query(
+      `INSERT INTO circle_expulsions (id, circle_id, user_id, position, period, expelled_on,
+         overdue_amount, late_fee_amount, currency)
+       VALUES ($1, $2, $3, $4, $5::date, ($5::date + 4), $6, $7, 'PEN')`,
+      [expulsionId, circleId, ana, position, dueOn, owed - applied, lateFee],
+    );
+    return { expulsionId, installments };
+  }
+
+  it('desglosa la deuda en vencidas y futuras, y los subtotales suman el total (COPAYNI-142)', async () => {
+    const { expulsionId, installments } = await seedPaidOutDebt();
+    const finance = await staff(['finance']);
+
+    const detail = (
+      await http()
+        .get(`/admin/v1/delinquency/debts/${expulsionId}`)
+        .set('Authorization', `Bearer ${finance}`)
+        .expect(200)
+    ).body.data as DebtDetailBody;
+
+    expect(detail.member.name).toBe('Ana R.');
+    const breakdown = detail.breakdown!;
+    // Una vencida (el turno 3, el que causo la expulsion) y tres que todavia no vencian.
+    expect(breakdown.overdue.map(({ turn }) => turn)).toEqual([3]);
+    expect(breakdown.upcoming.map(({ turn }) => turn)).toEqual([4, 5, 6]);
+    // Identificada por su turno y su dia, no por su mes (COPAYNI-118).
+    expect(breakdown.overdue[0]!.label).toBe('Mes 3 · 2027-03-01');
+    expect(breakdown.overdue[0]!.dueOn).toBe('2027-03-01');
+    // El capital y el cargo, por separado.
+    expect(breakdown.overdue[0]!.lateFee).toEqual({ amount: 5000, currency: 'PEN' });
+    expect(breakdown.upcoming.every(({ lateFee }) => lateFee === null)).toBe(true);
+    expect(breakdown.lateFee).toEqual({ amount: 5000, currency: 'PEN' });
+    // Los subtotales suman el total que ya mostraba la lista, sin redondeos intermedios.
+    expect(breakdown.overdueSubtotal.amount).toBe(installments[2]);
+    expect(breakdown.upcomingSubtotal.amount).toBe(
+      installments.slice(3).reduce((total, amount) => total + amount, 0),
+    );
+    expect(breakdown.principal.amount + breakdown.lateFee.amount).toBe(breakdown.total.amount);
+    expect(breakdown.total).toEqual(detail.total);
+    expect(
+      breakdown.overdueSubtotal.amount +
+        breakdown.upcomingSubtotal.amount -
+        breakdown.retention.amount,
+    ).toBe(breakdown.principal.amount);
+  });
+
+  it('a quien fue expulsado antes de su turno no le cobra las cuotas que faltaban', async () => {
+    // El mismo molde, pero con el turno 6: se la expulsa por la cuota del turno 3 sin haber
+    // cobrado, asi que su deuda es esa cuota y nada mas. Es lo contrario de R20, y es lo correcto:
+    // lo pagado se le devuelve al cerrar la junta.
+    const { expulsionId, installments } = await seedPaidOutDebt({ position: 6, expelledTurn: 3 });
+    const operations = await staff(['operations']);
+
+    const detail = (
+      await http()
+        .get(`/admin/v1/delinquency/debts/${expulsionId}`)
+        .set('Authorization', `Bearer ${operations}`)
+        .expect(200)
+    ).body.data as DebtDetailBody;
+
+    expect(detail.breakdown).not.toBeNull();
+    const breakdown = detail.breakdown!;
+    expect(breakdown.overdue.map(({ turn }) => turn)).toEqual([3]);
+    expect(breakdown.upcoming).toEqual([]);
+    expect(breakdown.overdueSubtotal.amount).toBe(installments[2]);
+    // Sin pozo cobrado no hay retencion que descontar.
+    expect(breakdown.retention.amount).toBe(0);
+    expect(breakdown.total).toEqual(detail.total);
+  });
+
+  it('sin membresia que leer entrega el total y no inventa un desglose', async () => {
+    // `circle_memberships.price` es NOT NULL desde COPAYNI-131, asi que toda membresia tiene su
+    // precio congelado; lo que si puede faltar es la membresia. Antes que un desglose que no suma,
+    // ninguno: el total es el dato autoritativo y operaciones negocia sobre el.
+    const { expulsionId } = await seedPaidOutDebt({ withMembership: false });
+    const finance = await staff(['finance']);
+
+    const detail = (
+      await http()
+        .get(`/admin/v1/delinquency/debts/${expulsionId}`)
+        .set('Authorization', `Bearer ${finance}`)
+        .expect(200)
+    ).body.data as DebtDetailBody;
+
+    expect(detail.breakdown).toBeNull();
+    expect(detail.total.amount).toBeGreaterThan(0);
+  });
+
+  it('el desglose tambien se restringe, y una deuda que no existe es 404', async () => {
+    const { expulsionId } = await seed();
+    const support = await staff(['support']);
+    const finance = await staff(['finance']);
+
+    await http()
+      .get(`/admin/v1/delinquency/debts/${expulsionId}`)
+      .set('Authorization', `Bearer ${support}`)
+      .expect(403);
+    await http()
+      .get(`/admin/v1/delinquency/debts/${randomUUID()}`)
+      .set('Authorization', `Bearer ${finance}`)
+      .expect(404);
+    await http()
+      .get('/admin/v1/delinquency/debts/no-es-uuid')
+      .set('Authorization', `Bearer ${finance}`)
+      .expect(400);
   });
 
   it('pagina y restringe a finanzas, operaciones y el admin general', async () => {

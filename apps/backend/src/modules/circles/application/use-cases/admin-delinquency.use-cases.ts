@@ -7,6 +7,13 @@ import {
 import { CLOCK, type ClockPort } from '../../../../shared/application/ports/clock.port';
 import { LocalDate } from '../../../../shared/domain/value-objects/local-date';
 import { type Money } from '../../../../shared/domain/value-objects/money';
+import { NotFoundError } from '../../../../shared/errors/app-error';
+import {
+  debtBreakdown,
+  expelledTurnOf,
+  type DebtBreakdown,
+} from '../../domain/services/debt-breakdown';
+import { Cadence } from '../../domain/value-objects/cadence';
 
 export const DELINQUENCY_QUERY = Symbol('DELINQUENCY_QUERY');
 /** Vistas de la mora (COPAYNI-94): quién está en gracia, expulsados, deudas y devoluciones. */
@@ -39,6 +46,46 @@ export interface DelinquencyPage {
   pending: Money[];
 }
 
+/**
+ * Una deuda tal y como está guardada, con los insumos para recomponerla (COPAYNI-142).
+ *
+ * `overdue` y `lateFee` son el dato autoritativo: es el total que la vista ya mostraba. Lo demás
+ * son los ingredientes congelados con los que `debtBreakdown` lo descompone.
+ */
+export interface StoredDebt {
+  id: string;
+  circleId: string;
+  member: { userId: string; name: string | null };
+  /** `YYYY-MM` de la cuota que causó la expulsión. */
+  period: string;
+  /** `YYYY-MM-DD`. */
+  expelledOn: string;
+  /** Turno del miembro: dice si ya había cobrado el pozo. */
+  position: number;
+  overdue: Money;
+  lateFee: Money;
+  settledAt: Date | null;
+  /** Cuotas del precio congelado; `null` solo si la expulsión no tiene membresía que leer. */
+  installments: Money[] | null;
+  retention: Money;
+  /** `YYYY-MM-DD` del arranque de la junta. */
+  startsOn: string;
+  cadence: string;
+  turns: number;
+}
+
+/** La deuda con su desglose, o sin él si no se pudo recomponer de forma que cuadre. */
+export interface DebtDetail {
+  id: string;
+  circleId: string;
+  member: { userId: string; name: string | null };
+  period: string;
+  expelledOn: string;
+  settledAt: Date | null;
+  total: Money;
+  breakdown: DebtBreakdown | null;
+}
+
 export interface DelinquencyQueryPort {
   list(filter: {
     view: DelinquencyView;
@@ -47,6 +94,8 @@ export interface DelinquencyQueryPort {
     limit: number;
     cursor: string | null;
   }): Promise<DelinquencyPage>;
+  /** Una deuda por el id de su expulsión, con los insumos del desglose. */
+  debt(expulsionId: string): Promise<StoredDebt | null>;
 }
 
 /**
@@ -75,4 +124,69 @@ export class ListDelinquencyUseCase {
       graceDays: delinquency.graceDays,
     });
   }
+}
+
+/**
+ * `GET /admin/v1/delinquency/debts/:expulsionId` (COPAYNI-142): de qué se compone una deuda.
+ *
+ * COPAYNI-94 muestra el total, que es un número que operaciones no puede defender en una
+ * conversación. Esta vista lo descompone en lo que ya había vencido y lo que todavía no, con el
+ * cargo por mora aparte del capital, para poder explicarlo y negociar el pago.
+ *
+ * El total **no cambia**: es el guardado. El desglose se recompone de los insumos congelados y
+ * solo se entrega si suma exactamente ese total; si no, se entrega el total sin desglose antes que
+ * un desglose que invite a negociar sobre una cifra equivocada.
+ *
+ * El día de cobro sale de la configuración **vigente** (`dueDay`): las fechas del cronograma se
+ * recomponen con la de hoy. Si se publicara otra, las fechas podrían moverse un día; los importes
+ * no, y son los que la comprobación de cuadre protege.
+ */
+@Injectable()
+export class GetDebtDetailUseCase {
+  constructor(
+    @Inject(DELINQUENCY_QUERY) private readonly query: DelinquencyQueryPort,
+    @Inject(CYCLE_SETTINGS_RESOLVER) private readonly settings: CycleSettingsResolverPort,
+  ) {}
+
+  async execute(expulsionId: string): Promise<DebtDetail> {
+    const debt = await this.query.debt(expulsionId);
+    if (!debt) throw new NotFoundError('No existe esa deuda', 'DEBT_NOT_FOUND');
+    const { dueDay } = await this.settings.current();
+    return {
+      id: debt.id,
+      circleId: debt.circleId,
+      member: debt.member,
+      period: debt.period,
+      expelledOn: debt.expelledOn,
+      settledAt: debt.settledAt,
+      total: debt.overdue.add(debt.lateFee),
+      breakdown: breakdownOf(debt, dueDay),
+    };
+  }
+}
+
+/** Recompone el desglose, o `null` si no hay precio que leer o la suma no cuadra. */
+function breakdownOf(debt: StoredDebt, dueDay: number): DebtBreakdown | null {
+  if (!debt.installments) return null;
+  const schedule = {
+    startsOn: LocalDate.parse(debt.startsOn),
+    cadence: Cadence.parse(debt.cadence),
+    turns: debt.turns,
+    dueDay,
+  };
+  const expelledOn = LocalDate.parse(debt.expelledOn);
+  const expelledTurn = expelledTurnOf({ ...schedule, period: debt.period, expelledOn });
+  if (expelledTurn === null) return null;
+  return debtBreakdown(
+    {
+      ...schedule,
+      installments: debt.installments,
+      retention: debt.retention,
+      position: debt.position,
+      expelledTurn,
+      expelledOn,
+      lateFee: debt.lateFee,
+    },
+    debt.overdue.add(debt.lateFee),
+  );
 }

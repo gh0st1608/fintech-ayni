@@ -58,6 +58,7 @@ import { SqlDelinquencyQuery } from './infrastructure/persistence/typeorm/sql-de
 import { AdminDelinquencyController } from './presentation/http/controllers/admin-delinquency.controller';
 import {
   DELINQUENCY_QUERY,
+  GetDebtDetailUseCase,
   ListDelinquencyUseCase,
 } from './application/use-cases/admin-delinquency.use-cases';
 import { SqlReceiptDetails } from './infrastructure/persistence/typeorm/sql-receipt-details';
@@ -294,6 +295,8 @@ import { MyCirclesController } from './presentation/http/controllers/my-circles.
     GetGuaranteeFundUseCase,
     { provide: ADMIN_FINANCE_QUERY, useClass: SqlAdminFinanceQuery },
     ListDelinquencyUseCase,
+    // El desglose de la deuda que operaciones explica a la persona (COPAYNI-142).
+    GetDebtDetailUseCase,
     { provide: DELINQUENCY_QUERY, useClass: SqlDelinquencyQuery },
     // Ejecuciones del ciclo mensual: las guarda la tarea diaria y las lee el back-office.
     { provide: CYCLE_RUNS, useClass: SqlCycleRuns },

@@ -12,6 +12,7 @@ import {
   GetHomeContentUseCase,
   SaveHomeContentUseCase,
   RemoveHomeContentUseCase,
+  GetDebtDetailUseCase,
   ListDelinquencyUseCase,
   SaveHelpUseCase,
   ProposeFundMovementUseCase,
@@ -130,6 +131,7 @@ export interface AppContainer {
     proposeMovement: ProposeFundMovementUseCase;
     decide: DecideApprovalUseCase;
     delinquency: ListDelinquencyUseCase;
+    debt: GetDebtDetailUseCase;
   };
 }
 
@@ -210,6 +212,7 @@ export function createContainer(adapters: ContainerAdapters): AppContainer {
       proposeMovement: new ProposeFundMovementUseCase(adapters.finance),
       decide: new DecideApprovalUseCase(adapters.finance),
       delinquency: new ListDelinquencyUseCase(adapters.finance),
+      debt: new GetDebtDetailUseCase(adapters.finance),
     },
   };
 }

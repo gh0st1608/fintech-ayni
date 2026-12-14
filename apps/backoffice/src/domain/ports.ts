@@ -29,7 +29,7 @@ import type { CycleRunsPage } from './circles/CycleRun';
 import type { PayoutAccount, PayoutAccountForm, PayoutAccounts } from './payouts/PayoutAccount';
 import type { HelpContent, HelpInput, HelpLanguage } from './help/Help';
 import type { ContentInput, ContentItem, ContentKind, HomeContent } from './content/HomeContent';
-import type { DelinquencyPage, DelinquencyView } from './finance/Delinquency';
+import type { DebtDetail, DelinquencyPage, DelinquencyView } from './finance/Delinquency';
 import type {
   Approval,
   ApprovalsPage,
@@ -141,6 +141,8 @@ export interface FinanceRepositoryPort {
   reject(approvalId: string, reason: string): Promise<Approval>;
   /** Mora, solo lectura (COPAYNI-94). */
   delinquency(filter: DelinquencyFilter, signal?: AbortSignal): Promise<DelinquencyPage>;
+  /** De qué se compone una deuda (COPAYNI-142), por el id de su expulsión. */
+  debt(expulsionId: string, signal?: AbortSignal): Promise<DebtDetail>;
 }
 
 export interface DelinquencyFilter extends PageFilter {

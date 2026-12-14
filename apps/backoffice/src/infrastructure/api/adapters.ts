@@ -34,7 +34,7 @@ import type {
   DelinquencyFilter,
   HomeContentRepositoryPort,
 } from '@/domain/ports';
-import type { DelinquencyPage } from '@/domain/finance/Delinquency';
+import type { DebtDetail, DelinquencyPage } from '@/domain/finance/Delinquency';
 import type { HelpContent, HelpInput, HelpLanguage } from '@/domain/help/Help';
 import type {
   ContentInput,
@@ -94,6 +94,7 @@ import {
   contentItemResponseSchema,
   helpContentSchema,
   homeContentSchema,
+  debtDetailSchema,
   delinquencyPageSchema,
 } from './schemas';
 
@@ -344,6 +345,13 @@ export class FinanceApiRepository implements FinanceRepositoryPort {
   delinquency(filter: DelinquencyFilter, signal?: AbortSignal): Promise<DelinquencyPage> {
     return this.http.get(`/admin/v1/delinquency${pageQuery(filter, { view: filter.view })}`, {
       schema: delinquencyPageSchema,
+      signal,
+    });
+  }
+
+  debt(expulsionId: string, signal?: AbortSignal): Promise<DebtDetail> {
+    return this.http.get(`/admin/v1/delinquency/debts/${encodeURIComponent(expulsionId)}`, {
+      schema: debtDetailSchema,
       signal,
     });
   }
