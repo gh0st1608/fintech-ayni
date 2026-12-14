@@ -1,16 +1,23 @@
 import {
+  Body,
   Controller,
   Get,
+  HttpCode,
+  HttpStatus,
   Inject,
   Param,
   ParseUUIDPipe,
+  Post,
   Query,
+  Req,
   UseGuards,
   VERSION_NEUTRAL,
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
+  ApiConflictResponse,
+  ApiCreatedResponse,
   ApiForbiddenResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
@@ -26,6 +33,8 @@ import { type StaffRole } from '../../../../../shared/application/ports/staff-au
 import { ValidationError } from '../../../../../shared/errors/app-error';
 import { Public } from '../../../../../shared/presentation/decorators/public.decorator';
 import { RequireStaff, StaffGuard } from '../../../../../shared/presentation/guards/staff.guard';
+import { type AppRequest } from '../../../../../shared/presentation/http/app-request';
+import { StaffAudited } from '../../../../../shared/presentation/interceptors/staff-audit.interceptor';
 import {
   DELINQUENCY_VIEWS,
   type DebtDetail,
@@ -34,12 +43,44 @@ import {
   GetDebtDetailUseCase,
   ListDelinquencyUseCase,
 } from '../../../application/use-cases/admin-delinquency.use-cases';
+import {
+  DecideLateFeeWaiverUseCase,
+  ListLateFeeWaiverProposalsUseCase,
+  ProposeLateFeeWaiverUseCase,
+} from '../../../application/use-cases/late-fee-waivers.use-cases';
 import { type DebtInstallment } from '../../../domain/services/debt-breakdown';
+import { type StaffActor } from '../../../domain/staff-approval';
 import { MoneyResponse } from '../dto/join-config.response';
+import {
+  LateFeeWaiverProposalResponse,
+  LateFeeWaiverProposalsQuery,
+  LateFeeWaiverProposalsResponse,
+  LateFeeWaiverResponse,
+  ProposeLateFeeWaiverRequest,
+  RejectLateFeeWaiverRequest,
+} from '../dto/late-fee-waivers.dto';
 
 /** Quién sigue la mora: finanzas cobra y operaciones atiende (docs/backoffice-plan.md §5). */
 const DELINQUENCY_READERS: readonly StaffRole[] = ['finance', 'operations', 'super_admin'];
+/**
+ * Quién condona el cargo por mora (COPAYNI-143). Operaciones **no** está: atiende el caso y ve la
+ * mora, pero quien excepciona una regla de dinero es finanzas. Los mismos roles proponen y
+ * deciden, nunca la misma persona, como en el fondo (BO6 sigue sin cerrarse).
+ */
+const WAIVER_OPERATORS: readonly StaffRole[] = ['finance', 'super_admin'];
 const DEFAULT_PAGE_SIZE = 25;
+
+/** El id de la expulsión siempre es un uuid; el error es de validación, no un 400 genérico. */
+const expulsionIdPipe = (): ParseUUIDPipe =>
+  new ParseUUIDPipe({
+    exceptionFactory: () =>
+      new ValidationError('El expulsionId debe ser un UUID', { expulsionId: 'invalid' }),
+  });
+
+const actorOf = (request: AppRequest): StaffActor => ({
+  staffId: request.staff!.staffId,
+  email: request.staff!.email ?? null,
+});
 
 export class DelinquencyQuery {
   @ApiProperty({ enum: DELINQUENCY_VIEWS })
@@ -91,6 +132,13 @@ export class DelinquencyItemResponse {
   @ApiProperty({ type: MoneyResponse, nullable: true })
   lateFee!: MoneyResponse | null;
 
+  @ApiProperty({
+    type: MoneyResponse,
+    nullable: true,
+    description: 'Cargo condonado (COPAYNI-143); ya descontado de pending, no de lateFee',
+  })
+  waived!: MoneyResponse | null;
+
   @ApiProperty({ type: String, format: 'date-time', nullable: true })
   settledAt!: string | null;
 
@@ -106,6 +154,7 @@ export class DelinquencyItemResponse {
       date: item.date,
       amount: MoneyResponse.from(item.amount),
       lateFee: item.lateFee ? MoneyResponse.from(item.lateFee) : null,
+      waived: item.waived ? MoneyResponse.from(item.waived) : null,
       settledAt: item.settledAt?.toISOString() ?? null,
       graceEndsOn: item.graceEndsOn,
     };
@@ -119,7 +168,10 @@ export class DelinquencyResponse {
   @ApiProperty({ nullable: true })
   nextCursor!: string | null;
 
-  @ApiProperty({ type: [MoneyResponse], description: 'Pendiente (monto más cargo) por moneda' })
+  @ApiProperty({
+    type: [MoneyResponse],
+    description: 'Pendiente por moneda: monto más cargo, menos lo condonado',
+  })
   pending!: MoneyResponse[];
 }
 
@@ -203,11 +255,26 @@ export class DebtDetailResponse {
   total!: MoneyResponse;
 
   @ApiProperty({
+    type: MoneyResponse,
+    description: 'El cargo aplicado, que es el techo de una condonación',
+  })
+  lateFee!: MoneyResponse;
+
+  @ApiProperty({
     type: DebtBreakdownResponse,
     nullable: true,
     description: 'null si no se pudo recomponer de forma que sume el total',
   })
   breakdown!: DebtBreakdownResponse | null;
+
+  @ApiProperty({ type: MoneyResponse, description: 'Cargo condonado; cero si no hubo' })
+  waived!: MoneyResponse;
+
+  @ApiProperty({ type: MoneyResponse, description: 'total - waived: lo que queda por cobrar' })
+  outstanding!: MoneyResponse;
+
+  @ApiProperty({ type: [LateFeeWaiverResponse], description: 'De la más reciente' })
+  waivers!: LateFeeWaiverResponse[];
 
   static from(detail: DebtDetail): DebtDetailResponse {
     const { breakdown } = detail;
@@ -219,6 +286,7 @@ export class DebtDetailResponse {
       expelledOn: detail.expelledOn,
       settledAt: detail.settledAt?.toISOString() ?? null,
       total: MoneyResponse.from(detail.total),
+      lateFee: MoneyResponse.from(detail.lateFee),
       breakdown: breakdown && {
         overdue: breakdown.overdue.map((item) => DebtInstallmentResponse.from(item)),
         upcoming: breakdown.upcoming.map((item) => DebtInstallmentResponse.from(item)),
@@ -229,11 +297,19 @@ export class DebtDetailResponse {
         retention: MoneyResponse.from(breakdown.retention),
         total: MoneyResponse.from(breakdown.total),
       },
+      waived: MoneyResponse.from(detail.waived),
+      outstanding: MoneyResponse.from(detail.outstanding),
+      waivers: detail.waivers.map((waiver) => LateFeeWaiverResponse.from(waiver)),
     };
   }
 }
 
-/** Mora para el personal (COPAYNI-94): gracia, expulsiones, deudas y devoluciones. Solo lectura. */
+/**
+ * Mora para el personal (COPAYNI-94): gracia, expulsiones, deudas y devoluciones.
+ *
+ * Lo único que escribe es la condonación del cargo por mora (COPAYNI-143), y ni siquiera esa
+ * cambia nada por sí sola: deja una propuesta que otra persona tiene que aprobar.
+ */
 @ApiTags('admin')
 @ApiBearerAuth()
 @Public()
@@ -243,6 +319,10 @@ export class AdminDelinquencyController {
   constructor(
     @Inject(ListDelinquencyUseCase) private readonly list: ListDelinquencyUseCase,
     @Inject(GetDebtDetailUseCase) private readonly debt: GetDebtDetailUseCase,
+    @Inject(ProposeLateFeeWaiverUseCase) private readonly propose: ProposeLateFeeWaiverUseCase,
+    @Inject(ListLateFeeWaiverProposalsUseCase)
+    private readonly proposals: ListLateFeeWaiverProposalsUseCase,
+    @Inject(DecideLateFeeWaiverUseCase) private readonly decide: DecideLateFeeWaiverUseCase,
   ) {}
 
   @Get()
@@ -277,15 +357,138 @@ export class AdminDelinquencyController {
   @ApiForbiddenResponse({ description: 'El rol no ve la mora (FORBIDDEN)' })
   @ApiNotFoundResponse({ description: 'DEBT_NOT_FOUND' })
   async detail(
-    @Param(
-      'expulsionId',
-      new ParseUUIDPipe({
-        exceptionFactory: () =>
-          new ValidationError('El expulsionId debe ser un UUID', { expulsionId: 'invalid' }),
-      }),
-    )
-    expulsionId: string,
+    @Param('expulsionId', expulsionIdPipe()) expulsionId: string,
   ): Promise<DebtDetailResponse> {
     return DebtDetailResponse.from(await this.debt.execute(expulsionId));
+  }
+
+  /**
+   * Propone condonar el cargo por mora, entero o en parte (COPAYNI-143). **No cambia la deuda:**
+   * queda pendiente hasta que otra persona la apruebe con step-up.
+   */
+  @Post('debts/:expulsionId/late-fee-waivers')
+  @RequireStaff(WAIVER_OPERATORS)
+  @StaffAudited('delinquency.late_fee_waiver.propose', {
+    entity: 'circle_expulsion',
+    idParam: 'expulsionId',
+    bodyFields: ['amount', 'reasonCode', 'note'],
+  })
+  @ApiCreatedResponse({
+    type: LateFeeWaiverProposalResponse,
+    description: 'Envuelto. Queda pendiente: la deuda no cambia todavía',
+  })
+  @ApiBadRequestResponse({
+    description: 'amount o reasonCode inválidos, o amount mayor que el cargo (exceeds_late_fee)',
+  })
+  @ApiUnauthorizedResponse({ description: 'Sin token del personal o token inválido' })
+  @ApiForbiddenResponse({ description: 'El rol no condona cargos (FORBIDDEN)' })
+  @ApiNotFoundResponse({ description: 'DEBT_NOT_FOUND' })
+  @ApiConflictResponse({
+    description: 'DEBT_ALREADY_SETTLED o WAIVER_PROPOSAL_PENDING: ya hay una esperando decisión',
+  })
+  async proposeWaiver(
+    @Param('expulsionId', expulsionIdPipe()) expulsionId: string,
+    @Body() body: ProposeLateFeeWaiverRequest,
+    @Req() request: AppRequest,
+  ): Promise<LateFeeWaiverProposalResponse> {
+    return LateFeeWaiverProposalResponse.from(
+      await this.propose.execute({
+        expulsionId,
+        amount: body.amount,
+        reasonCode: body.reasonCode,
+        note: body.note,
+        staff: actorOf(request),
+      }),
+    );
+  }
+
+  /** Las propuestas de condonación, de la más reciente. Comparten riel, no bandeja. */
+  @Get('late-fee-waivers')
+  @RequireStaff(DELINQUENCY_READERS)
+  @ApiOkResponse({
+    type: LateFeeWaiverProposalsResponse,
+    description: 'Envuelto. De la más reciente',
+  })
+  @ApiBadRequestResponse({ description: 'status, limit o cursor inválidos' })
+  @ApiUnauthorizedResponse({ description: 'Sin token del personal o token inválido' })
+  @ApiForbiddenResponse({ description: 'El rol no ve la mora (FORBIDDEN)' })
+  async listWaivers(
+    @Query() query: LateFeeWaiverProposalsQuery,
+  ): Promise<LateFeeWaiverProposalsResponse> {
+    const page = await this.proposals.execute({
+      status: query.status,
+      limit: query.limit ?? DEFAULT_PAGE_SIZE,
+      cursor: query.cursor ?? null,
+    });
+    return {
+      items: page.items.map((approval) => LateFeeWaiverProposalResponse.from(approval)),
+      nextCursor: page.nextCursor,
+    };
+  }
+
+  /**
+   * Aprueba la condonación: aquí es donde la deuda baja. Exige step-up por ser acción crítica, y
+   * nunca puede aprobarla quien la propuso.
+   */
+  @Post('late-fee-waivers/:approvalId/approve')
+  @HttpCode(HttpStatus.OK)
+  @RequireStaff(WAIVER_OPERATORS, { stepUp: true })
+  @StaffAudited('delinquency.late_fee_waiver.approve', {
+    entity: 'staff_approval',
+    idParam: 'approvalId',
+  })
+  @ApiOkResponse({
+    type: LateFeeWaiverProposalResponse,
+    description: 'Envuelto. La condonación queda registrada y la deuda baja en ese importe',
+  })
+  @ApiUnauthorizedResponse({ description: 'Sin token del personal o sin autenticación reciente' })
+  @ApiForbiddenResponse({
+    description:
+      'El rol no condona cargos (FORBIDDEN) o es tu propia propuesta' + ' (APPROVAL_SELF_DECISION)',
+  })
+  @ApiNotFoundResponse({ description: 'APPROVAL_NOT_FOUND o DEBT_NOT_FOUND' })
+  @ApiConflictResponse({ description: 'APPROVAL_NOT_PENDING o DEBT_ALREADY_SETTLED' })
+  async approveWaiver(
+    @Param('approvalId') approvalId: string,
+    @Req() request: AppRequest,
+  ): Promise<LateFeeWaiverProposalResponse> {
+    return LateFeeWaiverProposalResponse.from(
+      await this.decide.execute({
+        id: approvalId,
+        decision: 'approved',
+        reason: null,
+        staff: actorOf(request),
+      }),
+    );
+  }
+
+  /** Rechaza la condonación: el cargo se queda como está y la propuesta se cierra con su motivo. */
+  @Post('late-fee-waivers/:approvalId/reject')
+  @HttpCode(HttpStatus.OK)
+  @RequireStaff(WAIVER_OPERATORS)
+  @StaffAudited('delinquency.late_fee_waiver.reject', {
+    entity: 'staff_approval',
+    idParam: 'approvalId',
+    bodyFields: ['reason'],
+  })
+  @ApiOkResponse({ type: LateFeeWaiverProposalResponse, description: 'Envuelto. No se condona' })
+  @ApiBadRequestResponse({ description: 'Falta el motivo (VALIDATION_ERROR)' })
+  @ApiUnauthorizedResponse({ description: 'Sin token del personal o token inválido' })
+  @ApiForbiddenResponse({ description: 'FORBIDDEN o APPROVAL_SELF_DECISION' })
+  @ApiNotFoundResponse({ description: 'APPROVAL_NOT_FOUND' })
+  @ApiConflictResponse({ description: 'APPROVAL_NOT_PENDING' })
+  async rejectWaiver(
+    @Param('approvalId') approvalId: string,
+    @Body() body: RejectLateFeeWaiverRequest,
+    @Req() request: AppRequest,
+  ): Promise<LateFeeWaiverProposalResponse> {
+    return LateFeeWaiverProposalResponse.from(
+      await this.decide.execute({
+        id: approvalId,
+        decision: 'rejected',
+        reason: body.reason,
+        staff: actorOf(request),
+      }),
+    );
   }
 }

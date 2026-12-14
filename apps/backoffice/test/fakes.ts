@@ -28,6 +28,7 @@ import type {
   HelpRepositoryPort,
   HomeContentRepositoryPort,
   DelinquencyFilter,
+  LateFeeWaiverProposalsFilter,
   CycleRunsRepositoryPort,
   ParametersRepositoryPort,
 } from '@/domain/ports';
@@ -44,7 +45,13 @@ import type {
   ContentKind,
   HomeContent,
 } from '@/domain/content/HomeContent';
-import type { DebtDetail, DelinquencyPage } from '@/domain/finance/Delinquency';
+import type {
+  DebtDetail,
+  DelinquencyPage,
+  LateFeeWaiverInput,
+  LateFeeWaiverProposal,
+  LateFeeWaiverProposalsPage,
+} from '@/domain/finance/Delinquency';
 import { AppError } from '@/domain/shared/AppError';
 import type {
   BusinessParameter,
@@ -712,6 +719,86 @@ export class InMemoryFinance implements FinanceRepositoryPort {
   reject(approvalId: string, reason: string): Promise<Approval> {
     this.decisions.push({ approvalId, action: 'reject', reason });
     return this.settle(approvalId, 'rejected', reason);
+  }
+
+  /** Condonaciones del cargo por mora (COPAYNI-143). */
+  waiverItems: LateFeeWaiverProposal[] = [];
+  readonly waiverInputs: LateFeeWaiverInput[] = [];
+  readonly waiverDecisions: { proposalId: string; action: string; reason?: string }[] = [];
+
+  waiverProposals(filter: LateFeeWaiverProposalsFilter): Promise<LateFeeWaiverProposalsPage> {
+    return Promise.resolve(
+      structuredClone({
+        items: this.waiverItems.filter((item) => !filter.status || item.status === filter.status),
+        nextCursor: null,
+      }),
+    );
+  }
+
+  proposeLateFeeWaiver(input: LateFeeWaiverInput): Promise<LateFeeWaiverProposal> {
+    this.waiverInputs.push(input);
+    const proposal: LateFeeWaiverProposal = {
+      id: `00000000-0000-4000-e000-${String(this.waiverItems.length + 1).padStart(12, '0')}`,
+      waiver: {
+        expulsionId: input.expulsionId,
+        amount: { amount: input.amount, currency: 'PEN' },
+        reasonCode: input.reasonCode,
+        note: input.note,
+      },
+      status: 'pending',
+      proposedBy: this.proposer,
+      proposedAt: NOW,
+      expiresAt: new Date(NOW.getTime() + 72 * 3_600_000),
+      decidedBy: null,
+      decidedAt: null,
+      decisionReason: null,
+    };
+    this.waiverItems = [proposal, ...this.waiverItems];
+    return Promise.resolve(structuredClone(proposal));
+  }
+
+  private settleWaiver(id: string, status: 'approved' | 'rejected', reason: string | null) {
+    const found = this.waiverItems.find((item) => item.id === id);
+    if (!found) return Promise.reject(new AppError('not_found', 'No existe', 'APPROVAL_NOT_FOUND'));
+    Object.assign(found, {
+      status,
+      decidedBy: { staffId: 'dev:luis@ayni.local', email: 'luis@ayni.local' },
+      decidedAt: NOW,
+      decisionReason: reason,
+    });
+    // Aprobar condona: la deuda sembrada baja, como la bajaría el backend.
+    const detail = found.waiver && this.debts[found.waiver.expulsionId];
+    if (status === 'approved' && found.waiver && detail) {
+      const amount = found.waiver.amount;
+      detail.waived = { amount: detail.waived.amount + amount.amount, currency: amount.currency };
+      detail.outstanding = {
+        amount: detail.total.amount - detail.waived.amount,
+        currency: amount.currency,
+      };
+      detail.waivers = [
+        {
+          id: `w-${String(detail.waivers.length + 1)}`,
+          approvalId: found.id,
+          amount,
+          reasonCode: found.waiver.reasonCode,
+          note: found.waiver.note,
+          createdAt: NOW,
+          approvedBy: 'luis@ayni.local',
+        },
+        ...detail.waivers,
+      ];
+    }
+    return Promise.resolve(structuredClone(found));
+  }
+
+  approveLateFeeWaiver(proposalId: string): Promise<LateFeeWaiverProposal> {
+    this.waiverDecisions.push({ proposalId, action: 'approve' });
+    return this.settleWaiver(proposalId, 'approved', null);
+  }
+
+  rejectLateFeeWaiver(proposalId: string, reason: string): Promise<LateFeeWaiverProposal> {
+    this.waiverDecisions.push({ proposalId, action: 'reject', reason });
+    return this.settleWaiver(proposalId, 'rejected', reason);
   }
 }
 

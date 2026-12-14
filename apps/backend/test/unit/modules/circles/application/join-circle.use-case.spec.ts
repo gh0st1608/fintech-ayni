@@ -144,6 +144,7 @@ describe('JoinCircleUseCase', () => {
       circleId: `c-${overdue}`,
       overdue: Money.of(overdue, 'PEN'),
       lateFee: Money.of(lateFee, 'PEN'),
+      waived: Money.zero('PEN'),
     });
     const { circles, useCase, openDebts } = setup({}, [debt(33_000, 990), debt(10_000, 300)]);
 
@@ -164,6 +165,7 @@ describe('JoinCircleUseCase', () => {
     const first = await useCase.execute(NEW_CIRCLE);
     openDebts.push({
       circleId: 'otro',
+      waived: Money.zero('PEN'),
       overdue: Money.of(100, 'PEN'),
       lateFee: Money.of(3, 'PEN'),
     });
@@ -418,8 +420,18 @@ describe('JoinCircleUseCase', () => {
 
     it('con deudas en PEN y USD, informa el total en PEN redondeado hacia arriba', async () => {
       const { useCase } = setup({}, [
-        { circleId: 'c-pen', overdue: Money.of(10_000, 'PEN'), lateFee: Money.of(300, 'PEN') },
-        { circleId: 'c-usd', overdue: Money.of(1_001, 'USD'), lateFee: Money.of(0, 'USD') },
+        {
+          circleId: 'c-pen',
+          overdue: Money.of(10_000, 'PEN'),
+          lateFee: Money.of(300, 'PEN'),
+          waived: Money.zero('PEN'),
+        },
+        {
+          circleId: 'c-usd',
+          overdue: Money.of(1_001, 'USD'),
+          lateFee: Money.of(0, 'USD'),
+          waived: Money.zero('USD'),
+        },
       ]);
       // USD 10,01 = S/ 37,5375 → S/ 37,54; total S/ 103,00 + 37,54.
       await expect(useCase.execute(NEW_CIRCLE)).rejects.toMatchObject({
@@ -732,6 +744,7 @@ describe('JoinCircleUseCase', () => {
                   circleId: 'c-deuda',
                   overdue: Money.of(33_000, 'PEN'),
                   lateFee: Money.of(990, 'PEN'),
+                  waived: Money.zero('PEN'),
                 },
               ]),
             settle: () => Promise.resolve(null),

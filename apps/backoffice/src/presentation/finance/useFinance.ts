@@ -1,7 +1,8 @@
 import type { Cadence } from '@/domain/circles/Circle';
-import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import type { ApprovalStatus, FundMovementKind } from '@/domain/finance/Approval';
+import type { LateFeeWaiverProposal, WaiverReason } from '@/domain/finance/Delinquency';
 import type { InstallmentStatus } from '@/domain/finance/Finance';
 
 import { useContainer, useStaff } from '../providers/AppProviders';
@@ -95,6 +96,51 @@ export function useDecideApproval(approvalId: string) {
   return useMutation({
     mutationFn: (decision: { action: 'approve' } | { action: 'reject'; reason: string }) =>
       finance.decide.execute(staff, approvalId, decision),
+    onSuccess: refresh,
+  });
+}
+
+/**
+ * Las condonaciones del cargo por mora que esperan decisión (COPAYNI-143).
+ *
+ * Se piden todas en una sola consulta y se filtra por deuda en memoria: la bandeja nunca tiene
+ * muchas, y así abrir varios desgloses no dispara una petición por cada uno.
+ */
+export function usePendingWaivers(expulsionId: string) {
+  const { finance } = useContainer();
+  return useQuery({
+    queryKey: ['finance', 'delinquency', 'waivers', 'pending'],
+    queryFn: ({ signal }) =>
+      finance.waiverProposals.execute({ status: 'pending', limit: 100 }, signal),
+    select: (page): LateFeeWaiverProposal[] =>
+      page.items.filter((item) => item.waiver?.expulsionId === expulsionId),
+  });
+}
+
+/** Tras proponer o decidir una condonación se recargan la mora, el desglose y la bandeja. */
+function useRefreshDelinquency() {
+  const queryClient = useQueryClient();
+  return () => queryClient.invalidateQueries({ queryKey: ['finance', 'delinquency'] });
+}
+
+export function useProposeWaiver(expulsionId: string) {
+  const { finance } = useContainer();
+  const staff = useStaff();
+  const refresh = useRefreshDelinquency();
+  return useMutation({
+    mutationFn: (input: { amount: string; reasonCode: WaiverReason; note: string }) =>
+      finance.proposeWaiver.execute(staff, { expulsionId, ...input }),
+    onSuccess: refresh,
+  });
+}
+
+export function useDecideWaiver(proposalId: string) {
+  const { finance } = useContainer();
+  const staff = useStaff();
+  const refresh = useRefreshDelinquency();
+  return useMutation({
+    mutationFn: (decision: { action: 'approve' } | { action: 'reject'; reason: string }) =>
+      finance.decideWaiver.execute(staff, proposalId, decision),
     onSuccess: refresh,
   });
 }

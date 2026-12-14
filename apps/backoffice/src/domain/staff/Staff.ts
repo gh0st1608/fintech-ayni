@@ -24,6 +24,11 @@ export const PERMISSIONS = {
   'finance.operate': ['finance', 'super_admin'],
   /** La mora la siguen finanzas y operaciones (COPAYNI-94). */
   'delinquency.read': ['finance', 'operations', 'super_admin'],
+  /**
+   * Condonar el cargo por mora (COPAYNI-143). Operaciones atiende el caso y ve la mora, pero
+   * quien excepciona una regla de dinero es finanzas; nunca la misma persona propone y aprueba.
+   */
+  'delinquency.waive': ['finance', 'super_admin'],
   'users.support': ['support', 'operations', 'super_admin'],
   'users.reveal': ['operations', 'super_admin'],
   'payouts.read': ['support', 'operations', 'finance', 'super_admin'],

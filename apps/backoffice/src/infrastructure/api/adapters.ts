@@ -32,9 +32,16 @@ import type {
   ApprovalsFilter,
   HelpRepositoryPort,
   DelinquencyFilter,
+  LateFeeWaiverProposalsFilter,
   HomeContentRepositoryPort,
 } from '@/domain/ports';
-import type { DebtDetail, DelinquencyPage } from '@/domain/finance/Delinquency';
+import type {
+  DebtDetail,
+  DelinquencyPage,
+  LateFeeWaiverInput,
+  LateFeeWaiverProposal,
+  LateFeeWaiverProposalsPage,
+} from '@/domain/finance/Delinquency';
 import type { HelpContent, HelpInput, HelpLanguage } from '@/domain/help/Help';
 import type {
   ContentInput,
@@ -96,6 +103,8 @@ import {
   homeContentSchema,
   debtDetailSchema,
   delinquencyPageSchema,
+  lateFeeWaiverProposalSchema,
+  lateFeeWaiverProposalsPageSchema,
 } from './schemas';
 
 /**
@@ -353,6 +362,41 @@ export class FinanceApiRepository implements FinanceRepositoryPort {
     return this.http.get(`/admin/v1/delinquency/debts/${encodeURIComponent(expulsionId)}`, {
       schema: debtDetailSchema,
       signal,
+    });
+  }
+
+  waiverProposals(
+    filter: LateFeeWaiverProposalsFilter,
+    signal?: AbortSignal,
+  ): Promise<LateFeeWaiverProposalsPage> {
+    const query = pageQuery(filter, { status: filter.status });
+    return this.http.get(`/admin/v1/delinquency/late-fee-waivers${query}`, {
+      schema: lateFeeWaiverProposalsPageSchema,
+      signal,
+    });
+  }
+
+  proposeLateFeeWaiver({
+    expulsionId,
+    ...body
+  }: LateFeeWaiverInput): Promise<LateFeeWaiverProposal> {
+    const path = `/admin/v1/delinquency/debts/${encodeURIComponent(expulsionId)}/late-fee-waivers`;
+    return this.http.post(path, { schema: lateFeeWaiverProposalSchema, body });
+  }
+
+  approveLateFeeWaiver(proposalId: string): Promise<LateFeeWaiverProposal> {
+    const id = encodeURIComponent(proposalId);
+    return this.http.post(`/admin/v1/delinquency/late-fee-waivers/${id}/approve`, {
+      schema: lateFeeWaiverProposalSchema,
+      body: {},
+    });
+  }
+
+  rejectLateFeeWaiver(proposalId: string, reason: string): Promise<LateFeeWaiverProposal> {
+    const id = encodeURIComponent(proposalId);
+    return this.http.post(`/admin/v1/delinquency/late-fee-waivers/${id}/reject`, {
+      schema: lateFeeWaiverProposalSchema,
+      body: { reason },
     });
   }
 

@@ -55,6 +55,13 @@ import {
 } from './application/use-cases/fund-approvals.use-cases';
 import { SqlStaffApprovals } from './infrastructure/persistence/typeorm/sql-staff-approvals';
 import { SqlDelinquencyQuery } from './infrastructure/persistence/typeorm/sql-delinquency.query';
+import { SqlDelinquencyWaivers } from './infrastructure/persistence/typeorm/sql-delinquency-waivers';
+import { DELINQUENCY_WAIVERS } from './application/ports/delinquency-waivers.port';
+import {
+  DecideLateFeeWaiverUseCase,
+  ListLateFeeWaiverProposalsUseCase,
+  ProposeLateFeeWaiverUseCase,
+} from './application/use-cases/late-fee-waivers.use-cases';
 import { AdminDelinquencyController } from './presentation/http/controllers/admin-delinquency.controller';
 import {
   DELINQUENCY_QUERY,
@@ -298,6 +305,11 @@ import { MyCirclesController } from './presentation/http/controllers/my-circles.
     // El desglose de la deuda que operaciones explica a la persona (COPAYNI-142).
     GetDebtDetailUseCase,
     { provide: DELINQUENCY_QUERY, useClass: SqlDelinquencyQuery },
+    // Condonar el cargo por mora con motivo y doble aprobación (COPAYNI-143).
+    ProposeLateFeeWaiverUseCase,
+    ListLateFeeWaiverProposalsUseCase,
+    DecideLateFeeWaiverUseCase,
+    { provide: DELINQUENCY_WAIVERS, useClass: SqlDelinquencyWaivers },
     // Ejecuciones del ciclo mensual: las guarda la tarea diaria y las lee el back-office.
     { provide: CYCLE_RUNS, useClass: SqlCycleRuns },
     // Regla de confianza por tipo de turno (COPAYNI-60, valores propuestos de R18).

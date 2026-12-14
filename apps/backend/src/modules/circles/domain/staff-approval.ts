@@ -1,4 +1,5 @@
 import { ConflictError, ForbiddenError } from '../../../shared/errors/app-error';
+import { type LateFeeWaiverProposal } from './services/late-fee-waiver';
 
 /**
  * Doble aprobación ("4-eyes") de lo que mueve dinero (COPAYNI-73). Una persona del personal
@@ -13,6 +14,8 @@ export const APPROVAL_ACTIONS = [
   'guarantee_fund.movement',
   /** Publicar una versión de un parámetro de negocio (COPAYNI-137). */
   'business_parameter.version',
+  /** Condonar o reducir el cargo por mora de una cuota vencida (COPAYNI-143). */
+  'delinquency.late_fee_waiver',
 ] as const;
 export type ApprovalAction = (typeof APPROVAL_ACTIONS)[number];
 
@@ -42,7 +45,8 @@ export interface ParameterVersionProposal {
 }
 
 /** Lo que una propuesta lleva, según su acción. */
-export type ApprovalPayload = FundMovementProposal | ParameterVersionProposal;
+export type ApprovalPayload =
+  FundMovementProposal | ParameterVersionProposal | LateFeeWaiverProposal;
 
 export interface StaffActor {
   staffId: string;
@@ -76,6 +80,11 @@ export const isParameterVersion = (
   approval: StaffApproval,
 ): approval is StaffApproval & { payload: ParameterVersionProposal } =>
   approval.action === 'business_parameter.version';
+
+export const isLateFeeWaiver = (
+  approval: StaffApproval,
+): approval is StaffApproval & { payload: LateFeeWaiverProposal } =>
+  approval.action === 'delinquency.late_fee_waiver';
 
 /** Una pendiente vencida se informa como `expired` aunque nadie la haya cerrado todavía. */
 export function effectiveStatus(approval: StaffApproval, now: Date): ApprovalStatus {

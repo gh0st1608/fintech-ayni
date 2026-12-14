@@ -175,16 +175,17 @@ Errores: `VALIDATION_ERROR` (400), `APPROVAL_SELF_DECISION` o `FORBIDDEN` (403),
 
 ## Mora
 
-COPAYNI-94. `GET /admin/v1/delinquency?view=grace|expelled|debts|refunds&limit=&cursor=`, de solo lectura, para `finance`, `operations` y `super_admin`. Responde `{ items, nextCursor, pending }`; `pending` suma lo pendiente (monto más cargo) por moneda en toda la vista.
+COPAYNI-94. `GET /admin/v1/delinquency?view=grace|expelled|debts|refunds&limit=&cursor=`, de lectura, para `finance`, `operations` y `super_admin`. Responde `{ items, nextCursor, pending }`; `pending` suma por moneda lo que queda por cobrar en toda la vista: monto más cargo, **menos lo condonado** (COPAYNI-143).
 
-| Vista      | Qué lista                                                                                | `amount`   | `lateFee`      | `settledAt`                |
-| ---------- | ---------------------------------------------------------------------------------------- | ---------- | -------------- | -------------------------- |
-| `grace`    | Cuotas vencidas sin pagar dentro de la gracia (`DELINQUENCY_GRACE_DAYS`), sin expulsados | La cuota   | `null`         | `null`; trae `graceEndsOn` |
-| `expelled` | Todas las expulsiones                                                                    | Lo vencido | Cargo por mora | Deuda saldada              |
-| `debts`    | Expulsiones con deuda (vencido más cargo mayor que cero)                                 | Lo vencido | Cargo por mora | Deuda saldada              |
-| `refunds`  | Expulsiones con cuotas a devolver (salieron antes de su turno)                           | A devolver | `null`         | Devolución pagada          |
+| Vista      | Qué lista                                                                                | `amount`   | `lateFee`      | `waived`      | `settledAt`                |
+| ---------- | ---------------------------------------------------------------------------------------- | ---------- | -------------- | ------------- | -------------------------- |
+| `grace`    | Cuotas vencidas sin pagar dentro de la gracia (`DELINQUENCY_GRACE_DAYS`), sin expulsados | La cuota   | `null`         | `null`        | `null`; trae `graceEndsOn` |
+| `expelled` | Todas las expulsiones                                                                    | Lo vencido | Cargo por mora | Lo condonado  | Deuda saldada              |
+| `debts`    | Expulsiones con deuda (vencido más cargo mayor que cero)                                 | Lo vencido | Cargo por mora | Lo condonado  | Deuda saldada              |
+| `refunds`  | Expulsiones con cuotas a devolver (salieron antes de su turno)                           | A devolver | `null`         | `null`        | Devolución pagada          |
 
 - Cada ítem trae `id` (cuota o expulsión), `circleId`, `member` (`userId` y el nombre enmascarado), `period` y `date` (vencimiento o expulsión).
+- `waived` **no** está descontado de `lateFee`: la fila sigue mostrando el cargo que la regla aplicó, y lo que viene neto es `pending`.
 - De lo más reciente a lo más antiguo; `limit` entre 1 y 100 (25 por defecto).
 - Back-office: sección "Mora" con las cuatro vistas y enlaces a la persona y a la junta.
 
@@ -192,7 +193,7 @@ COPAYNI-94. `GET /admin/v1/delinquency?view=grace|expelled|debts|refunds&limit=&
 
 `GET /admin/v1/delinquency/debts/:expulsionId`, mismos roles. El total que lista la vista `debts` es un número que operaciones no puede defender en una conversación: a la persona le parece que se le cobra por meses en los que ya no está en la junta. Esto lo descompone.
 
-Responde `{ id, circleId, member, period, expelledOn, settledAt, total, breakdown }`. **`total` es el guardado y no cambia**; `breakdown` solo lo descompone:
+Responde `{ id, circleId, member, period, expelledOn, settledAt, total, lateFee, breakdown, waived, outstanding, waivers }`. **`total` es el guardado y no cambia**; `breakdown` solo lo descompone:
 
 | Campo                                | Qué es                                                                      |
 | ------------------------------------ | --------------------------------------------------------------------------- |
@@ -212,7 +213,28 @@ Cada cuota de las dos listas trae `turn` (ordinal, **no** un mes), `label` («Me
 
 Las secciones se separan por la **fecha de la expulsión**, no por hoy: la deuda quedó fijada ese día, y medirlas contra hoy haría que «lo vencido» creciera solo con el calendario sin que nadie cobre nada.
 
+`lateFee` va además fuera del desglose: es el cargo **aplicado**, tal como está guardado, y hay que conocerlo aunque el desglose no se haya podido recomponer, porque es el techo de una condonación.
+
 Errores: `VALIDATION_ERROR` (400, `expulsionId` no es un UUID), `FORBIDDEN` (403), `DEBT_NOT_FOUND` (404).
+
+### Condonar el cargo por mora (COPAYNI-143)
+
+Cuando la pasarela falla un cobro por su cuenta, el cargo por mora se aplica igual. Esto lo excepciona, y es lo único que la pantalla de mora escribe.
+
+**No se edita el cargo: se registra la excepción.** El cargo original sigue intacto en `circle_expulsions`, y la condonación se guarda aparte, con su motivo, en `delinquency_waivers`. La diferencia importa en una auditoría: un revisor tiene que poder ver que la regla se aplicó y que alguien la excepcionó por un motivo, no un cero sin explicación en la fila de esa persona. Por eso el detalle devuelve las tres cosas: `lateFee` (lo que la regla aplicó), `waived` (lo condonado) y `outstanding` (`total - waived`, lo que queda por cobrar); `waivers[]` trae cada una con `amount`, `reasonCode`, `note`, `createdAt` y `approvedBy`.
+
+**No hay asiento de condonación en el ledger, y no es un olvido.** El ledger es de doble entrada y sus asientos suman cero entre dos cuentas reales; la deuda de un expulsado no está asentada —vive en `circle_expulsions` y solo su cobro genera un movimiento (`debt_recovered`)—, así que condonar un cargo que nunca se asentó no tiene contrapartida que abonar. Lo que sí cambia es **lo que entra al fondo al saldar**: se recupera `vencido + cargo − condonado`, porque asentar el cargo entero diría que entró un dinero que nadie cobró. La deuda que ve la persona en la app baja igual.
+
+- `POST /admin/v1/delinquency/debts/:expulsionId/late-fee-waivers` (`finance` y `super_admin`; operaciones ve la mora pero no excepciona reglas de dinero). Cuerpo: `amount` en unidades menores, `reasonCode` del catálogo cerrado —`gateway_failure`, `ayni_error`, `goodwill`, `legal_resolution`— y `note` opcional. **No cambia la deuda**: deja una propuesta pendiente en el mismo riel de `staff_approvals` que el fondo (COPAYNI-73).
+- `GET /admin/v1/delinquency/late-fee-waivers?status=&limit=&cursor=` (los mismos roles que leen la mora): las propuestas, de la más reciente. Filtra por acción, así que no mezcla con las del fondo ni con las de parámetros.
+- `POST /admin/v1/delinquency/late-fee-waivers/:approvalId/approve` **exige autenticación reciente** (step-up) y que decida otra persona. Aquí es donde la deuda baja.
+- `POST .../reject` con `reason`: el cargo se queda como está y el motivo queda en la auditoría.
+
+Reglas: lo condonado nunca supera el cargo aplicado **menos lo ya condonado** (dos condonaciones parciales no pueden sumar más que el cargo), solo se condona el cargo y nunca el capital —eso es una quita de deuda, que es otra historia—, y mientras una propuesta espera decisión no se abre otra sobre la misma deuda, porque cada una se comprueba contra lo aprobado y ninguna vería a la otra. El techo se comprueba al proponer **y** al aprobar: entre las dos cosas la deuda pudo saldarse o condonarse por otra vía, y entonces se niega la aprobación y la propuesta sigue pendiente, para que una persona decida si la cierra o la reescribe.
+
+**Idempotencia:** `delinquency_waivers.approval_id` es único. Una aprobación produce una condonación y solo una, así que dos personas aprobando a la vez no condonan dos veces, y si el registro falla la propuesta vuelve a pendiente: aprobada sin condonación sería una mentira en la auditoría.
+
+Errores: `VALIDATION_ERROR` (400, con `amount: exceeds_late_fee` y `available` para que la pantalla diga cuánto queda), `FORBIDDEN` (403, o `APPROVAL_SELF_DECISION` si la propuso la misma persona), `DEBT_NOT_FOUND` y `APPROVAL_NOT_FOUND` (404), `DEBT_ALREADY_SETTLED`, `WAIVER_PROPOSAL_PENDING` y `APPROVAL_NOT_PENDING` (409).
 
 ## Ejecuciones del ciclo mensual
 

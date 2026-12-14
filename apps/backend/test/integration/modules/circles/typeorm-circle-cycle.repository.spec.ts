@@ -258,7 +258,13 @@ describe('TypeOrmCircleCycleRepository', () => {
     expect(await count('circle_payouts', id)).toBe(1);
     expect(await count('circle_installments', id)).toBe(MONTHS + MONTHS - 1);
 
-    const debt = { circleId: id, overdue: installment, lateFee: installment.percentage(300) };
+    const debt = {
+      circleId: id,
+      overdue: installment,
+      lateFee: installment.percentage(300),
+      // Sin condonaciones del cargo (COPAYNI-143): la deuda es la que aplicó la regla.
+      waived: Money.zero('PEN'),
+    };
     await expect(debts.openDebtsOf(defaulter.userId)).resolves.toEqual([debt]);
     const list = (status: 'active' | 'finished') =>
       circles.listMemberships({ userId: defaulter.userId, status, limit: 5, cursor: null });

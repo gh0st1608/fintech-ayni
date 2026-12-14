@@ -3,7 +3,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { type Principal } from '../../../../shared/application/ports/access-token-verifier.port';
 import { type LocalDate } from '../../../../shared/domain/value-objects/local-date';
 import { type Money } from '../../../../shared/domain/value-objects/money';
-import { MEMBER_DEBTS, type MemberDebtsPort } from '../ports/member-debts.port';
+import { MEMBER_DEBTS, outstandingOf, type MemberDebtsPort } from '../ports/member-debts.port';
 import {
   type DueInstallment,
   PAYMENTS_QUERY,
@@ -44,7 +44,8 @@ export class GetPaymentSummaryUseCase {
       duePayments,
       totalDue: sum(duePayments.map(({ amount }) => amount)),
       nextDueOn: duePayments[0]?.dueOn ?? null,
-      debt: sum(debts.map(({ overdue, lateFee }) => overdue.add(lateFee))),
+      // Lo condonado no se le debe a nadie (COPAYNI-143): la persona ve lo que tiene que pagar.
+      debt: sum(debts.map((debt) => outstandingOf(debt))),
     };
   }
 }

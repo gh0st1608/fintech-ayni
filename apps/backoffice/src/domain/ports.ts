@@ -29,7 +29,14 @@ import type { CycleRunsPage } from './circles/CycleRun';
 import type { PayoutAccount, PayoutAccountForm, PayoutAccounts } from './payouts/PayoutAccount';
 import type { HelpContent, HelpInput, HelpLanguage } from './help/Help';
 import type { ContentInput, ContentItem, ContentKind, HomeContent } from './content/HomeContent';
-import type { DebtDetail, DelinquencyPage, DelinquencyView } from './finance/Delinquency';
+import type {
+  DebtDetail,
+  DelinquencyPage,
+  DelinquencyView,
+  LateFeeWaiverInput,
+  LateFeeWaiverProposal,
+  LateFeeWaiverProposalsPage,
+} from './finance/Delinquency';
 import type {
   Approval,
   ApprovalsPage,
@@ -143,6 +150,21 @@ export interface FinanceRepositoryPort {
   delinquency(filter: DelinquencyFilter, signal?: AbortSignal): Promise<DelinquencyPage>;
   /** De qué se compone una deuda (COPAYNI-142), por el id de su expulsión. */
   debt(expulsionId: string, signal?: AbortSignal): Promise<DebtDetail>;
+  /**
+   * Condonar el cargo por mora (COPAYNI-143). Proponer no cambia la deuda; la baja la aprobación
+   * de otra persona, que el backend exige con autenticación reciente.
+   */
+  waiverProposals(
+    filter: LateFeeWaiverProposalsFilter,
+    signal?: AbortSignal,
+  ): Promise<LateFeeWaiverProposalsPage>;
+  proposeLateFeeWaiver(input: LateFeeWaiverInput): Promise<LateFeeWaiverProposal>;
+  approveLateFeeWaiver(proposalId: string): Promise<LateFeeWaiverProposal>;
+  rejectLateFeeWaiver(proposalId: string, reason: string): Promise<LateFeeWaiverProposal>;
+}
+
+export interface LateFeeWaiverProposalsFilter extends PageFilter {
+  status?: ApprovalStatus;
 }
 
 export interface DelinquencyFilter extends PageFilter {

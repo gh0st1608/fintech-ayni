@@ -6,7 +6,7 @@ import {
 
 import { CLOCK, type ClockPort } from '../../../../shared/application/ports/clock.port';
 import { LocalDate } from '../../../../shared/domain/value-objects/local-date';
-import { type Money } from '../../../../shared/domain/value-objects/money';
+import { Money } from '../../../../shared/domain/value-objects/money';
 import { NotFoundError } from '../../../../shared/errors/app-error';
 import {
   debtBreakdown,
@@ -14,6 +14,11 @@ import {
   type DebtBreakdown,
 } from '../../domain/services/debt-breakdown';
 import { Cadence } from '../../domain/value-objects/cadence';
+import {
+  DELINQUENCY_WAIVERS,
+  type DelinquencyWaiver,
+  type DelinquencyWaiversPort,
+} from '../ports/delinquency-waivers.port';
 
 export const DELINQUENCY_QUERY = Symbol('DELINQUENCY_QUERY');
 /** Vistas de la mora (COPAYNI-94): quién está en gracia, expulsados, deudas y devoluciones. */
@@ -33,6 +38,13 @@ export interface DelinquencyItem {
   amount: Money;
   /** Cargo por mora de la deuda; `null` en las demás vistas. */
   lateFee: Money | null;
+  /**
+   * Cargo condonado con doble aprobación (COPAYNI-143); `null` donde no hay cargo que condonar.
+   *
+   * Va aparte y no descontado de `lateFee`: el cargo aplicado sigue siendo el que la regla aplicó,
+   * y lo condonado es una excepción con su motivo. Lo que ya viene neto es `pending`.
+   */
+  waived: Money | null;
   /** Cuándo se saldó la deuda o se pagó la devolución; `null` si sigue pendiente. */
   settledAt: Date | null;
   /** Último día de gracia (solo la vista de gracia). */
@@ -83,7 +95,19 @@ export interface DebtDetail {
   expelledOn: string;
   settledAt: Date | null;
   total: Money;
+  /**
+   * El cargo por mora **aplicado**, tal como está guardado. Va también fuera del desglose porque
+   * es el techo de una condonación (COPAYNI-143) y hay que conocerlo aunque el desglose no se
+   * haya podido recomponer.
+   */
+  lateFee: Money;
   breakdown: DebtBreakdown | null;
+  /** Lo condonado del cargo por mora, cero si no hubo condonaciones. */
+  waived: Money;
+  /** `total - waived`: lo que de verdad queda por cobrar. */
+  outstanding: Money;
+  /** Cada condonación con su motivo y su aprobador, de la más reciente. */
+  waivers: DelinquencyWaiver[];
 }
 
 export interface DelinquencyQueryPort {
@@ -137,6 +161,10 @@ export class ListDelinquencyUseCase {
  * solo se entrega si suma exactamente ese total; si no, se entrega el total sin desglose antes que
  * un desglose que invite a negociar sobre una cifra equivocada.
  *
+ * Lo condonado (COPAYNI-143) va aparte y no toca el total: el cargo que la regla aplicó se sigue
+ * viendo, cada condonación trae su motivo y su aprobador, y lo que queda por cobrar es
+ * `outstanding`. Un cero sin explicación en la fila de esa persona sería lo contrario de esto.
+ *
  * El día de cobro sale de la configuración **vigente** (`dueDay`): las fechas del cronograma se
  * recomponen con la de hoy. Si se publicara otra, las fechas podrían moverse un día; los importes
  * no, y son los que la comprobación de cuadre protege.
@@ -145,13 +173,24 @@ export class ListDelinquencyUseCase {
 export class GetDebtDetailUseCase {
   constructor(
     @Inject(DELINQUENCY_QUERY) private readonly query: DelinquencyQueryPort,
+    @Inject(DELINQUENCY_WAIVERS) private readonly waivers: DelinquencyWaiversPort,
     @Inject(CYCLE_SETTINGS_RESOLVER) private readonly settings: CycleSettingsResolverPort,
   ) {}
 
   async execute(expulsionId: string): Promise<DebtDetail> {
     const debt = await this.query.debt(expulsionId);
     if (!debt) throw new NotFoundError('No existe esa deuda', 'DEBT_NOT_FOUND');
-    const { dueDay } = await this.settings.current();
+    const [{ dueDay }, waivers] = await Promise.all([
+      this.settings.current(),
+      this.waivers.listFor(expulsionId),
+    ]);
+    const total = debt.overdue.add(debt.lateFee);
+    // Se suma de las filas en vez de preguntar el total aparte: así el importe y el detalle que lo
+    // explica salen de la misma lectura y no pueden discrepar.
+    const waived = waivers.reduce(
+      (sum, waiver) => sum.add(waiver.amount),
+      Money.zero(total.currency),
+    );
     return {
       id: debt.id,
       circleId: debt.circleId,
@@ -159,8 +198,12 @@ export class GetDebtDetailUseCase {
       period: debt.period,
       expelledOn: debt.expelledOn,
       settledAt: debt.settledAt,
-      total: debt.overdue.add(debt.lateFee),
+      total,
+      lateFee: debt.lateFee,
       breakdown: breakdownOf(debt, dueDay),
+      waived,
+      outstanding: total.subtract(waived),
+      waivers,
     };
   }
 }

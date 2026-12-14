@@ -24,6 +24,7 @@ import type {
   HelpRepositoryPort,
   HomeContentRepositoryPort,
   DelinquencyFilter,
+  LateFeeWaiverProposalsFilter,
 } from '@/domain/ports';
 import type {
   BusinessParameters,
@@ -31,7 +32,13 @@ import type {
   ParameterVersionEntry,
   ProposalStatus,
 } from '@/domain/parameters/BusinessParameter';
-import type { DebtDetail, DelinquencyPage } from '@/domain/finance/Delinquency';
+import type {
+  DebtDetail,
+  DelinquencyPage,
+  LateFeeWaiverProposal,
+  LateFeeWaiverProposalsPage,
+  WaiverReason,
+} from '@/domain/finance/Delinquency';
 import {
   type HelpContent,
   type HelpInput,
@@ -326,7 +333,12 @@ function cleanReason(reason: string): string {
 function assertCan(
   staff: StaffMember,
   permission:
-    'users.support' | 'users.reveal' | 'payouts.register' | 'finance.operate' | 'help.edit',
+    | 'users.support'
+    | 'users.reveal'
+    | 'payouts.register'
+    | 'finance.operate'
+    | 'delinquency.waive'
+    | 'help.edit',
 ): void {
   if (!can(staff, permission)) throw new AppError('forbidden', 'Tu rol no permite esta acción');
 }
@@ -516,6 +528,66 @@ export class GetDebtDetailUseCase {
 
   execute(expulsionId: string, signal?: AbortSignal): Promise<DebtDetail> {
     return this.finance.debt(expulsionId, signal);
+  }
+}
+
+/** Las propuestas de condonación del cargo por mora (COPAYNI-143). */
+export class ListLateFeeWaiverProposalsUseCase {
+  constructor(private readonly finance: FinanceRepositoryPort) {}
+
+  execute(
+    filter: LateFeeWaiverProposalsFilter,
+    signal?: AbortSignal,
+  ): Promise<LateFeeWaiverProposalsPage> {
+    return this.finance.waiverProposals(filter, signal);
+  }
+}
+
+/**
+ * Propone condonar el cargo por mora (COPAYNI-143). No cambia la deuda: deja una propuesta.
+ *
+ * El importe llega como lo escribe la persona («15.50») y se envía en unidades menores. El techo
+ * —no más que el cargo aplicado— lo comprueba el backend contra lo ya condonado, que es el único
+ * sitio donde ese dato está al día; aquí solo se ataja lo que no es un monto.
+ */
+export class ProposeLateFeeWaiverUseCase {
+  constructor(private readonly finance: FinanceRepositoryPort) {}
+
+  execute(
+    staff: StaffMember,
+    input: { expulsionId: string; amount: string; reasonCode: WaiverReason; note: string },
+  ): Promise<LateFeeWaiverProposal> {
+    assertCan(staff, 'delinquency.waive');
+    const amount = parseAmount(input.amount);
+    if (amount === null || amount <= 0) {
+      throw new AppError('validation', 'Escribe un importe válido, con hasta 2 decimales');
+    }
+    const note = input.note.trim();
+    if (note.length > MAX_REASON_LENGTH) {
+      throw new AppError('validation', `La nota admite hasta ${MAX_REASON_LENGTH} caracteres`);
+    }
+    return this.finance.proposeLateFeeWaiver({
+      expulsionId: input.expulsionId,
+      amount,
+      reasonCode: input.reasonCode,
+      note: note || null,
+    });
+  }
+}
+
+/** Aprueba o rechaza una condonación propuesta por otra persona. Rechazar exige motivo. */
+export class DecideLateFeeWaiverUseCase {
+  constructor(private readonly finance: FinanceRepositoryPort) {}
+
+  execute(
+    staff: StaffMember,
+    proposalId: string,
+    decision: { action: 'approve' } | { action: 'reject'; reason: string },
+  ): Promise<LateFeeWaiverProposal> {
+    assertCan(staff, 'delinquency.waive');
+    return decision.action === 'approve'
+      ? this.finance.approveLateFeeWaiver(proposalId)
+      : this.finance.rejectLateFeeWaiver(proposalId, cleanReason(decision.reason));
   }
 }
 

@@ -91,7 +91,12 @@ describe('GetPayoutEligibilityUseCase (COPAYNI-36)', () => {
         ...NO_DEBTS,
         openDebtsOf: () =>
           Promise.resolve([
-            { circleId: 'c-1', overdue: Money.of(1, 'PEN'), lateFee: Money.of(0, 'PEN') },
+            {
+              circleId: 'c-1',
+              overdue: Money.of(1, 'PEN'),
+              lateFee: Money.of(0, 'PEN'),
+              waived: Money.of(0, 'PEN'),
+            },
           ]),
       }),
     ).resolves.toBe('pending');
