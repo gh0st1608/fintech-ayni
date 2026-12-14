@@ -50,7 +50,9 @@ describe('GetPaymentSummaryUseCase (COPAYNI-35)', () => {
       {
         ...NO_DEBTS,
         openDebtsOf: () =>
-          Promise.resolve([{ circleId: 'c-9', overdue: pen(3_000), lateFee: pen(90) }]),
+          Promise.resolve([
+            { circleId: 'c-9', overdue: pen(3_000), lateFee: pen(90), waived: pen(0) },
+          ]),
       },
     ).execute({ userId: 'u-1' });
 
@@ -76,8 +78,22 @@ describe('GetPaymentSummaryUseCase (COPAYNI-35)', () => {
   it('solo con una deuda por impago también tiene pagos pendientes', async () => {
     const summary = await useCase([], {
       ...NO_DEBTS,
-      openDebtsOf: () => Promise.resolve([{ circleId: 'c-9', overdue: pen(10), lateFee: pen(1) }]),
+      openDebtsOf: () =>
+        Promise.resolve([{ circleId: 'c-9', overdue: pen(10), lateFee: pen(1), waived: pen(0) }]),
     }).execute({ userId: 'u-1' });
     expect(PaymentSummaryResponse.from(summary).hasDuePayments).toBe(true);
+  });
+
+  it('lo condonado del cargo por mora no se le debe a nadie', async () => {
+    // COPAYNI-143: el back-office sigue viendo el cargo aplicado; la persona ve lo que tiene
+    // que pagar, que es la deuda menos lo condonado.
+    const summary = await useCase([], {
+      ...NO_DEBTS,
+      openDebtsOf: () =>
+        Promise.resolve([
+          { circleId: 'c-9', overdue: pen(300_000), lateFee: pen(9_000), waived: pen(6_000) },
+        ]),
+    }).execute({ userId: 'u-1' });
+    expect(summary.debt).toEqual(pen(303_000));
   });
 });

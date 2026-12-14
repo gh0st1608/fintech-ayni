@@ -26,6 +26,14 @@ interface DebtDetailBody {
     retention: { amount: number };
     total: { amount: number; currency: string };
   } | null;
+  waived: { amount: number; currency: string };
+  outstanding: { amount: number; currency: string };
+  waivers: {
+    amount: { amount: number; currency: string };
+    reasonCode: string;
+    note: string | null;
+    approvedBy: string | null;
+  }[];
 }
 
 const TODAY = LocalDate.fromDate(new Date(), 'America/Lima').toString();
@@ -48,12 +56,14 @@ describe('API del back-office: mora', () => {
 
   afterAll(() => app.close());
 
+  async function session(roles: StaffRole[]): Promise<{ token: string; email: string }> {
+    const email = `${randomUUID()}@ayni.local`;
+    const response = await http().post('/admin/v1/dev/sessions').send({ email, roles }).expect(201);
+    return { token: response.body.data.accessToken as string, email };
+  }
+
   async function staff(roles: StaffRole[]): Promise<string> {
-    const response = await http()
-      .post('/admin/v1/dev/sessions')
-      .send({ email: `${randomUUID()}@ayni.local`, roles })
-      .expect(201);
-    return response.body.data.accessToken as string;
+    return (await session(roles)).token;
   }
 
   /** Una junta con una cuota en gracia (Rosa) y un expulsado con deuda y devolución (Luis). */
@@ -304,6 +314,174 @@ describe('API del back-office: mora', () => {
       .get('/admin/v1/delinquency/debts/no-es-uuid')
       .set('Authorization', `Bearer ${finance}`)
       .expect(400);
+  });
+
+  /**
+   * Condonar el cargo por mora (COPAYNI-143). El cargo original no se toca: se registra la
+   * excepción con su motivo y la deuda baja solo cuando otra persona la aprueba.
+   */
+  describe('condonación del cargo por mora', () => {
+    const detailOf = (token: string, expulsionId: string) =>
+      http()
+        .get(`/admin/v1/delinquency/debts/${expulsionId}`)
+        .set('Authorization', `Bearer ${token}`);
+    const propose = (token: string, expulsionId: string, body: Record<string, unknown>) =>
+      http()
+        .post(`/admin/v1/delinquency/debts/${expulsionId}/late-fee-waivers`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ reasonCode: 'gateway_failure', ...body });
+    const decide = (token: string, id: string, decision: 'approve' | 'reject', reason?: string) =>
+      http()
+        .post(`/admin/v1/delinquency/late-fee-waivers/${id}/${decision}`)
+        .set('Authorization', `Bearer ${token}`)
+        .send(reason ? { reason } : {});
+    const waiverRows = (expulsionId: string) =>
+      database.query<{ amount: string }[]>(
+        `SELECT amount::text AS amount FROM delinquency_waivers WHERE expulsion_id = $1`,
+        [expulsionId],
+      );
+
+    it('una persona propone, otra aprueba y recién entonces baja la deuda', async () => {
+      // Con el molde que sí cuadra, para poder comprobar que el desglose conserva el cargo entero.
+      const { expulsionId } = await seedPaidOutDebt();
+      const ana = await session(['finance']);
+      const luis = await session(['finance']);
+
+      const proposed = (
+        await propose(ana.token, expulsionId, {
+          amount: 3000,
+          note: 'La pasarela devolvió timeout',
+        }).expect(201)
+      ).body.data;
+      expect(proposed).toMatchObject({
+        status: 'pending',
+        waiver: {
+          expulsionId,
+          amount: { amount: 3000, currency: 'PEN' },
+          reasonCode: 'gateway_failure',
+          note: 'La pasarela devolvió timeout',
+        },
+        proposedBy: { email: ana.email },
+        decidedBy: null,
+      });
+      // Pendiente no condona: la deuda sigue entera.
+      expect(await waiverRows(expulsionId)).toHaveLength(0);
+      const before = (await detailOf(ana.token, expulsionId).expect(200)).body
+        .data as DebtDetailBody;
+      expect(before.waived.amount).toBe(0);
+      expect(before.outstanding).toEqual(before.total);
+
+      // Quien propuso no decide, ni siquiera con otro id si el correo es el mismo.
+      const self = await decide(ana.token, proposed.id, 'approve').expect(403);
+      expect(self.body.error.code).toBe('APPROVAL_SELF_DECISION');
+
+      const approved = (await decide(luis.token, proposed.id, 'approve').expect(200)).body.data;
+      expect(approved).toMatchObject({ status: 'approved', decidedBy: { email: luis.email } });
+      expect(await waiverRows(expulsionId)).toEqual([{ amount: '3000' }]);
+
+      const after = (await detailOf(ana.token, expulsionId).expect(200)).body
+        .data as DebtDetailBody;
+      // El cargo aplicado se sigue viendo y la condonación es un componente aparte, con su motivo
+      // y su aprobador; lo que baja es lo que queda por cobrar.
+      expect(after.total).toEqual(before.total);
+      expect(after.breakdown!.lateFee).toEqual({ amount: 5000, currency: 'PEN' });
+      expect(after.waived).toEqual({ amount: 3000, currency: 'PEN' });
+      expect(after.outstanding.amount).toBe(before.total.amount - 3000);
+      expect(after.waivers).toEqual([
+        expect.objectContaining({
+          amount: { amount: 3000, currency: 'PEN' },
+          reasonCode: 'gateway_failure',
+          note: 'La pasarela devolvió timeout',
+          approvedBy: luis.email,
+        }),
+      ]);
+      // Y la fila de la lista lo lleva también, sin descontarlo del cargo.
+      const debts = (await view(ana.token, 'debts').expect(200)).body.data as {
+        items: { id: string; lateFee: unknown; waived: unknown }[];
+      };
+      expect(debts.items.find((item) => item.id === expulsionId)).toMatchObject({
+        lateFee: { amount: 5000, currency: 'PEN' },
+        waived: { amount: 3000, currency: 'PEN' },
+      });
+    });
+
+    it('reintentar la misma aprobación no crea una segunda condonación', async () => {
+      const { expulsionId } = await seed();
+      const ana = await session(['finance']);
+      const luis = await session(['finance']);
+      const proposed = (await propose(ana.token, expulsionId, { amount: 5000 }).expect(201)).body
+        .data;
+
+      await decide(luis.token, proposed.id, 'approve').expect(200);
+      const retry = await decide(luis.token, proposed.id, 'approve').expect(409);
+      expect(retry.body.error.code).toBe('APPROVAL_NOT_PENDING');
+      expect(await waiverRows(expulsionId)).toHaveLength(1);
+    });
+
+    it('no condona más que el cargo aplicado, ni suma más entre varias', async () => {
+      const { expulsionId } = await seed();
+      const ana = await session(['finance']);
+      const luis = await session(['finance']);
+
+      const tooMuch = await propose(ana.token, expulsionId, { amount: 5001 }).expect(400);
+      expect(tooMuch.body.error.details).toMatchObject({
+        amount: 'exceeds_late_fee',
+        available: '5000',
+      });
+
+      const first = (await propose(ana.token, expulsionId, { amount: 4000 }).expect(201)).body.data;
+      // Mientras una espera decisión no se abre otra: dos pendientes sumarían más que el cargo.
+      const clash = await propose(ana.token, expulsionId, { amount: 1000 }).expect(409);
+      expect(clash.body.error.code).toBe('WAIVER_PROPOSAL_PENDING');
+
+      await decide(luis.token, first.id, 'approve').expect(200);
+      const overflow = await propose(ana.token, expulsionId, { amount: 1001 }).expect(400);
+      expect(overflow.body.error.details).toMatchObject({ available: '1000' });
+      await propose(ana.token, expulsionId, { amount: 1000 }).expect(201);
+    });
+
+    it('rechazar cierra la propuesta con su motivo y no condona nada', async () => {
+      const { expulsionId } = await seed();
+      const ana = await session(['finance']);
+      const luis = await session(['finance']);
+      const proposed = (await propose(ana.token, expulsionId, { amount: 5000 }).expect(201)).body
+        .data;
+
+      const rejected = (
+        await decide(luis.token, proposed.id, 'reject', 'El cobro sí se intentó').expect(200)
+      ).body.data;
+      expect(rejected).toMatchObject({
+        status: 'rejected',
+        decisionReason: 'El cobro sí se intentó',
+      });
+      expect(await waiverRows(expulsionId)).toHaveLength(0);
+      const listed = (
+        await http()
+          .get('/admin/v1/delinquency/late-fee-waivers?status=rejected&limit=100')
+          .set('Authorization', `Bearer ${ana.token}`)
+          .expect(200)
+      ).body.data as { items: { id: string; waiver: { expulsionId: string } }[] };
+      expect(listed.items.map(({ id }) => id)).toContain(proposed.id);
+    });
+
+    it('operaciones ve la mora pero no condona, y soporte no ve nada', async () => {
+      const { expulsionId } = await seed();
+      const operations = await staff(['operations']);
+      const support = await staff(['support']);
+
+      await propose(operations, expulsionId, { amount: 1000 }).expect(403);
+      await http()
+        .get('/admin/v1/delinquency/late-fee-waivers')
+        .set('Authorization', `Bearer ${operations}`)
+        .expect(200);
+      await http()
+        .get('/admin/v1/delinquency/late-fee-waivers')
+        .set('Authorization', `Bearer ${support}`)
+        .expect(403);
+      // Un motivo fuera del catálogo tampoco entra.
+      const finance = await staff(['finance']);
+      await propose(finance, expulsionId, { amount: 1000, reasonCode: 'porque-si' }).expect(400);
+    });
   });
 
   it('pagina y restringe a finanzas, operaciones y el admin general', async () => {

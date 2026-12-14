@@ -9,7 +9,18 @@ export interface MemberDebt {
   /** Lo vencido, sin el cargo por mora (`Expulsion.overdue`). */
   overdue: Money;
   lateFee: Money;
+  /**
+   * Cargo condonado con doble aprobación (COPAYNI-143), cero si no hubo.
+   *
+   * Va aparte y no descontado de `lateFee` porque el cargo que la regla aplicó se sigue viendo en
+   * el back-office. Lo que se cobra es `overdue + lateFee - waived`: para eso está `outstandingOf`.
+   */
+  waived: Money;
 }
+
+/** Lo que de verdad queda por cobrar de una deuda: lo vencido más el cargo, menos lo condonado. */
+export const outstandingOf = (debt: MemberDebt): Money =>
+  debt.overdue.add(debt.lateFee).subtract(debt.waived);
 
 /**
  * Deudas por impago. Las registra la expulsión, en la misma transacción del ciclo

@@ -16,8 +16,16 @@ interface DebtRow {
   circle_id: string;
   overdue_amount: string;
   late_fee_amount: string;
+  waived_amount: string;
   currency: string;
 }
+
+/**
+ * Lo condonado de esa expulsión (COPAYNI-143). Se lee en la misma consulta que la deuda para que
+ * lo que se cobra y lo que se condonó no salgan de dos lecturas distintas.
+ */
+const WAIVED = `coalesce((SELECT sum(w.amount) FROM delinquency_waivers w
+                            WHERE w.expulsion_id = circle_expulsions.id), 0)::text`;
 
 /** MemberDebtsPort sobre `circle_expulsions` (COPAYNI-57) y el registro contable (COPAYNI-58). */
 @Injectable()
@@ -28,7 +36,7 @@ export class TypeOrmMemberDebts implements MemberDebtsPort {
     if (!isUuid(userId)) return [];
     const rows = await this.circles.query<DebtRow[]>(
       `SELECT circle_id, overdue_amount::text AS overdue_amount,
-              late_fee_amount::text AS late_fee_amount, currency
+              late_fee_amount::text AS late_fee_amount, ${WAIVED} AS waived_amount, currency
          FROM circle_expulsions
         WHERE user_id = $1 AND settled_at IS NULL
         ORDER BY created_at, id`,
@@ -48,7 +56,8 @@ export class TypeOrmMemberDebts implements MemberDebtsPort {
         `UPDATE circle_expulsions SET settled_at = now()
           WHERE user_id = $1 AND circle_id = $2 AND settled_at IS NULL
           RETURNING circle_id, overdue_amount::text AS overdue_amount,
-                    late_fee_amount::text AS late_fee_amount, currency`,
+                    late_fee_amount::text AS late_fee_amount, ${WAIVED} AS waived_amount,
+                    currency`,
         [userId, circleId],
       );
       const [row] = rows;
@@ -64,6 +73,7 @@ export class TypeOrmMemberDebts implements MemberDebtsPort {
       circleId: row.circle_id,
       overdue: Money.of(Number(row.overdue_amount), row.currency),
       lateFee: Money.of(Number(row.late_fee_amount), row.currency),
+      waived: Money.of(Number(row.waived_amount), row.currency),
     };
   }
 }

@@ -7,6 +7,7 @@ import { KYC_DOCUMENT_STATES, USER_STATUSES } from '@/domain/users/User';
 import { INSTALLMENT_STATUSES } from '@/domain/finance/Finance';
 import { APPROVAL_STATUSES, FUND_MOVEMENT_KINDS } from '@/domain/finance/Approval';
 import { HELP_LANGUAGES } from '@/domain/help/Help';
+import { WAIVER_REASONS } from '@/domain/finance/Delinquency';
 import {
   HISTORY_KINDS,
   HISTORY_STATES,
@@ -298,6 +299,7 @@ export const delinquencyPageSchema = z.object({
       date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
       amount: money,
       lateFee: money.nullable(),
+      waived: money.nullable(),
       settledAt: isoDate.nullable(),
       graceEndsOn: z.string().nullable(),
     }),
@@ -314,6 +316,41 @@ const debtInstallmentSchema = z.object({
   lateFee: money.nullable(),
 });
 
+const lateFeeWaiverSchema = z.object({
+  id: z.uuid(),
+  approvalId: z.uuid(),
+  amount: money,
+  reasonCode: z.enum(WAIVER_REASONS),
+  note: z.string().nullable(),
+  createdAt: isoDate,
+  approvedBy: z.string().nullable(),
+});
+
+/** Una propuesta de condonación sobre el riel de doble aprobación (COPAYNI-143). */
+export const lateFeeWaiverProposalSchema = z.object({
+  id: z.uuid(),
+  waiver: z
+    .object({
+      expulsionId: z.uuid(),
+      amount: money,
+      reasonCode: z.enum(WAIVER_REASONS),
+      note: z.string().nullable(),
+    })
+    .nullable(),
+  status: z.enum(APPROVAL_STATUSES),
+  proposedBy: staffRef,
+  proposedAt: isoDate,
+  expiresAt: isoDate,
+  decidedBy: staffRef.nullable(),
+  decidedAt: isoDate.nullable(),
+  decisionReason: z.string().nullable(),
+});
+
+export const lateFeeWaiverProposalsPageSchema = z.object({
+  items: z.array(lateFeeWaiverProposalSchema),
+  nextCursor: z.string().nullable(),
+});
+
 export const debtDetailSchema = z.object({
   id: z.uuid(),
   circleId: z.uuid(),
@@ -322,6 +359,7 @@ export const debtDetailSchema = z.object({
   expelledOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   settledAt: isoDate.nullable(),
   total: money,
+  lateFee: money,
   breakdown: z
     .object({
       overdue: z.array(debtInstallmentSchema),
@@ -334,6 +372,9 @@ export const debtDetailSchema = z.object({
       total: money,
     })
     .nullable(),
+  waived: money,
+  outstanding: money,
+  waivers: z.array(lateFeeWaiverSchema),
 });
 
 export const helpContentSchema = z.object({

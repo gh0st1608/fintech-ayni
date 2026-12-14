@@ -1,4 +1,5 @@
 import type { Money } from '../circles/Circle';
+import type { ApprovalStatus, StaffRef } from './Approval';
 
 /** Vistas de la mora (COPAYNI-94). */
 export const DELINQUENCY_VIEWS = ['grace', 'expelled', 'debts', 'refunds'] as const;
@@ -22,6 +23,11 @@ export interface DelinquencyItem {
   date: string;
   amount: Money;
   lateFee: Money | null;
+  /**
+   * Cargo condonado (COPAYNI-143); `null` donde no hay cargo que condonar. No está descontado de
+   * `lateFee`: el cargo que la regla aplicó se sigue viendo. Lo que ya viene neto es `pending`.
+   */
+  waived: Money | null;
   /** Deuda saldada o devolución pagada; `null` si sigue pendiente. */
   settledAt: Date | null;
   graceEndsOn: string | null;
@@ -77,5 +83,74 @@ export interface DebtDetail {
   expelledOn: string;
   settledAt: Date | null;
   total: Money;
+  /** El cargo aplicado, el techo de una condonación: llega aunque no haya desglose. */
+  lateFee: Money;
   breakdown: DebtBreakdown | null;
+  /** Lo condonado del cargo por mora (COPAYNI-143), cero si no hubo. */
+  waived: Money;
+  /** `total - waived`: lo que queda por cobrar. */
+  outstanding: Money;
+  /** Cada condonación con su motivo y su aprobador, de la más reciente. */
+  waivers: LateFeeWaiver[];
+}
+
+/** Por qué se excepciona la regla (COPAYNI-143). Catálogo cerrado: la nota es aparte. */
+export const WAIVER_REASONS = [
+  'gateway_failure',
+  'ayni_error',
+  'goodwill',
+  'legal_resolution',
+] as const;
+export type WaiverReason = (typeof WAIVER_REASONS)[number];
+
+export const WAIVER_REASON_LABELS: Record<WaiverReason, string> = {
+  gateway_failure: 'Falló la pasarela',
+  ayni_error: 'Error de Ayni',
+  goodwill: 'Decisión comercial',
+  legal_resolution: 'Resolución o acuerdo',
+};
+
+/** Una condonación ya registrada: lo que un revisor tiene que poder leer. */
+export interface LateFeeWaiver {
+  id: string;
+  /** La propuesta que la autorizó. */
+  approvalId: string;
+  amount: Money;
+  reasonCode: WaiverReason;
+  note: string | null;
+  createdAt: Date;
+  /** Quién la aprobó. */
+  approvedBy: string | null;
+}
+
+/** Una propuesta de condonación esperando decisión, o ya decidida. */
+export interface LateFeeWaiverProposal {
+  id: string;
+  /** Nulo solo si el riel devolviera otra clase de propuesta; el listado filtra por acción. */
+  waiver: {
+    expulsionId: string;
+    amount: Money;
+    reasonCode: WaiverReason;
+    note: string | null;
+  } | null;
+  status: ApprovalStatus;
+  proposedBy: StaffRef;
+  proposedAt: Date;
+  expiresAt: Date;
+  decidedBy: StaffRef | null;
+  decidedAt: Date | null;
+  decisionReason: string | null;
+}
+
+export interface LateFeeWaiverProposalsPage {
+  items: LateFeeWaiverProposal[];
+  nextCursor: string | null;
+}
+
+/** Lo que se envía al proponer. El importe va en unidades menores, como en el backend. */
+export interface LateFeeWaiverInput {
+  expulsionId: string;
+  amount: number;
+  reasonCode: WaiverReason;
+  note: string | null;
 }

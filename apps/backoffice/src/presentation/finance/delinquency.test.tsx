@@ -24,6 +24,7 @@ const item = (overrides: Partial<DelinquencyItem> = {}): DelinquencyItem => ({
   date: '2026-12-01',
   amount: { amount: 100_000, currency: 'PEN' },
   lateFee: null,
+  waived: null,
   settledAt: null,
   graceEndsOn: '2026-12-04',
   ...overrides,
@@ -62,6 +63,7 @@ const debtDetail = (overrides: Partial<DebtDetail> = {}): DebtDetail => ({
   expelledOn: '2027-03-05',
   settledAt: null,
   total: PEN(205_000),
+  lateFee: PEN(5_000),
   breakdown: {
     overdue: [
       {
@@ -88,6 +90,9 @@ const debtDetail = (overrides: Partial<DebtDetail> = {}): DebtDetail => ({
     retention: PEN(0),
     total: PEN(205_000),
   },
+  waived: PEN(0),
+  outstanding: PEN(205_000),
+  waivers: [],
   ...overrides,
 });
 
@@ -163,6 +168,99 @@ describe('mora (COPAYNI-94)', () => {
 
     expect(await screen.findByText(/No se pudo componer el desglose/)).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Cuotas vencidas al expulsar' })).toBeNull();
+  });
+
+  it('finanzas propone condonar el cargo y la deuda baja cuando otra persona aprueba', async () => {
+    const repository = finance();
+    repository.debts[DEBT_ID] = debtDetail();
+    const { user } = renderApp({
+      path: '/delinquency?view=debts',
+      auth: signedIn(['finance']),
+      finance: repository,
+    });
+
+    await user.click(await screen.findByRole('button', { name: 'Ver desglose' }));
+    await user.click(await screen.findByRole('button', { name: 'Condonar el cargo' }));
+    // El techo se dice antes de escribir: el cargo aplicado menos lo ya condonado.
+    expect(screen.getByText(/Como máximo S\/ ?50\.00/)).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Importe a condonar'), '30');
+    await user.selectOptions(screen.getByLabelText('Motivo'), 'gateway_failure');
+    await user.type(screen.getByLabelText('Nota'), 'Timeout de la pasarela');
+    await user.click(screen.getByRole('button', { name: 'Proponer' }));
+
+    // Se envía en unidades menores, como el backend las espera.
+    await waitFor(() =>
+      expect(repository.waiverInputs).toEqual([
+        {
+          expulsionId: DEBT_ID,
+          amount: 3_000,
+          reasonCode: 'gateway_failure',
+          note: 'Timeout de la pasarela',
+        },
+      ]),
+    );
+    // Pendiente no condona: la deuda sigue igual y se ve quién tiene que decidir.
+    expect(await screen.findByText(/Condonación propuesta: S\/ ?30\.00/)).toBeInTheDocument();
+    expect(screen.queryByText('Cargo condonado')).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Aprobar' }));
+    await user.click(screen.getByRole('button', { name: 'Confirmar' }));
+
+    await waitFor(() => expect(repository.waiverDecisions).toHaveLength(1));
+    expect(repository.waiverDecisions[0]).toMatchObject({ action: 'approve' });
+    // El cargo aplicado se sigue viendo; lo condonado resta aparte, con su motivo y su aprobador.
+    const summary = within(await screen.findByRole('region', { name: 'Resumen de la deuda' }));
+    expect(summary.getByText('Cargo por mora').nextElementSibling).toHaveTextContent('S/ 50.00');
+    expect(summary.getByText('Cargo condonado').nextElementSibling).toHaveTextContent('S/ 30.00');
+    expect(summary.getByText('Queda por cobrar').nextElementSibling).toHaveTextContent(
+      'S/ 2,020.00',
+    );
+    const registered = within(screen.getByRole('list', { name: 'Condonaciones registradas' }));
+    expect(registered.getByText(/Falló la pasarela/)).toBeInTheDocument();
+    expect(registered.getByText(/Aprobó luis@ayni.local/)).toBeInTheDocument();
+  });
+
+  it('rechazar la condonación exige motivo y deja el cargo como está', async () => {
+    const repository = finance();
+    repository.debts[DEBT_ID] = debtDetail();
+    await repository.proposeLateFeeWaiver({
+      expulsionId: DEBT_ID,
+      amount: 3_000,
+      reasonCode: 'goodwill',
+      note: null,
+    });
+    const { user } = renderApp({
+      path: '/delinquency?view=debts',
+      auth: signedIn(['finance']),
+      finance: repository,
+    });
+
+    await user.click(await screen.findByRole('button', { name: 'Ver desglose' }));
+    await user.click(await screen.findByRole('button', { name: 'Rechazar' }));
+    await user.type(screen.getByLabelText('Motivo'), 'El cobro sí se intentó');
+    await user.click(screen.getByRole('button', { name: 'Confirmar' }));
+
+    await waitFor(() => expect(repository.waiverDecisions).toHaveLength(1));
+    expect(repository.waiverDecisions[0]).toMatchObject({
+      action: 'reject',
+      reason: 'El cobro sí se intentó',
+    });
+    expect(repository.debts[DEBT_ID].waivers).toEqual([]);
+  });
+
+  it('operaciones ve la deuda pero no condona el cargo', async () => {
+    const repository = finance();
+    repository.debts[DEBT_ID] = debtDetail();
+    const { user } = renderApp({
+      path: '/delinquency?view=debts',
+      auth: signedIn(['operations']),
+      finance: repository,
+    });
+
+    await user.click(await screen.findByRole('button', { name: 'Ver desglose' }));
+
+    expect(await screen.findByRole('region', { name: 'Resumen de la deuda' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Condonar el cargo' })).toBeNull();
   });
 
   it('soporte no tiene acceso a la mora', async () => {
