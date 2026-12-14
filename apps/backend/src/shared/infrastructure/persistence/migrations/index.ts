@@ -54,6 +54,7 @@ import { SeedPrivateTrustParameters1766145600000 } from './1766145600000-seed-pr
 import { CreateCircleInvitations1766232000000 } from './1766232000000-create-circle-invitations';
 import { DeclineCircleInvitation1766318400000 } from './1766318400000-decline-circle-invitation';
 import { SeedOriginateExpulsionGate1766404800000 } from './1766404800000-seed-originate-expulsion-gate';
+import { SeedMinJoinWindow1766491200000 } from './1766491200000-seed-min-join-window';
 
 /** Migraciones en orden. Se listan explícitamente: el build no depende de globs. */
 export const MIGRATIONS = [
@@ -113,4 +114,5 @@ export const MIGRATIONS = [
   CreateCircleInvitations1766232000000,
   DeclineCircleInvitation1766318400000,
   SeedOriginateExpulsionGate1766404800000,
+  SeedMinJoinWindow1766491200000,
 ];

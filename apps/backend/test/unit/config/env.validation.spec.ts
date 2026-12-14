@@ -189,6 +189,64 @@ describe('validateEnvironment', () => {
     });
   });
 
+  /**
+   * Los cuatro umbrales de la puerta de originar (COPAYNI-153, COPAYNI-163).
+   *
+   * El criterio pedía que se leyeran de configuración **y** que el arranque rechazara valores
+   * imposibles. Lo primero lo prueba el dominio; esto es lo segundo: sin estas pruebas los rangos
+   * son decoradores que nadie ha visto fallar, y un umbral absurdo —60 juntas terminadas, o un
+   * número negativo de expulsiones— arrancaría y cerraría el producto entero en silencio.
+   */
+  describe('la puerta de originar (COPAYNI-153, COPAYNI-163)', () => {
+    it('sin configurar, rigen los umbrales decididos por el PO', () => {
+      const env = validateEnvironment(REQUIRED);
+      expect(env).toMatchObject({
+        ORIGINATE_MIN_PAID_INSTALLMENTS: 6,
+        ORIGINATE_MIN_COMPLETED_CIRCLES: 1,
+        // La privada no pide junta terminada y ninguna de las dos tolera una expulsión.
+        ORIGINATE_PRIVATE_MIN_COMPLETED_CIRCLES: 0,
+        ORIGINATE_MAX_EXPULSIONS: 0,
+      });
+    });
+
+    it('con los cuatro en cero la puerta queda abierta, que es la configuración de lanzamiento', () => {
+      // Apagar la puerta tiene que ser un cambio de configuración y no de código: es lo que se
+      // haría para arrancar el pool sin historial de nadie.
+      const env = validateEnvironment({
+        ...REQUIRED,
+        ORIGINATE_MIN_PAID_INSTALLMENTS: '0',
+        ORIGINATE_MIN_COMPLETED_CIRCLES: '0',
+        ORIGINATE_PRIVATE_MIN_COMPLETED_CIRCLES: '0',
+        ORIGINATE_MAX_EXPULSIONS: '0',
+      });
+      expect(env.ORIGINATE_MIN_PAID_INSTALLMENTS).toBe(0);
+      expect(env.ORIGINATE_MIN_COMPLETED_CIRCLES).toBe(0);
+    });
+
+    it.each([
+      ['cuotas negativas', { ORIGINATE_MIN_PAID_INSTALLMENTS: '-1' }],
+      ['más cuotas que las que caben en cinco años', { ORIGINATE_MIN_PAID_INSTALLMENTS: '61' }],
+      ['un umbral de cuotas no entero', { ORIGINATE_MIN_PAID_INSTALLMENTS: '6.5' }],
+      [
+        'más juntas terminadas que turnos tiene la más larga',
+        {
+          ORIGINATE_MIN_COMPLETED_CIRCLES: '13',
+        },
+      ],
+      ['juntas terminadas negativas', { ORIGINATE_MIN_COMPLETED_CIRCLES: '-1' }],
+      [
+        'un umbral privado fuera de rango',
+        {
+          ORIGINATE_PRIVATE_MIN_COMPLETED_CIRCLES: '13',
+        },
+      ],
+      ['expulsiones negativas', { ORIGINATE_MAX_EXPULSIONS: '-1' }],
+      ['más expulsiones toleradas que el tope', { ORIGINATE_MAX_EXPULSIONS: '13' }],
+    ])('no arranca con %s', (_case, override) => {
+      expect(() => validateEnvironment({ ...REQUIRED, ...override })).toThrow(/ORIGINATE_/);
+    });
+  });
+
   describe('CIRCLE_CADENCES_ENABLED (COPAYNI-121)', () => {
     it('por defecto solo habilita la mensual, que es como se comportaba antes de la épica', () => {
       expect(validateEnvironment(REQUIRED).CIRCLE_CADENCES_ENABLED).toEqual(['monthly']);

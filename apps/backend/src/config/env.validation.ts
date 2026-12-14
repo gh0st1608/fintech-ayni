@@ -358,6 +358,16 @@ export class EnvironmentVariables {
   @Max(12)
   CIRCLE_START_OFFSET_MONTHS: number = 1;
 
+  /**
+   * Días mínimos que una junta nueva admite miembros antes de arrancar (COPAYNI-149). Cero lo
+   * deja apagado, que es el comportamiento anterior; el tope son 28 días porque es el ciclo
+   * mensual más corto y pedir más desplazaría toda junta mensual un mes de más.
+   */
+  @IsInt()
+  @Min(0)
+  @Max(28)
+  CIRCLE_MIN_JOIN_WINDOW_DAYS: number = 0;
+
   /** Círculos recomendados en Home y en Circles vacío (COPAYNI-25, criterio provisional). */
   @IsInt()
   @Min(1)

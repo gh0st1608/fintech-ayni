@@ -56,6 +56,7 @@ export class CircleAssignmentResolver implements CircleAssignmentResolverPort {
       strategy,
       cadences,
       startOffsetMonths,
+      minJoinWindowDays,
       matchPayoutToleranceBps,
       originationMode,
       maxOpenOriginatedPerBasket,
@@ -64,6 +65,7 @@ export class CircleAssignmentResolver implements CircleAssignmentResolverPort {
       this.parameters.valueOf('CIRCLE_ASSIGNMENT_STRATEGY'),
       this.parameters.listOf('CIRCLE_CADENCES_ENABLED'),
       this.parameters.integerOf('CIRCLE_START_OFFSET_MONTHS'),
+      this.parameters.integerOf('CIRCLE_MIN_JOIN_WINDOW_DAYS'),
       this.parameters.integerOf('CIRCLE_MATCH_PAYOUT_TOLERANCE_BPS'),
       this.parameters.valueOf('CIRCLE_ORIGINATION_MODE'),
       this.parameters.integerOf('CIRCLE_ORIGINATE_MAX_OPEN_PER_BASKET'),
@@ -75,6 +77,7 @@ export class CircleAssignmentResolver implements CircleAssignmentResolverPort {
       strategy: strategy === 'always_new' ? 'always_new' : 'fill_oldest',
       cadences: cadences.map((id) => Cadence.parse(id)),
       startOffsetMonths,
+      minJoinWindowDays,
       matchPayoutToleranceBps,
       // El catálogo declara los dos únicos modos y la validación de entorno los impone, igual
       // que con la estrategia: cualquier otro texto se comporta como el modo de siempre.

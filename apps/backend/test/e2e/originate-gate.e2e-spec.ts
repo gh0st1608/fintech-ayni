@@ -112,6 +112,41 @@ describe('POST /v1/circles/join con intent=originate (COPAYNI-153)', () => {
     expect(joined.body.data.circleId).toBe(circleId);
   });
 
+  it('la app puede preguntar antes de empezar el flujo, y recibe las mismas cifras (COPAYNI-154)', async () => {
+    /*
+     * El contrato que evita el recorrido en balde: sin esto, la única forma de enterarse de que
+     * no se puede abrir una junta es elegir monto, duración y turno y recibir el 422 al final.
+     * Las cifras son las mismas que las de ese 422 —la primera prueba de este archivo— porque
+     * salen del mismo `originatorGap`.
+     */
+    const token = await signIn();
+
+    const permission = await request(app.getHttpServer())
+      .get('/v1/circles/origination')
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+
+    expect(permission.body.data).toEqual({
+      public: {
+        allowed: false,
+        notAllowedReason: 'payment_history_required',
+        required: 6,
+        current: 0,
+      },
+      private: {
+        allowed: false,
+        notAllowedReason: 'payment_history_required',
+        required: 6,
+        current: 0,
+      },
+    });
+  });
+
+  it('sin token no se responde el permiso', async () => {
+    // Es el historial de una persona: el motivo y sus cifras dicen cuántas cuotas ha pagado.
+    await request(app.getHttpServer()).get('/v1/circles/origination').expect(401);
+  });
+
   it('el camino sin intención declarada sigue abriendo juntas (COPAYNI-152)', async () => {
     // Deliberado: los clientes publicados no saben pedir `originate` ni mostrar este error.
     const token = await signIn();
