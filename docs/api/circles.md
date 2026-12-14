@@ -473,7 +473,7 @@ Dos cosas que conviene saber al leer el código:
 - **La visibilidad con la que se mide el permiso es la que se guarda en la junta.** Medir con el perfil ligero y guardar la junta como pública la dejaría en el emparejamiento automático: desconocidos entrando a condiciones que fijó alguien a quien no se le pidió historial. Es el mismo fallo que [COPAYNI-164](https://copayni.atlassian.net/browse/COPAYNI-164) cerró por el camino del identificador.
 - **La cola siempre mide con el perfil público.** Una cesta es el pool de desconocidos, y una junta privada no se llena así: se llena por invitación.
 
-**La API todavía no permite pedir una junta privada.** El comando lo acepta y la columna existe desde COPAYNI-160, pero ningún cuerpo de petición lo expone: declararlo al crear es [COPAYNI-161](https://copayni.atlassian.net/browse/COPAYNI-161), que está bloqueada por [COPAYNI-168](https://copayni.atlassian.net/browse/COPAYNI-168). Abrirlo antes de que existan las invitaciones daría una junta que nadie puede encontrar, sin forma de invitar a nadie y con un pagaré ya firmado: una junta de una persona, parada para siempre.
+**Pedir una junta privada se declara al crearla.** La columna existe desde COPAYNI-160 y el cuerpo de [`POST /v1/circles/join`](#post-v1circlesjoin) la expone desde COPAYNI-161: `visibility: "private"` junto a `intent: "originate"`. Lo que tenía esto esperando era no tener a quién invitar —una junta que nadie encuentra, sin forma de llamar a nadie y con un pagaré ya firmado, es una junta de una persona parada para siempre—, y eso lo resolvieron las [invitaciones](#invitaciones-de-una-junta-privada-copayni-161), que solo emite quien la abrió.
 
 Detalles de la cuenta:
 
