@@ -57,6 +57,7 @@ import { SeedOriginateExpulsionGate1766404800000 } from './1766404800000-seed-or
 import { SeedMinJoinWindow1766491200000 } from './1766491200000-seed-min-join-window';
 import { CreateDelinquencyWaivers1766577600000 } from './1766577600000-create-delinquency-waivers';
 import { CreateDebtWriteOffs1766836800000 } from './1766836800000-create-debt-writeoffs';
+import { FreezeRefundWithOpenDebt1766923200000 } from './1766923200000-freeze-refund-with-open-debt';
 
 /** Migraciones en orden. Se listan explícitamente: el build no depende de globs. */
 export const MIGRATIONS = [
@@ -119,4 +120,5 @@ export const MIGRATIONS = [
   SeedMinJoinWindow1766491200000,
   CreateDelinquencyWaivers1766577600000,
   CreateDebtWriteOffs1766836800000,
+  FreezeRefundWithOpenDebt1766923200000,
 ];

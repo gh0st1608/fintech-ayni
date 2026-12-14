@@ -223,6 +223,8 @@ Ambas se gestionan con sus propios estados (`pendiente`, `lista`, `procesada` pa
 
 **Decidido por el PO (14/11/2026): opción X.** El bloqueo no es compensación (los montos no se tocan), solo congela el pago hasta que la deuda se liquide; al pagarla, la devolución se libera **automáticamente**. Se muestra en el backoffice con dos filas separadas: "Devolución bloqueada por deuda activa".
 
+**Hecho el 14/12/2026.** La decisión llegó después de cerrar COPAYNI-57, así que durante un mes no estuvo implementada: el cierre pagaba toda devolución sin mirar la deuda. Ya está: el cierre retiene el asiento del pago y el dinero espera en `refunds_payable`, cobrar la deuda lo suelta en la misma transacción, y la vista de mora distingue la retenida de la que solo espera el cierre ([detalle](api/admin.md#la-devolución-se-congela-mientras-la-deuda-siga-viva-opción-x)). Liberarla **sin** cobrar la deuda es la excepción con doble aprobación de COPAYNI-145.
+
 **Límite de esta protección (ver §3.2):** la devolución solo existe para quien fue expulsado **antes** de cobrar. Quien ya cobró no tiene devolución que congelar, así que la opción X no protege en el escenario de mayor pérdida.
 
 **Escenarios de capital semilla (para las pruebas; el monto lo elige el PO, R18).** Regla propuesta: el saldo mínimo de los círculos previstos para los 3 primeros meses. Círculo de referencia: el de §3.1, 30.000 PEN en 10 meses, con una cuota base de 3.000 y un mínimo de 2 cuotas base, o sea **6.000 PEN por círculo**. Es lo que el fondo adelanta, como máximo, por una expulsión sin reemplazo antes de recuperar el pozo del turno vacante (meses 5 y 6 del ejemplo).

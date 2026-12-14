@@ -255,6 +255,12 @@ function DelinquencyTable({ view, items }: { view: DelinquencyView; items: Delin
                     <Badge tone="neutral">
                       Cerrada por quita el {formatDateTime(item.writtenOffAt)}
                     </Badge>
+                  ) : item.refundFrozenAt ? (
+                    // Retenida no es pendiente de pagar: hay un motivo, y cobrar la deuda la
+                    // libera sola (opción X). Decir solo «Pendiente» haría pensar que se traspapeló.
+                    <Badge tone="warning">
+                      Bloqueada por deuda activa desde {formatDateTime(item.refundFrozenAt)}
+                    </Badge>
                   ) : (
                     <Badge tone="danger">Pendiente</Badge>
                   )}
@@ -391,8 +397,13 @@ function DebtSummary({ detail }: { detail: DebtDetail }) {
           </div>
         )}
         {detail.refund && (
+          // Dos estados distintos y una sola cifra: la devolución está retenida por esta deuda
+          // (opción X) o sencillamente todavía no vence porque la junta no ha cerrado. Llamar
+          // «congelada» a las dos daba por bloqueado un dinero que nadie llegó a retener.
           <div className="flex justify-between gap-4">
-            <dt className="text-ink-soft">Devolución congelada</dt>
+            <dt className="text-ink-soft">
+              {detail.frozenRefund ? 'Devolución bloqueada por deuda activa' : 'Su devolución'}
+            </dt>
             <dd>{formatMoney(detail.refund)}</dd>
           </div>
         )}

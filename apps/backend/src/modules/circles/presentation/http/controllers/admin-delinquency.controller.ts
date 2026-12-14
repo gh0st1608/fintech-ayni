@@ -169,6 +169,14 @@ export class DelinquencyItemResponse {
   })
   writtenOffAt!: string | null;
 
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description: 'Devolución retenida por deuda viva (opción X); distinta de aún no vencida',
+  })
+  refundFrozenAt!: string | null;
+
   @ApiProperty({ type: String, format: 'date-time', nullable: true })
   settledAt!: string | null;
 
@@ -187,6 +195,7 @@ export class DelinquencyItemResponse {
       waived: item.waived ? MoneyResponse.from(item.waived) : null,
       writtenOff: item.writtenOff ? MoneyResponse.from(item.writtenOff) : null,
       writtenOffAt: item.writtenOffAt?.toISOString() ?? null,
+      refundFrozenAt: item.refundFrozenAt?.toISOString() ?? null,
       settledAt: item.settledAt?.toISOString() ?? null,
       graceEndsOn: item.graceEndsOn,
     };
@@ -336,9 +345,16 @@ export class DebtDetailResponse {
   @ApiProperty({
     type: MoneyResponse,
     nullable: true,
-    description: 'Su devolución congelada, ya neta de la penalidad; null si ya había cobrado',
+    description: 'Su devolución, ya neta de la penalidad; null si ya había cobrado',
   })
   refund!: MoneyResponse | null;
+
+  @ApiProperty({
+    type: MoneyResponse,
+    nullable: true,
+    description: 'Retenida por esta deuda y sin pagar; cobrarla la libera sola (opción X)',
+  })
+  frozenRefund!: MoneyResponse | null;
 
   static from(detail: DebtDetail): DebtDetailResponse {
     const { breakdown } = detail;
@@ -369,6 +385,7 @@ export class DebtDetailResponse {
       closedByWriteOff: detail.closedByWriteOff,
       paid: detail.refundPosition ? MoneyResponse.from(detail.refundPosition.paid) : null,
       refund: detail.refundPosition ? MoneyResponse.from(detail.refundPosition.refund) : null,
+      frozenRefund: detail.frozenRefund ? MoneyResponse.from(detail.frozenRefund) : null,
     };
   }
 }

@@ -1,5 +1,6 @@
 import {
   type PeriodSettlementInput,
+  refundPaidTransaction,
   refundTransactions,
   settlePeriod,
 } from '@src/modules/circles/domain/services/period-settlement';
@@ -213,5 +214,45 @@ describe('refundTransactions', () => {
     expect(
       refundTransactions({ circleId: 'c-1', userId: 'caro', paid: pen(0), refund: pen(0) }),
     ).toEqual([]);
+  });
+
+  it('congelada nacen la obligación y la penalidad, y el dinero se queda por pagar', () => {
+    // Opción X (pending-scope §3.1): el fondo pierde lo mismo y la penalidad se queda igual; lo
+    // que cambia es que el dinero espera en la cuenta por pagar de la persona en vez de salir.
+    const transactions = refundTransactions({
+      circleId: 'c-1',
+      userId: 'caro',
+      paid: pen(1_200_000),
+      refund: pen(1_140_000),
+      release: false,
+    });
+    expect(transactions.map(({ kind }) => kind)).toEqual(['refund_due', 'penalty']);
+    expect(net(transactions, 'guarantee_fund')).toBe(-1_140_000);
+    expect(net(transactions, 'refunds_payable')).toBe(1_140_000);
+    expect(net(transactions, 'external')).toBe(0);
+  });
+
+  it('liberarla después paga lo mismo y con la misma clave que el cierre', () => {
+    // La clave compartida es la idempotencia: liberar dos veces, o liberar lo que el cierre ya
+    // pagó, no saca el dinero dos veces (el ledger ignora una clave repetida).
+    const released = refundPaidTransaction({
+      circleId: 'c-1',
+      userId: 'caro',
+      refund: pen(1_140_000),
+    })!;
+    const atClose = refundTransactions({
+      circleId: 'c-1',
+      userId: 'caro',
+      paid: pen(1_200_000),
+      refund: pen(1_140_000),
+    });
+    expect(released.key).toBe('refund_paid:c-1:caro');
+    expect(atClose.at(-1)!.key).toBe(released.key);
+    expect(net([released], 'refunds_payable')).toBe(-1_140_000);
+    expect(net([released], 'external')).toBe(1_140_000);
+  });
+
+  it('sin nada que devolver no hay pago que liberar', () => {
+    expect(refundPaidTransaction({ circleId: 'c-1', userId: 'caro', refund: pen(0) })).toBeNull();
   });
 });

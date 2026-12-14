@@ -58,6 +58,12 @@ export interface DelinquencyItem {
   writtenOff: Money | null;
   /** Cuándo quedó cerrada por quita, si lo está. Cerrada por quita no es saldada. */
   writtenOffAt: Date | null;
+  /**
+   * Cuándo quedó congelada la devolución de esa persona (opción X, pending-scope §3.1); `null` si
+   * no lo está. En la vista de devoluciones distingue la que está retenida de la que todavía no
+   * vence porque la junta no cerró: las dos están sin pagar y no son lo mismo.
+   */
+  refundFrozenAt: Date | null;
   /** Cuándo se saldó la deuda o se pagó la devolución; `null` si sigue pendiente. */
   settledAt: Date | null;
   /** Último día de gracia (solo la vista de gracia). */
@@ -106,8 +112,12 @@ export interface StoredDebt {
    * puede saber cuánto llega a recuperar la persona si se le quita la deuda.
    */
   paid: Money | null;
-  /** Su devolución congelada, ya neta de la penalidad; `null` si ya había cobrado. */
+  /** Su devolución, ya neta de la penalidad; `null` si ya había cobrado. */
   refund: Money | null;
+  /** Cuándo se congeló esa devolución por deuda viva; `null` si no se congeló. */
+  refundFrozenAt: Date | null;
+  /** Cuándo se pagó; `null` si sigue sin pagarse, congelada o porque la junta no ha cerrado. */
+  refundedAt: Date | null;
   /** Cuotas del precio congelado; `null` solo si la expulsión no tiene membresía que leer. */
   installments: Money[] | null;
   retention: Money;
@@ -150,6 +160,11 @@ export interface DebtDetail {
    * cobrado el pozo y por tanto no tiene devolución.
    */
   refundPosition: { paid: Money; refund: Money } | null;
+  /**
+   * La devolución está congelada por esta misma deuda y sigue sin pagarse (opción X): cobrar la
+   * deuda la libera sola, y finanzas puede liberarla antes con doble aprobación (COPAYNI-145).
+   */
+  frozenRefund: Money | null;
 }
 
 export interface DelinquencyQueryPort {
@@ -252,6 +267,7 @@ export class GetDebtDetailUseCase {
       writeOffs,
       closedByWriteOff: debt.writtenOffAt !== null,
       refundPosition: debt.paid && debt.refund ? { paid: debt.paid, refund: debt.refund } : null,
+      frozenRefund: debt.refund && debt.refundFrozenAt && !debt.refundedAt ? debt.refund : null,
     };
   }
 }

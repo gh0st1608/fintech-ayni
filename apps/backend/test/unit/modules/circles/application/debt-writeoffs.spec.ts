@@ -162,6 +162,8 @@ const debtWith = (overrides: Partial<StoredDebt> = {}): StoredDebt => ({
   lateFee: pen(9_000),
   settledAt: null,
   writtenOffAt: null,
+  refundFrozenAt: null,
+  refundedAt: null,
   paid: null,
   refund: null,
   installments: null,

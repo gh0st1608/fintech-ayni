@@ -265,6 +265,7 @@ describe('TypeOrmCircleCycleRepository', () => {
       // Sin condonaciones del cargo (COPAYNI-143): la deuda es la que aplicó la regla.
       waived: Money.zero('PEN'),
       writtenOff: Money.zero('PEN'),
+      frozenRefund: null,
     };
     await expect(debts.openDebtsOf(defaulter.userId)).resolves.toEqual([debt]);
     const list = (status: 'active' | 'finished') =>
@@ -284,7 +285,7 @@ describe('TypeOrmCircleCycleRepository', () => {
       ).items,
     ).toEqual([expect.objectContaining({ circleId: id, expelled: false })]);
 
-    const recovery = ({ overdue, lateFee }: { overdue: Money; lateFee: Money }) =>
+    const recovery = ({ overdue, lateFee }: { overdue: Money; lateFee: Money }) => [
       LedgerTransaction.transfer({
         key: `debt_recovered:${id}:${defaulter.userId}`,
         kind: 'debt_recovered',
@@ -292,7 +293,8 @@ describe('TypeOrmCircleCycleRepository', () => {
         to: { account: 'guarantee_fund' },
         amount: overdue.add(lateFee),
         circleId: id,
-      })!;
+      })!,
+    ];
     await expect(debts.settle(defaulter.userId, id, recovery)).resolves.toEqual(debt);
     await expect(debts.settle(defaulter.userId, id, recovery)).resolves.toBeNull();
     // Lo recuperado vuelve al fondo, una sola vez (COPAYNI-58).

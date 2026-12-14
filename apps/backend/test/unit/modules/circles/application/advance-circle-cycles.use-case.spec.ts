@@ -443,15 +443,20 @@ describe('AdvanceCircleCyclesUseCase', () => {
       expect(cycles.ledger.get('pot_returned:ejemplo:2027-05')?.netFor('guarantee_fund')).toEqual(
         pen(30_000),
       );
-      expect(payments.refunded).toEqual([`u-7:${pen(11_400).amount}`]);
+      // La devolución nace y la penalidad se queda en el fondo igual, pero el dinero no sale: u-7
+      // sigue debiendo la cuota del mes 5, así que su devolución queda congelada (opción X,
+      // pending-scope §3.1). El fondo termina en +600 lo mismo; lo retenido espera en
+      // `refunds_payable` a que la deuda se cobre.
+      expect(payments.refunded).toEqual([]);
       expect(cycles.ledger.get('penalty:ejemplo:u-7')?.netFor('guarantee_fund')).toEqual(pen(600));
+      expect(cycles.ledger.has('refund_paid:ejemplo:u-7')).toBe(false);
 
       // Quien cobra recibe el payout completo cada mes, también con la cuota faltante.
       expect(payments.disbursed).toHaveLength(9);
       expect(cycles.payouts.every(({ amount }) => amount.equals(pen(30_000)))).toBe(true);
       // Invariante por mes: el pozo pagado es lo cobrado más la cobertura; el pozo cierra en cero.
       expect(cycles.balance('circle_pot')).toEqual(pen(0));
-      expect(cycles.balance('refunds_payable')).toEqual(pen(0));
+      expect(cycles.balance('refunds_payable')).toEqual(pen(11_400));
       expect(cycles.balance('member_payable')).toEqual(pen(0));
     });
 
@@ -488,7 +493,9 @@ describe('AdvanceCircleCyclesUseCase', () => {
       expect(payments.disbursed).toHaveLength(10);
       expect(cycles.payouts.every(({ amount }) => amount.equals(pen(30_000)))).toBe(true);
       expect(cycles.ledger.has('pot_returned:ejemplo:2027-05')).toBe(false);
-      expect(payments.refunded).toEqual([`u-7:${pen(11_400).amount}`]);
+      // Congelada por la misma deuda que en el caso sin reemplazo: que alguien tomara el turno no
+      // cambia lo que u-7 debe.
+      expect(payments.refunded).toEqual([]);
       expect(cycles.balance('circle_pot')).toEqual(pen(0));
       expect(log).toHaveBeenCalledWith({
         event: 'circles.cycle.replacement_admitted',

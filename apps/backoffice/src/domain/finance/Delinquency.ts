@@ -32,6 +32,12 @@ export interface DelinquencyItem {
   writtenOff: Money | null;
   /** Cerrada por quita, que no es lo mismo que saldada; `null` si no lo está. */
   writtenOffAt: Date | null;
+  /**
+   * Devolución retenida porque su dueño todavía debe (opción X); `null` si no lo está. En la vista
+   * de devoluciones separa la retenida de la que sencillamente aún no vence porque la junta sigue
+   * en curso: las dos salen sin `settledAt` y no significan lo mismo.
+   */
+  refundFrozenAt: Date | null;
   /** Deuda saldada o devolución pagada; `null` si sigue pendiente. */
   settledAt: Date | null;
   graceEndsOn: string | null;
@@ -106,8 +112,13 @@ export interface DebtDetail {
   closedByWriteOff: boolean;
   /** Lo que aportó; `null` si ya había cobrado el pozo y por tanto no tiene devolución. */
   paid: Money | null;
-  /** Su devolución congelada, ya neta de la penalidad; `null` si ya había cobrado. */
+  /** Su devolución, ya neta de la penalidad; `null` si ya había cobrado. */
   refund: Money | null;
+  /**
+   * Retenida por esta misma deuda y sin pagar (opción X); `null` si no hay nada retenido. Cobrar
+   * la deuda la libera sola: no hace falta que nadie apruebe nada para que salga.
+   */
+  frozenRefund: Money | null;
 }
 
 /** Por qué se excepciona la regla (COPAYNI-143). Catálogo cerrado: la nota es aparte. */

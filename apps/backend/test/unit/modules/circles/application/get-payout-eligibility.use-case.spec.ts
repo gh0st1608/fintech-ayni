@@ -97,6 +97,7 @@ describe('GetPayoutEligibilityUseCase (COPAYNI-36)', () => {
               lateFee: Money.of(0, 'PEN'),
               waived: Money.of(0, 'PEN'),
               writtenOff: Money.of(0, 'PEN'),
+              frozenRefund: null,
             },
           ]),
       }),

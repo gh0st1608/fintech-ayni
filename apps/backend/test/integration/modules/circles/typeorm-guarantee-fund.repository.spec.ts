@@ -4,6 +4,7 @@ import { Logger } from '@nestjs/common';
 import { type DataSource } from 'typeorm';
 
 import { AdvanceCircleCyclesUseCase } from '@src/modules/circles/application/use-cases/advance-circle-cycles.use-case';
+import { SettleMemberDebtUseCase } from '@src/modules/circles/application/use-cases/settle-member-debt.use-case';
 import { Circle } from '@src/modules/circles/domain/entities/circle';
 import { priceOf } from '@src/modules/circles/domain/services/slot-pricing';
 import { CircleTerms } from '@src/modules/circles/domain/value-objects/circle-terms';
@@ -14,6 +15,7 @@ import { CircleEntity } from '@src/modules/circles/infrastructure/persistence/ty
 import { TypeOrmCircleCycleRepository } from '@src/modules/circles/infrastructure/persistence/typeorm/typeorm-circle-cycle.repository';
 import { TypeOrmCircleRepository } from '@src/modules/circles/infrastructure/persistence/typeorm/typeorm-circle.repository';
 import { TypeOrmGuaranteeFund } from '@src/modules/circles/infrastructure/persistence/typeorm/typeorm-guarantee-fund.repository';
+import { TypeOrmMemberDebts } from '@src/modules/circles/infrastructure/persistence/typeorm/typeorm-member-debts.repository';
 import { Money } from '@src/shared/domain/value-objects/money';
 import { Period } from '@src/shared/domain/value-objects/period';
 import { TestClock } from '@test/support/create-test-app';
@@ -235,13 +237,42 @@ describe('TypeOrmGuaranteeFund', () => {
       pot_returned: 1,
       refund_due: 1,
       penalty: 1,
-      refund_paid: 1,
     });
 
     const paid = defaulter.price.installments
       .slice(0, 2)
       .reduce((sum, amount) => sum.add(amount), pen(0));
     const refund = paid.subtract(paid.percentage(500));
+    // El expulsado sigue debiendo la cuota que no pagó, así que su devolución nace congelada
+    // (opción X, pending-scope §3.1): la obligación y la penalidad se asientan, el pago no, y el
+    // dinero se queda en su cuenta por pagar.
+    expect(await entriesOf(`refund_paid:${id}:${defaulter.userId}`)).toEqual([]);
+    expect(await entriesOf(`refund_due:${id}:${defaulter.userId}`)).toEqual([
+      { account: 'guarantee_fund', amount: String(-paid.amount) },
+      { account: 'refunds_payable', amount: String(paid.amount) },
+    ]);
+    expect(refunds).not.toHaveBeenCalled();
+    const expulsionRow = async () =>
+      (
+        await dataSource.query<{ paid: string; frozen: boolean; refunded: boolean }[]>(
+          `SELECT paid_amount::text AS paid, refund_frozen_at IS NOT NULL AS frozen,
+                  refunded_at IS NOT NULL AS refunded
+             FROM circle_expulsions WHERE circle_id = $1`,
+          [id],
+        )
+      )[0];
+    expect(await expulsionRow()).toEqual({
+      paid: String(paid.amount),
+      frozen: true,
+      refunded: false,
+    });
+
+    // Y cobrar la deuda la libera sola, sin que nadie apruebe nada.
+    const settle = new SettleMemberDebtUseCase(
+      new TypeOrmMemberDebts(dataSource.getRepository(CircleEntity)),
+      payments,
+    );
+    await expect(settle.execute({ userId: defaulter.userId, circleId: id })).resolves.toBe(true);
     expect(await entriesOf(`refund_paid:${id}:${defaulter.userId}`)).toEqual([
       { account: 'external', amount: String(refund.amount) },
       { account: 'refunds_payable', amount: String(-refund.amount) },
@@ -252,11 +283,15 @@ describe('TypeOrmGuaranteeFund', () => {
       userId: defaulter.userId,
       amount: refund,
     });
-    const [expulsion] = await dataSource.query<{ paid: string; refunded: boolean }[]>(
-      `SELECT paid_amount::text AS paid, refunded_at IS NOT NULL AS refunded
-         FROM circle_expulsions WHERE circle_id = $1`,
-      [id],
-    );
-    expect(expulsion).toEqual({ paid: String(paid.amount), refunded: true });
+    expect(await expulsionRow()).toEqual({
+      paid: String(paid.amount),
+      frozen: true,
+      refunded: true,
+    });
+
+    // Un segundo cobro no vuelve a pagar: la deuda ya está saldada y la clave del asiento es la
+    // misma, así que el dinero sale una sola vez.
+    await expect(settle.execute({ userId: defaulter.userId, circleId: id })).resolves.toBe(false);
+    expect(refunds).toHaveBeenCalledTimes(1);
   });
 });

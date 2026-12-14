@@ -33,6 +33,7 @@ interface DebtDetailBody {
   closedByWriteOff: boolean;
   paid: { amount: number } | null;
   refund: { amount: number } | null;
+  frozenRefund: { amount: number; currency: string } | null;
   waivers: {
     amount: { amount: number; currency: string };
     reasonCode: string;
@@ -165,7 +166,12 @@ describe('API del back-office: mora', () => {
     );
     const refunds = (await view(finance, 'refunds').expect(200)).body.data;
     expect(refunds.items).toContainEqual(
-      expect.objectContaining({ id: expulsionId, amount: { amount: 95000, currency: 'PEN' } }),
+      expect.objectContaining({
+        id: expulsionId,
+        amount: { amount: 95000, currency: 'PEN' },
+        // Todavía no está retenida: la junta no ha cerrado, así que no hay nada que congelar.
+        refundFrozenAt: null,
+      }),
     );
     const expelled = (await view(finance, 'expelled').expect(200)).body.data;
     const expelledIds = (expelled.items as { id: string }[]).map((item) => item.id);
@@ -528,11 +534,11 @@ describe('API del back-office: mora', () => {
     };
 
     /**
-     * Un expulsado antes de su turno con la devolución **congelada por debajo del piso**: su junta
-     * congeló el 2 % de penalidad, así que recupera 392 000 de los 400 000 que pagó, más de lo que
-     * el 5 % del PO permite. Es el único escenario en que el piso llega a morder.
+     * Un expulsado antes de su turno cuya junta congeló una penalidad **por debajo del piso**: el
+     * 2 %, así que recupera 392 000 de los 400 000 que pagó, más de lo que el 5 % del PO permite.
+     * Es el único escenario en que el piso llega a morder.
      */
-    async function seedFrozenRefund(): Promise<string> {
+    async function seedRefundBelowFloor(): Promise<string> {
       const circleId = randomUUID();
       const userId = randomUUID();
       await database.query(
@@ -674,7 +680,7 @@ describe('API del back-office: mora', () => {
     });
 
     it('rechaza la quita que violaría el piso del 5 % de penalidad', async () => {
-      const expulsionId = await seedFrozenRefund();
+      const expulsionId = await seedRefundBelowFloor();
       const ana = await session(['finance']);
 
       const detail = (await detailOf(ana.token, expulsionId).expect(200)).body
@@ -754,6 +760,40 @@ describe('API del back-office: mora', () => {
       const finance = await staff(['finance']);
       await propose(finance, expulsionId, { amount: 1000, reasonCode: 'goodwill' }).expect(400);
     });
+  });
+
+  it('una devolución retenida por deuda viva se ve retenida en la vista y en el detalle', async () => {
+    // Opción X (pending-scope §3.1). Lo que la API tiene que distinguir son dos filas que de otro
+    // modo se leen igual: la retenida y la que solo espera a que la junta cierre. Las dos llegan
+    // sin `settledAt`.
+    const { expulsionId } = await seed();
+    await database.query('UPDATE circle_expulsions SET refund_frozen_at = now() WHERE id = $1', [
+      expulsionId,
+    ]);
+    const finance = await staff(['finance']);
+
+    const refunds = (await view(finance, 'refunds').expect(200)).body.data;
+    expect(refunds.items).toContainEqual(
+      expect.objectContaining({
+        id: expulsionId,
+        refundFrozenAt: expect.any(String),
+        settledAt: null,
+      }),
+    );
+    const debtDetail = async () =>
+      (
+        await http()
+          .get(`/admin/v1/delinquency/debts/${expulsionId}`)
+          .set('Authorization', `Bearer ${finance}`)
+          .expect(200)
+      ).body.data as DebtDetailBody;
+    expect((await debtDetail()).frozenRefund).toEqual({ amount: 95000, currency: 'PEN' });
+
+    // Y cuando se paga deja de estar retenida, sin perder la prueba de que llegó a estarlo.
+    await database.query('UPDATE circle_expulsions SET refunded_at = now() WHERE id = $1', [
+      expulsionId,
+    ]);
+    expect((await debtDetail()).frozenRefund).toBeNull();
   });
 
   it('pagina y restringe a finanzas, operaciones y el admin general', async () => {

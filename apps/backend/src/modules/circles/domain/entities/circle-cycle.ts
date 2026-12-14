@@ -120,12 +120,26 @@ export interface PendingRefund {
   readonly userId: string;
   readonly paid: Money;
   readonly refund: Money;
+  /**
+   * Lo que esa persona todavía debe de la expulsión, neto de lo condonado (COPAYNI-143) y lo
+   * quitado (COPAYNI-144). Si es positivo, su devolución se congela en vez de pagarse: deuda y
+   * devolución no se compensan (opción X, pending-scope §3.1).
+   */
+  readonly debt: Money;
 }
 
 /** Devolución que se paga al cerrar el círculo. */
 export interface Refund {
   readonly userId: string;
   readonly amount: Money;
+}
+
+/** Devolución que el cierre retuvo porque su dueño seguía debiendo (opción X). */
+export interface FrozenRefund {
+  readonly userId: string;
+  readonly amount: Money;
+  /** Lo que debía al cerrar la junta, que es lo que hay que cobrar para que se libere sola. */
+  readonly debt: Money;
 }
 
 /** Cómo cerró un mes: lo que cubrió el fondo, lo que no alcanzó y el pozo que volvió. */
@@ -209,6 +223,7 @@ export class CircleCycle {
     private readonly entries: LedgerTransaction[],
     private readonly closes: PeriodClose[],
     private readonly refundsToPay: Refund[],
+    private readonly frozen: FrozenRefund[],
     private pausedSince: LocalDate | null,
   ) {}
 
@@ -325,6 +340,7 @@ export class CircleCycle {
       [],
       [],
       [],
+      [],
       props.pausedOn ?? null,
     );
   }
@@ -423,6 +439,15 @@ export class CircleCycle {
   /** Devoluciones a pagar porque el círculo terminó. */
   get refunds(): readonly Refund[] {
     return [...this.refundsToPay];
+  }
+
+  /**
+   * Devoluciones que el cierre retuvo por deuda viva (opción X). No son un pago pendiente de
+   * ejecutar: su dinero se queda en `refunds_payable` hasta que la deuda se cobre, lo que las
+   * libera solo, o hasta que finanzas las libere a mano con doble aprobación (COPAYNI-145).
+   */
+  get frozenRefunds(): readonly FrozenRefund[] {
+    return [...this.frozen];
   }
 
   /** Miembros que siguen en el ciclo. */
@@ -763,19 +788,40 @@ export class CircleCycle {
     return disbursement;
   }
 
-  /** Al cerrar el círculo se devuelve lo pagado menos la penalidad (pending-scope §3.1). */
+  /**
+   * Al cerrar el círculo se devuelve lo pagado menos la penalidad (pending-scope §3.1), salvo a
+   * quien todavía deba: su devolución se **congela** (opción X, R20-4).
+   *
+   * Congelar no es compensar, que es justo lo que el PO decidió evitar: los montos no se tocan y
+   * la deuda sigue entera. Lo que cambia es el último de los tres asientos. La obligación nace
+   * igual (`refund_due`, del fondo a la cuenta por pagar de la persona) y la penalidad se queda
+   * igual en el fondo (`penalty`); lo que no se emite es el pago (`refund_paid`), así que el
+   * dinero espera en `refunds_payable` con dueño y nombre. Cobrar la deuda emite ese asiento y lo
+   * suelta, que es la liberación automática que pide la decisión.
+   */
   private decideRefunds(): void {
     const owed: PendingRefund[] = [...this.pendingRefunds];
-    for (const { userId, paid, refund } of this.expelled) {
-      if (paid && refund) owed.push({ userId, paid, refund });
+    for (const { userId, paid, refund, overdue, lateFee } of this.expelled) {
+      // Lo de esta corrida todavía no pasó por condonaciones ni quitas: lo que debe es lo que la
+      // expulsión acaba de registrar. Lo restaurado llega ya neto desde el repositorio.
+      if (paid && refund) owed.push({ userId, paid, refund, debt: overdue.add(lateFee) });
     }
-    for (const { userId, paid, refund } of owed) {
-      const transactions = refundTransactions({ circleId: this.circleId, userId, paid, refund });
+    for (const { userId, paid, refund, debt } of owed) {
+      const release = !debt.isPositive();
+      const transactions = refundTransactions({
+        circleId: this.circleId,
+        userId,
+        paid,
+        refund,
+        release,
+      });
       this.entries.push(...transactions);
       for (const transaction of transactions) {
         this.fundBalance = this.fundBalance.add(transaction.netFor('guarantee_fund'));
       }
-      if (refund.isPositive()) this.refundsToPay.push({ userId, amount: refund });
+      if (!refund.isPositive()) continue;
+      if (release) this.refundsToPay.push({ userId, amount: refund });
+      else this.frozen.push({ userId, amount: refund, debt });
     }
   }
 

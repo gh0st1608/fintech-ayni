@@ -302,6 +302,7 @@ export const delinquencyPageSchema = z.object({
       waived: money.nullable(),
       writtenOff: money.nullable(),
       writtenOffAt: isoDate.nullable(),
+      refundFrozenAt: isoDate.nullable(),
       settledAt: isoDate.nullable(),
       graceEndsOn: z.string().nullable(),
     }),
@@ -418,6 +419,7 @@ export const debtDetailSchema = z.object({
   closedByWriteOff: z.boolean(),
   paid: money.nullable(),
   refund: money.nullable(),
+  frozenRefund: money.nullable(),
 });
 
 export const helpContentSchema = z.object({

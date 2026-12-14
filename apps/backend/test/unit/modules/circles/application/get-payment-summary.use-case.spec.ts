@@ -57,6 +57,7 @@ describe('GetPaymentSummaryUseCase (COPAYNI-35)', () => {
               lateFee: pen(90),
               waived: pen(0),
               writtenOff: pen(0),
+              frozenRefund: null,
             },
           ]),
       },
@@ -92,6 +93,7 @@ describe('GetPaymentSummaryUseCase (COPAYNI-35)', () => {
             lateFee: pen(1),
             waived: pen(0),
             writtenOff: pen(0),
+            frozenRefund: null,
           },
         ]),
     }).execute({ userId: 'u-1' });
@@ -111,6 +113,7 @@ describe('GetPaymentSummaryUseCase (COPAYNI-35)', () => {
             lateFee: pen(9_000),
             waived: pen(6_000),
             writtenOff: pen(0),
+            frozenRefund: null,
           },
         ]),
     }).execute({ userId: 'u-1' });

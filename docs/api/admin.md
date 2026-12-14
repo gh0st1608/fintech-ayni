@@ -187,6 +187,7 @@ COPAYNI-94. `GET /admin/v1/delinquency?view=grace|expelled|debts|refunds&limit=&
 - Cada ítem trae `id` (cuota o expulsión), `circleId`, `member` (`userId` y el nombre enmascarado), `period` y `date` (vencimiento o expulsión).
 - `waived` y `writtenOff` **no** están descontados de `amount` ni de `lateFee`: la fila sigue mostrando la deuda que se registró al expulsar, y lo que viene neto es `pending`.
 - `writtenOffAt` lleva la fecha en que la deuda quedó **cerrada por quita**, que no es lo mismo que saldada: nadie pagó, se dejó de cobrar.
+- `refundFrozenAt` lleva la fecha en que la devolución quedó **retenida por deuda viva** (opción X, ver abajo). En `refunds` separa dos filas que de otro modo se leen igual: la retenida y la que solo espera a que la junta cierre.
 - De lo más reciente a lo más antiguo; `limit` entre 1 y 100 (25 por defecto).
 - Back-office: sección "Mora" con las cuatro vistas y enlaces a la persona y a la junta.
 
@@ -265,6 +266,28 @@ Reglas: la quita nunca supera el saldo pendiente —que ya viene neto de lo cond
 **Idempotencia:** `debt_writeoffs.approval_id` es único. Una aprobación produce una quita y solo una, el reintento devuelve la que había sin volver a cerrar nada, y si el registro falla la propuesta vuelve a pendiente.
 
 Errores: `VALIDATION_ERROR` (400, con `amount: exceeds_outstanding` o `amount: breaches_penalty_floor`, y `available` para que la pantalla diga hasta cuánto llega), `FORBIDDEN` (403, o `APPROVAL_SELF_DECISION`), `DEBT_NOT_FOUND` y `APPROVAL_NOT_FOUND` (404), `DEBT_ALREADY_SETTLED`, `DEBT_ALREADY_WRITTEN_OFF`, `WRITEOFF_PROPOSAL_PENDING` y `APPROVAL_NOT_PENDING` (409).
+
+### La devolución se congela mientras la deuda siga viva (opción X)
+
+El PO decidió el 14/11/2026 que deuda y devolución **no se compensan** (pending-scope R20-4 y §3.1): la devolución se **congela** mientras la deuda esté activa y se libera **automáticamente** al pagarla. La decisión llegó después de cerrar COPAYNI-57, que es donde habría entrado, así que durante un tiempo no estuvo implementada: al cerrar la junta se pagaba toda devolución con `paid` y `refund`, sin mirar la deuda. Esto la implementa, y es lo que COPAYNI-145 presupone para poder liberar una congelada a mano.
+
+**Dónde se decide:** al cerrar la junta, devolución por devolución (`CircleCycle.decideRefunds`), con el saldo de ese momento ya neto de condonaciones (COPAYNI-143) y quitas (COPAYNI-144). La deuda de quien se expulsó en esa misma corrida es la que la expulsión acaba de registrar.
+
+**Qué cambia en el ledger.** Congelar no es compensar: los montos no se tocan. De los tres asientos de una devolución, el cierre emite siempre los dos primeros y retiene el tercero:
+
+| Asiento       | De              | A               | Congelada | Liberada |
+| ------------- | --------------- | --------------- | --------- | -------- |
+| `refund_due`  | fondo           | `refunds_payable` | sí      | sí       |
+| `penalty`     | `refunds_payable` | fondo         | sí        | sí       |
+| `refund_paid` | `refunds_payable` | `external`    | **no**    | sí       |
+
+El fondo pierde lo mismo en los dos casos y se queda con la penalidad en los dos: lo que cambia es que el dinero espera en `refunds_payable`, con dueño y nombre, en vez de salir. Por eso el balance del fondo del ejemplo de §3.1 sigue cerrando en +600.
+
+**Cómo se libera.** Cobrar la deuda emite ese tercer asiento y paga, sin que nadie apruebe nada (`SettleMemberDebtUseCase`): la escritura de la deuda y la de la devolución van en la misma transacción, porque partirlas dejaría a alguien con la deuda saldada y el dinero retenido. La transferencia va después y es idempotente por (`circleId`, `userId`), y la clave del asiento, `refund_paid:<circleId>:<userId>`, es la misma que usaría el cierre: un reintento no paga dos veces. Liberarla **sin** cobrar la deuda es una excepción con motivo y doble aprobación, y va por COPAYNI-145.
+
+**Por qué una columna y no un estado derivado.** `circle_expulsions.refund_frozen_at` existe porque `refunded_at IS NULL` significaba dos cosas que la vista necesita separar: que la junta no cerró, o que cerró y la devolución quedó retenida. Derivarlo de la deuda tampoco sirve: la congelación se decide al cerrar y con el saldo de ese momento, y pagar la deuda después es justo lo que la libera; si el estado se recalculase, una deuda saldada borraría la prueba de que llegó a congelarse.
+
+**Dónde no alcanza.** Quien **ya cobró su pozo** no tiene devolución que congelar, y es justo quien deja la deuda grande. La opción X no protege en el escenario de mayor pérdida (pending-scope P6); eso se contiene con la retención del payout (COPAYNI-60) y el tope del pozo.
 
 ## Ejecuciones del ciclo mensual
 

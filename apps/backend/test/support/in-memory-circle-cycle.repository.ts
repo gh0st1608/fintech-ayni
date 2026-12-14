@@ -141,8 +141,8 @@ export class InMemoryCircleCycleRepository implements CircleCycleRepositoryPort 
         ? []
         : [
             ...stored.pendingRefunds,
-            ...cycle.expulsions.flatMap(({ userId, paid, refund }) =>
-              paid && refund ? [{ userId, paid, refund }] : [],
+            ...cycle.expulsions.flatMap(({ userId, paid, refund, overdue, lateFee }) =>
+              paid && refund ? [{ userId, paid, refund, debt: overdue.add(lateFee) }] : [],
             ),
           ],
       approval: cycle.startProposal

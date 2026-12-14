@@ -146,6 +146,7 @@ describe('JoinCircleUseCase', () => {
       lateFee: Money.of(lateFee, 'PEN'),
       waived: Money.zero('PEN'),
       writtenOff: Money.zero('PEN'),
+      frozenRefund: null,
     });
     const { circles, useCase, openDebts } = setup({}, [debt(33_000, 990), debt(10_000, 300)]);
 
@@ -168,6 +169,7 @@ describe('JoinCircleUseCase', () => {
       circleId: 'otro',
       waived: Money.zero('PEN'),
       writtenOff: Money.zero('PEN'),
+      frozenRefund: null,
       overdue: Money.of(100, 'PEN'),
       lateFee: Money.of(3, 'PEN'),
     });
@@ -428,6 +430,7 @@ describe('JoinCircleUseCase', () => {
           lateFee: Money.of(300, 'PEN'),
           waived: Money.zero('PEN'),
           writtenOff: Money.zero('PEN'),
+          frozenRefund: null,
         },
         {
           circleId: 'c-usd',
@@ -435,6 +438,7 @@ describe('JoinCircleUseCase', () => {
           lateFee: Money.of(0, 'USD'),
           waived: Money.zero('USD'),
           writtenOff: Money.zero('USD'),
+          frozenRefund: null,
         },
       ]);
       // USD 10,01 = S/ 37,5375 → S/ 37,54; total S/ 103,00 + 37,54.
@@ -750,6 +754,7 @@ describe('JoinCircleUseCase', () => {
                   lateFee: Money.of(990, 'PEN'),
                   waived: Money.zero('PEN'),
                   writtenOff: Money.zero('PEN'),
+                  frozenRefund: null,
                 },
               ]),
             settle: () => Promise.resolve(null),
