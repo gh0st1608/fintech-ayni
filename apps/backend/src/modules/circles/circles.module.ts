@@ -57,8 +57,10 @@ import { SqlStaffApprovals } from './infrastructure/persistence/typeorm/sql-staf
 import { SqlDelinquencyQuery } from './infrastructure/persistence/typeorm/sql-delinquency.query';
 import { SqlDelinquencyWaivers } from './infrastructure/persistence/typeorm/sql-delinquency-waivers';
 import { SqlDebtWriteOffs } from './infrastructure/persistence/typeorm/sql-debt-writeoffs';
+import { SqlRefundReleases } from './infrastructure/persistence/typeorm/sql-refund-releases';
 import { DELINQUENCY_WAIVERS } from './application/ports/delinquency-waivers.port';
 import { DEBT_WRITEOFFS } from './application/ports/debt-writeoffs.port';
+import { REFUND_RELEASES } from './application/ports/refund-releases.port';
 import {
   DecideLateFeeWaiverUseCase,
   ListLateFeeWaiverProposalsUseCase,
@@ -69,6 +71,11 @@ import {
   ListDebtWriteOffProposalsUseCase,
   ProposeDebtWriteOffUseCase,
 } from './application/use-cases/debt-writeoffs.use-cases';
+import {
+  DecideRefundReleaseUseCase,
+  ListRefundReleaseProposalsUseCase,
+  ProposeRefundReleaseUseCase,
+} from './application/use-cases/refund-releases.use-cases';
 import { AdminDelinquencyController } from './presentation/http/controllers/admin-delinquency.controller';
 import {
   DELINQUENCY_QUERY,
@@ -321,6 +328,10 @@ import { MyCirclesController } from './presentation/http/controllers/my-circles.
     ListDebtWriteOffProposalsUseCase,
     DecideDebtWriteOffUseCase,
     { provide: DEBT_WRITEOFFS, useClass: SqlDebtWriteOffs },
+    ProposeRefundReleaseUseCase,
+    ListRefundReleaseProposalsUseCase,
+    DecideRefundReleaseUseCase,
+    { provide: REFUND_RELEASES, useClass: SqlRefundReleases },
     // Ejecuciones del ciclo mensual: las guarda la tarea diaria y las lee el back-office.
     { provide: CYCLE_RUNS, useClass: SqlCycleRuns },
     // Regla de confianza por tipo de turno (COPAYNI-60, valores propuestos de R18).

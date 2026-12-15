@@ -119,6 +119,8 @@ export interface DebtDetail {
    * la deuda la libera sola: no hace falta que nadie apruebe nada para que salga.
    */
   frozenRefund: Money | null;
+  /** Las liberaciones manuales de esa devolución (COPAYNI-145). Como mucho hay una. */
+  refundReleases: RefundRelease[];
 }
 
 /** Por qué se excepciona la regla (COPAYNI-143). Catálogo cerrado: la nota es aparte. */
@@ -271,4 +273,72 @@ export function writeOffCeiling(detail: DebtDetail): Money {
     amount: Math.max(0, Math.min(byFloor, outstanding.amount)),
     currency: outstanding.currency,
   };
+}
+
+/**
+ * Por qué se libera una devolución retenida pese a la deuda viva (COPAYNI-145). Catálogo propio:
+ * no se mezcla con el de las quitas, porque liberar no cancela nada de lo que se debe.
+ */
+export const RELEASE_REASONS = [
+  'debt_written_off',
+  'gateway_failure',
+  'legal_resolution',
+  'settlement_agreement',
+  'ayni_error',
+] as const;
+export type ReleaseReason = (typeof RELEASE_REASONS)[number];
+
+export const RELEASE_REASON_LABELS: Record<ReleaseReason, string> = {
+  debt_written_off: 'La deuda se cerró por quita',
+  gateway_failure: 'Fallo de la pasarela',
+  legal_resolution: 'Resolución o concurso',
+  settlement_agreement: 'Acuerdo de pago',
+  ayni_error: 'Error de Ayni',
+};
+
+/** Una liberación ya registrada: lo que un revisor tiene que poder leer. */
+export interface RefundRelease {
+  id: string;
+  /** La propuesta que la autorizó. */
+  approvalId: string;
+  amount: Money;
+  reasonCode: ReleaseReason;
+  note: string | null;
+  createdAt: Date;
+  /** Quién la aprobó. */
+  approvedBy: string | null;
+}
+
+/** Una propuesta de liberación esperando decisión, o ya decidida. */
+export interface RefundReleaseProposal {
+  id: string;
+  /** Nulo solo si el riel devolviera otra clase de propuesta; el listado filtra por acción. */
+  release: {
+    expulsionId: string;
+    amount: Money;
+    reasonCode: ReleaseReason;
+    note: string | null;
+  } | null;
+  status: ApprovalStatus;
+  proposedBy: StaffRef;
+  proposedAt: Date;
+  expiresAt: Date;
+  decidedBy: StaffRef | null;
+  decidedAt: Date | null;
+  decisionReason: string | null;
+}
+
+export interface RefundReleaseProposalsPage {
+  items: RefundReleaseProposal[];
+  nextCursor: string | null;
+}
+
+/**
+ * Lo que se envía al proponer una liberación: **sin importe**. Se paga la devolución retenida
+ * entera, porque es una transferencia y no un saldo que se vaya consumiendo.
+ */
+export interface RefundReleaseInput {
+  expulsionId: string;
+  reasonCode: ReleaseReason;
+  note: string | null;
 }

@@ -25,6 +25,7 @@ import type {
   HomeContentRepositoryPort,
   DelinquencyFilter,
   DebtWriteOffProposalsFilter,
+  RefundReleaseProposalsFilter,
   LateFeeWaiverProposalsFilter,
 } from '@/domain/ports';
 import type {
@@ -38,10 +39,13 @@ import type {
   DelinquencyPage,
   DebtWriteOffProposal,
   DebtWriteOffProposalsPage,
+  RefundReleaseProposal,
+  RefundReleaseProposalsPage,
   LateFeeWaiverProposal,
   LateFeeWaiverProposalsPage,
   WaiverReason,
   WriteOffReason,
+  ReleaseReason,
 } from '@/domain/finance/Delinquency';
 import {
   type HelpContent,
@@ -343,6 +347,7 @@ function assertCan(
     | 'finance.operate'
     | 'delinquency.waive'
     | 'delinquency.write_off'
+    | 'delinquency.release_refund'
     | 'help.edit',
 ): void {
   if (!can(staff, permission)) throw new AppError('forbidden', 'Tu rol no permite esta acción');
@@ -653,6 +658,62 @@ export class DecideDebtWriteOffUseCase {
     return decision.action === 'approve'
       ? this.finance.approveDebtWriteOff(proposalId)
       : this.finance.rejectDebtWriteOff(proposalId, cleanReason(decision.reason));
+  }
+}
+
+/** Las propuestas de liberación de devoluciones retenidas (COPAYNI-145). */
+export class ListRefundReleaseProposalsUseCase {
+  constructor(private readonly finance: FinanceRepositoryPort) {}
+
+  execute(
+    filter: RefundReleaseProposalsFilter,
+    signal?: AbortSignal,
+  ): Promise<RefundReleaseProposalsPage> {
+    return this.finance.refundReleaseProposals(filter, signal);
+  }
+}
+
+/**
+ * Propone liberar la devolución retenida (COPAYNI-145). No paga nada: deja una propuesta.
+ *
+ * **No se pide importe.** Se paga la devolución entera, que ya viene neta de la penalidad: dejar
+ * elegir cuánto abriría la puerta a devolver de más, y partir una transferencia no significa nada.
+ * Que esté retenida —junta cerrada, devolución sin pagar— lo comprueba el backend, que es donde se
+ * sabe; aquí solo se ataja la nota.
+ */
+export class ProposeRefundReleaseUseCase {
+  constructor(private readonly finance: FinanceRepositoryPort) {}
+
+  execute(
+    staff: StaffMember,
+    input: { expulsionId: string; reasonCode: ReleaseReason; note: string },
+  ): Promise<RefundReleaseProposal> {
+    assertCan(staff, 'delinquency.release_refund');
+    const note = input.note.trim();
+    if (note.length > MAX_REASON_LENGTH) {
+      throw new AppError('validation', `La nota admite hasta ${MAX_REASON_LENGTH} caracteres`);
+    }
+    return this.finance.proposeRefundRelease({
+      expulsionId: input.expulsionId,
+      reasonCode: input.reasonCode,
+      note: note || null,
+    });
+  }
+}
+
+/** Aprueba o rechaza una liberación propuesta por otra persona. Rechazar exige motivo. */
+export class DecideRefundReleaseUseCase {
+  constructor(private readonly finance: FinanceRepositoryPort) {}
+
+  execute(
+    staff: StaffMember,
+    proposalId: string,
+    decision: { action: 'approve' } | { action: 'reject'; reason: string },
+  ): Promise<RefundReleaseProposal> {
+    assertCan(staff, 'delinquency.release_refund');
+    return decision.action === 'approve'
+      ? this.finance.approveRefundRelease(proposalId)
+      : this.finance.rejectRefundRelease(proposalId, cleanReason(decision.reason));
   }
 }
 

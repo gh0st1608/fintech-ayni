@@ -37,6 +37,7 @@ interface DebtRow {
   starts_on: string;
   cadence: string;
   turns: number;
+  cycle_state: string;
 }
 
 interface Row {
@@ -243,7 +244,8 @@ export class SqlDelinquencyQuery implements DelinquencyQueryPort {
               e.late_fee_amount::text AS late_fee_amount, e.currency, e.settled_at,
               e.written_off_at, e.refund_frozen_at, e.refunded_at,
               e.paid_amount::text AS paid_amount, e.refund_amount::text AS refund_amount,
-              m.price, to_char(c.starts_on, 'YYYY-MM-DD') AS starts_on, c.cadence, c.turns
+              m.price, to_char(c.starts_on, 'YYYY-MM-DD') AS starts_on, c.cadence, c.turns,
+              c.cycle_state
          FROM circle_expulsions e
          JOIN users u ON u.id = e.user_id
          JOIN circles c ON c.id = e.circle_id
@@ -276,6 +278,7 @@ export class SqlDelinquencyQuery implements DelinquencyQueryPort {
       startsOn: row.starts_on,
       cadence: row.cadence.trim(),
       turns: row.turns,
+      cycleState: row.cycle_state.trim(),
     };
   }
 }

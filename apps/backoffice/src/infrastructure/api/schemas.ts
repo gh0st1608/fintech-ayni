@@ -7,7 +7,7 @@ import { KYC_DOCUMENT_STATES, USER_STATUSES } from '@/domain/users/User';
 import { INSTALLMENT_STATUSES } from '@/domain/finance/Finance';
 import { APPROVAL_STATUSES, FUND_MOVEMENT_KINDS } from '@/domain/finance/Approval';
 import { HELP_LANGUAGES } from '@/domain/help/Help';
-import { WAIVER_REASONS, WRITE_OFF_REASONS } from '@/domain/finance/Delinquency';
+import { RELEASE_REASONS, WAIVER_REASONS, WRITE_OFF_REASONS } from '@/domain/finance/Delinquency';
 import {
   HISTORY_KINDS,
   HISTORY_STATES,
@@ -390,6 +390,41 @@ export const debtWriteOffProposalsPageSchema = z.object({
   nextCursor: z.string().nullable(),
 });
 
+const refundReleaseSchema = z.object({
+  id: z.uuid(),
+  approvalId: z.uuid(),
+  amount: money,
+  reasonCode: z.enum(RELEASE_REASONS),
+  note: z.string().nullable(),
+  createdAt: isoDate,
+  approvedBy: z.string().nullable(),
+});
+
+/** Una propuesta de liberación sobre el mismo riel de doble aprobación (COPAYNI-145). */
+export const refundReleaseProposalSchema = z.object({
+  id: z.uuid(),
+  release: z
+    .object({
+      expulsionId: z.uuid(),
+      amount: money,
+      reasonCode: z.enum(RELEASE_REASONS),
+      note: z.string().nullable(),
+    })
+    .nullable(),
+  status: z.enum(APPROVAL_STATUSES),
+  proposedBy: staffRef,
+  proposedAt: isoDate,
+  expiresAt: isoDate,
+  decidedBy: staffRef.nullable(),
+  decidedAt: isoDate.nullable(),
+  decisionReason: z.string().nullable(),
+});
+
+export const refundReleaseProposalsPageSchema = z.object({
+  items: z.array(refundReleaseProposalSchema),
+  nextCursor: z.string().nullable(),
+});
+
 export const debtDetailSchema = z.object({
   id: z.uuid(),
   circleId: z.uuid(),
@@ -420,6 +455,7 @@ export const debtDetailSchema = z.object({
   paid: money.nullable(),
   refund: money.nullable(),
   frozenRefund: money.nullable(),
+  refundReleases: z.array(refundReleaseSchema),
 });
 
 export const helpContentSchema = z.object({

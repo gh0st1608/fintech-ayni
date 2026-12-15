@@ -4,9 +4,11 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import type { ApprovalStatus, FundMovementKind } from '@/domain/finance/Approval';
 import type {
   DebtWriteOffProposal,
+  RefundReleaseProposal,
   LateFeeWaiverProposal,
   WaiverReason,
   WriteOffReason,
+  ReleaseReason,
 } from '@/domain/finance/Delinquency';
 import type { InstallmentStatus } from '@/domain/finance/Finance';
 
@@ -183,6 +185,43 @@ export function useDecideWriteOff(proposalId: string) {
   return useMutation({
     mutationFn: (decision: { action: 'approve' } | { action: 'reject'; reason: string }) =>
       finance.decideWriteOff.execute(staff, proposalId, decision),
+    onSuccess: refresh,
+  });
+}
+
+/**
+ * Las liberaciones pendientes de esa devolución (COPAYNI-145). Igual que las otras dos: una sola
+ * consulta de la bandeja, filtrada aquí.
+ */
+export function usePendingRefundReleases(expulsionId: string) {
+  const { finance } = useContainer();
+  return useQuery({
+    queryKey: ['finance', 'delinquency', 'refund-releases', 'pending'],
+    queryFn: ({ signal }) =>
+      finance.releaseProposals.execute({ status: 'pending', limit: 100 }, signal),
+    select: (page): RefundReleaseProposal[] =>
+      page.items.filter((item) => item.release?.expulsionId === expulsionId),
+  });
+}
+
+export function useProposeRefundRelease(expulsionId: string) {
+  const { finance } = useContainer();
+  const staff = useStaff();
+  const refresh = useRefreshDelinquency();
+  return useMutation({
+    mutationFn: (input: { reasonCode: ReleaseReason; note: string }) =>
+      finance.proposeRelease.execute(staff, { expulsionId, ...input }),
+    onSuccess: refresh,
+  });
+}
+
+export function useDecideRefundRelease(proposalId: string) {
+  const { finance } = useContainer();
+  const staff = useStaff();
+  const refresh = useRefreshDelinquency();
+  return useMutation({
+    mutationFn: (decision: { action: 'approve' } | { action: 'reject'; reason: string }) =>
+      finance.decideRelease.execute(staff, proposalId, decision),
     onSuccess: refresh,
   });
 }

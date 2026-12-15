@@ -31,6 +31,11 @@ export const PERMISSIONS = {
   'delinquency.waive': ['finance', 'super_admin'],
   /** Quitar la deuda de un expulsado (COPAYNI-144): la misma clase de excepción, y los mismos. */
   'delinquency.write_off': ['finance', 'super_admin'],
+  /**
+   * Liberar una devolución retenida pese a la deuda viva (COPAYNI-145). Los mismos roles, y con
+   * más razón: esta excepción no mueve un saldo, **transfiere dinero** fuera de Ayni.
+   */
+  'delinquency.release_refund': ['finance', 'super_admin'],
   'users.support': ['support', 'operations', 'super_admin'],
   'users.reveal': ['operations', 'super_admin'],
   'payouts.read': ['support', 'operations', 'finance', 'super_admin'],

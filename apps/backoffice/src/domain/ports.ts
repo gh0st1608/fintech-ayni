@@ -34,6 +34,9 @@ import type {
   DebtWriteOffInput,
   DebtWriteOffProposal,
   DebtWriteOffProposalsPage,
+  RefundReleaseInput,
+  RefundReleaseProposal,
+  RefundReleaseProposalsPage,
   DelinquencyPage,
   DelinquencyView,
   LateFeeWaiverInput,
@@ -175,6 +178,17 @@ export interface FinanceRepositoryPort {
   proposeDebtWriteOff(input: DebtWriteOffInput): Promise<DebtWriteOffProposal>;
   approveDebtWriteOff(proposalId: string): Promise<DebtWriteOffProposal>;
   rejectDebtWriteOff(proposalId: string, reason: string): Promise<DebtWriteOffProposal>;
+  /**
+   * Liberar una devolución retenida pese a la deuda viva (COPAYNI-145). Mismo riel, con una
+   * diferencia: aprobar aquí **transfiere dinero**, no solo mueve un saldo.
+   */
+  refundReleaseProposals(
+    filter: RefundReleaseProposalsFilter,
+    signal?: AbortSignal,
+  ): Promise<RefundReleaseProposalsPage>;
+  proposeRefundRelease(input: RefundReleaseInput): Promise<RefundReleaseProposal>;
+  approveRefundRelease(proposalId: string): Promise<RefundReleaseProposal>;
+  rejectRefundRelease(proposalId: string, reason: string): Promise<RefundReleaseProposal>;
 }
 
 export interface LateFeeWaiverProposalsFilter extends PageFilter {
@@ -182,6 +196,10 @@ export interface LateFeeWaiverProposalsFilter extends PageFilter {
 }
 
 export interface DebtWriteOffProposalsFilter extends PageFilter {
+  status?: ApprovalStatus;
+}
+
+export interface RefundReleaseProposalsFilter extends PageFilter {
   status?: ApprovalStatus;
 }
 

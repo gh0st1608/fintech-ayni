@@ -33,6 +33,7 @@ import type {
   HelpRepositoryPort,
   DelinquencyFilter,
   DebtWriteOffProposalsFilter,
+  RefundReleaseProposalsFilter,
   LateFeeWaiverProposalsFilter,
   HomeContentRepositoryPort,
 } from '@/domain/ports';
@@ -42,6 +43,9 @@ import type {
   DebtWriteOffInput,
   DebtWriteOffProposal,
   DebtWriteOffProposalsPage,
+  RefundReleaseInput,
+  RefundReleaseProposal,
+  RefundReleaseProposalsPage,
   LateFeeWaiverInput,
   LateFeeWaiverProposal,
   LateFeeWaiverProposalsPage,
@@ -109,6 +113,8 @@ import {
   delinquencyPageSchema,
   debtWriteOffProposalSchema,
   debtWriteOffProposalsPageSchema,
+  refundReleaseProposalSchema,
+  refundReleaseProposalsPageSchema,
   lateFeeWaiverProposalSchema,
   lateFeeWaiverProposalsPageSchema,
 } from './schemas';
@@ -434,6 +440,42 @@ export class FinanceApiRepository implements FinanceRepositoryPort {
     const id = encodeURIComponent(proposalId);
     return this.http.post(`/admin/v1/delinquency/write-offs/${id}/reject`, {
       schema: debtWriteOffProposalSchema,
+      body: { reason },
+    });
+  }
+
+  refundReleaseProposals(
+    filter: RefundReleaseProposalsFilter,
+    signal?: AbortSignal,
+  ): Promise<RefundReleaseProposalsPage> {
+    const query = pageQuery(filter, { status: filter.status });
+    return this.http.get(`/admin/v1/delinquency/refund-releases${query}`, {
+      schema: refundReleaseProposalsPageSchema,
+      signal,
+    });
+  }
+
+  /** Sin importe: se libera la devolución retenida entera (COPAYNI-145). */
+  proposeRefundRelease({
+    expulsionId,
+    ...body
+  }: RefundReleaseInput): Promise<RefundReleaseProposal> {
+    const path = `/admin/v1/delinquency/debts/${encodeURIComponent(expulsionId)}/refund-release`;
+    return this.http.post(path, { schema: refundReleaseProposalSchema, body });
+  }
+
+  approveRefundRelease(proposalId: string): Promise<RefundReleaseProposal> {
+    const id = encodeURIComponent(proposalId);
+    return this.http.post(`/admin/v1/delinquency/refund-releases/${id}/approve`, {
+      schema: refundReleaseProposalSchema,
+      body: {},
+    });
+  }
+
+  rejectRefundRelease(proposalId: string, reason: string): Promise<RefundReleaseProposal> {
+    const id = encodeURIComponent(proposalId);
+    return this.http.post(`/admin/v1/delinquency/refund-releases/${id}/reject`, {
+      schema: refundReleaseProposalSchema,
       body: { reason },
     });
   }

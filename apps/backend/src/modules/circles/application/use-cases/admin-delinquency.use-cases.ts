@@ -24,6 +24,11 @@ import {
   type DelinquencyWaiver,
   type DelinquencyWaiversPort,
 } from '../ports/delinquency-waivers.port';
+import {
+  REFUND_RELEASES,
+  type RefundRelease,
+  type RefundReleasesPort,
+} from '../ports/refund-releases.port';
 
 export const DELINQUENCY_QUERY = Symbol('DELINQUENCY_QUERY');
 /** Vistas de la mora (COPAYNI-94): quién está en gracia, expulsados, deudas y devoluciones. */
@@ -125,6 +130,12 @@ export interface StoredDebt {
   startsOn: string;
   cadence: string;
   turns: number;
+  /**
+   * Estado del ciclo de la junta. Hace falta para poder negar una liberación (COPAYNI-145)
+   * diciendo **por qué**: una devolución solo se retiene al cerrar, así que mientras la junta siga
+   * en curso no hay nada que liberar, y eso no es lo mismo que no tener devolución.
+   */
+  cycleState: string;
 }
 
 /** La deuda con su desglose, o sin él si no se pudo recomponer de forma que cuadre. */
@@ -165,6 +176,12 @@ export interface DebtDetail {
    * deuda la libera sola, y finanzas puede liberarla antes con doble aprobación (COPAYNI-145).
    */
   frozenRefund: Money | null;
+  /**
+   * Las liberaciones a mano de esa devolución, con su motivo y su aprobador (COPAYNI-145). Como
+   * mucho hay una: una devolución se libera una vez. Va aquí porque el motivo es lo que explica
+   * por qué salió un dinero cuya deuda sigue abierta.
+   */
+  refundReleases: RefundRelease[];
 }
 
 export interface DelinquencyQueryPort {
@@ -232,16 +249,18 @@ export class GetDebtDetailUseCase {
     @Inject(DELINQUENCY_QUERY) private readonly query: DelinquencyQueryPort,
     @Inject(DELINQUENCY_WAIVERS) private readonly waivers: DelinquencyWaiversPort,
     @Inject(DEBT_WRITEOFFS) private readonly writeOffs: DebtWriteOffsPort,
+    @Inject(REFUND_RELEASES) private readonly releases: RefundReleasesPort,
     @Inject(CYCLE_SETTINGS_RESOLVER) private readonly settings: CycleSettingsResolverPort,
   ) {}
 
   async execute(expulsionId: string): Promise<DebtDetail> {
     const debt = await this.query.debt(expulsionId);
     if (!debt) throw new NotFoundError('No existe esa deuda', 'DEBT_NOT_FOUND');
-    const [{ dueDay }, waivers, writeOffs] = await Promise.all([
+    const [{ dueDay }, waivers, writeOffs, refundReleases] = await Promise.all([
       this.settings.current(),
       this.waivers.listFor(expulsionId),
       this.writeOffs.listFor(expulsionId),
+      this.releases.listFor(expulsionId),
     ]);
     const total = debt.overdue.add(debt.lateFee);
     // Se suma de las filas en vez de preguntar el total aparte: así el importe y el detalle que lo
@@ -268,6 +287,7 @@ export class GetDebtDetailUseCase {
       closedByWriteOff: debt.writtenOffAt !== null,
       refundPosition: debt.paid && debt.refund ? { paid: debt.paid, refund: debt.refund } : null,
       frozenRefund: debt.refund && debt.refundFrozenAt && !debt.refundedAt ? debt.refund : null,
+      refundReleases,
     };
   }
 }

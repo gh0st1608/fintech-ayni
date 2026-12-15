@@ -1,6 +1,7 @@
 import { ConflictError, ForbiddenError } from '../../../shared/errors/app-error';
 import { type DebtWriteOffProposal } from './services/debt-writeoff';
 import { type LateFeeWaiverProposal } from './services/late-fee-waiver';
+import { type RefundReleaseProposal } from './services/refund-release';
 
 /**
  * Doble aprobación ("4-eyes") de lo que mueve dinero (COPAYNI-73). Una persona del personal
@@ -19,6 +20,8 @@ export const APPROVAL_ACTIONS = [
   'delinquency.late_fee_waiver',
   /** Quita total o parcial de la deuda de un expulsado (COPAYNI-144). */
   'delinquency.debt_writeoff',
+  /** Liberar una devolución retenida sin haber cobrado la deuda (COPAYNI-145). */
+  'delinquency.refund_release',
 ] as const;
 export type ApprovalAction = (typeof APPROVAL_ACTIONS)[number];
 
@@ -49,7 +52,11 @@ export interface ParameterVersionProposal {
 
 /** Lo que una propuesta lleva, según su acción. */
 export type ApprovalPayload =
-  FundMovementProposal | ParameterVersionProposal | LateFeeWaiverProposal | DebtWriteOffProposal;
+  | FundMovementProposal
+  | ParameterVersionProposal
+  | LateFeeWaiverProposal
+  | DebtWriteOffProposal
+  | RefundReleaseProposal;
 
 export interface StaffActor {
   staffId: string;
@@ -93,6 +100,11 @@ export const isDebtWriteOff = (
   approval: StaffApproval,
 ): approval is StaffApproval & { payload: DebtWriteOffProposal } =>
   approval.action === 'delinquency.debt_writeoff';
+
+export const isRefundRelease = (
+  approval: StaffApproval,
+): approval is StaffApproval & { payload: RefundReleaseProposal } =>
+  approval.action === 'delinquency.refund_release';
 
 /** Una pendiente vencida se informa como `expired` aunque nadie la haya cerrado todavía. */
 export function effectiveStatus(approval: StaffApproval, now: Date): ApprovalStatus {
