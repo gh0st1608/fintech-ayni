@@ -20,6 +20,7 @@ import {
   ApiNoContentResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
+  ApiOperation,
   ApiTags,
   ApiUnauthorizedResponse,
   ApiUnprocessableEntityResponse,
@@ -29,6 +30,7 @@ import { type Principal } from '../../../../../shared/application/ports/access-t
 import { ValidationError } from '../../../../../shared/errors/app-error';
 import { CurrentPrincipal } from '../../../../../shared/presentation/decorators/current-principal.decorator';
 import { GetAvailableSlotsUseCase } from '../../../application/use-cases/get-available-slots.use-case';
+import { ListCircleAlternativesUseCase } from '../../../application/use-cases/list-circle-alternatives.use-case';
 import { GetInstallmentOptionsUseCase } from '../../../application/use-cases/get-installment-options.use-case';
 import {
   CIRCLE_TERMS_RESOLVER,
@@ -53,6 +55,7 @@ import { JoinConfigResponse } from '../dto/join-config.response';
 import { OriginationPermissionsResponse } from '../dto/origination-permission.dto';
 import { RecommendedCirclesResponse } from '../dto/recommended-circles.dto';
 import { CurrencyQuery } from '../dto/currency.dto';
+import { AlternativesQuery, AlternativesResponse } from '../dto/alternatives.dto';
 import { SlotsQuery, SlotsResponse } from '../dto/slots.dto';
 import { Cadence } from '../../../domain/value-objects/cadence';
 import { ClientCadences, CLIENT_CADENCES_HEADER } from '../client-cadences';
@@ -77,6 +80,8 @@ export class CirclesController {
     @Inject(GetInstallmentOptionsUseCase)
     private readonly getInstallmentOptions: GetInstallmentOptionsUseCase,
     @Inject(GetAvailableSlotsUseCase) private readonly getAvailableSlots: GetAvailableSlotsUseCase,
+    @Inject(ListCircleAlternativesUseCase)
+    private readonly listAlternatives: ListCircleAlternativesUseCase,
     @Inject(JoinCircleUseCase) private readonly joinCircle: JoinCircleUseCase,
     @Inject(ListRecommendedCirclesUseCase)
     private readonly listRecommended: ListRecommendedCirclesUseCase,
@@ -223,6 +228,51 @@ export class CirclesController {
         query.cadence,
         cadences,
         query.visibility,
+      ),
+    );
+  }
+
+  @ApiHeader({
+    name: CLIENT_CADENCES_HEADER,
+    required: false,
+    description:
+      'Cadencias que la app sabe mostrar, separadas por comas (monthly, biweekly, weekly). ' +
+      'Sin la cabecera, el servidor solo ofrece mensuales: es lo que entiende la app publicada ' +
+      '(COPAYNI-115).',
+  })
+  @Get('alternatives')
+  @ApiOperation({
+    summary: 'Juntas abiertas del mismo monto en otra duración (COPAYNI-155)',
+    description:
+      'Para quien pidió una combinación que todavía no existe, es decir cuando slots respondió ' +
+      'match: "new". Devuelve las juntas abiertas con ese mismo pozo y esa misma frecuencia en ' +
+      'otras duraciones que su configuración admite, ordenadas por cuántos integrantes les ' +
+      'faltan. No se ofrece ninguna cuya cuota base pase su límite mensual de pay-in.',
+  })
+  @ApiOkResponse({
+    type: AlternativesResponse,
+    description: 'Envuelto en { success, data, traceId }',
+  })
+  @ApiBadRequestResponse({
+    description: 'payoutAmount o months ausentes, o moneda no habilitada (VALIDATION_ERROR)',
+  })
+  @ApiUnprocessableEntityResponse({
+    description: 'Payout fuera del rango o del salto permitidos (PAYOUT_NOT_ALLOWED)',
+  })
+  @ApiUnauthorizedResponse({ description: 'Sin token o token inválido (UNAUTHORIZED)' })
+  async alternatives(
+    @CurrentPrincipal() principal: Principal,
+    @Query() query: AlternativesQuery,
+    @ClientCadences() cadences: Cadence[],
+  ): Promise<AlternativesResponse> {
+    return AlternativesResponse.from(
+      await this.listAlternatives.execute(
+        principal,
+        query.payoutAmount,
+        query.months,
+        query.currency,
+        query.cadence,
+        cadences,
       ),
     );
   }
