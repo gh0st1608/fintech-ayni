@@ -224,6 +224,14 @@ export class CircleCycle {
     private readonly closes: PeriodClose[],
     private readonly refundsToPay: Refund[],
     private readonly frozen: FrozenRefund[],
+    /**
+     * Cuotas que una reversión devolvió a cobrable (COPAYNI-146) y que **no vuelven a expulsar**.
+     *
+     * Su gracia ya venció, así que sin esto el ciclo expulsaría otra vez a la mañana siguiente, en
+     * bucle, por la misma cuota que se acaba de perdonar. La inmunidad es de la cuota y no del
+     * miembro: si falla otra más adelante, se expulsa con normalidad.
+     */
+    private readonly reinstated: ReadonlySet<string>,
     private pausedSince: LocalDate | null,
   ) {}
 
@@ -300,6 +308,8 @@ export class CircleCycle {
     members: readonly CycleMember[];
     installments: readonly Installment[];
     pendingRefunds?: readonly PendingRefund[];
+    /** Cuotas inmunizadas por una reversión (COPAYNI-146): no se vuelve a expulsar por ellas. */
+    reinstatedInstallments?: readonly string[];
     pausedOn?: LocalDate | null;
   }): CircleCycle {
     const { circleId, terms, dueDay, delinquency, state, currentPeriod, members, installments } =
@@ -341,6 +351,7 @@ export class CircleCycle {
       [],
       [],
       [],
+      new Set(props.reinstatedInstallments ?? []),
       props.pausedOn ?? null,
     );
   }
@@ -627,6 +638,8 @@ export class CircleCycle {
       (installment) =>
         installment.turn === this.turn &&
         installment.status === 'overdue' &&
+        // Una cuota que una reversión devolvió a cobrable no vuelve a expulsar (COPAYNI-146).
+        !this.reinstated.has(installment.id) &&
         today.isAfter(installment.dueOn.addDays(this.delinquency.graceDays)),
     );
   }

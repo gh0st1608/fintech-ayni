@@ -313,7 +313,7 @@ Exposición resultante con las mitigaciones, en el círculo de 6.000 PEN en 10 m
 | P6     | Estructural: la devolución solo existe antes del cobro, así que la opción X no cubre al que ya cobró. Se contiene manteniendo bajo el tope de payout mientras falte P3    | —     |
 | P7, P8 | **Bloquear la apertura de círculos** cuando el fondo no cubra el mínimo de los activos más el nuevo; y fijar un tope mensual de `member_payable` que la cooperativa asume | Medio |
 | P11    | Cargo por mora proporcional a la **deuda total**, no a una cuota (sujeto al tope legal del BCRP, L1)                                                                      | Bajo  |
-| P12    | Gracia en **días hábiles** y no expulsar sin confirmar con la pasarela que no hay un pago en tránsito                                                                     | Medio |
+| P12    | Gracia en **días hábiles** y no expulsar sin confirmar con la pasarela que no hay un pago en tránsito. **Paliativo hecho el 14/12/2026:** revertir la expulsión indebida con motivo y doble aprobación (COPAYNI-146, [detalle](api/admin.md#revertir-la-expulsión-copayni-146)). No previene la expulsión: la deshace, mientras nadie haya tomado el turno | Medio |
 | P13    | Mantener USD deshabilitado hasta tener subfondo propio en USD con su capital semilla                                                                                      | Nulo  |
 | P14    | Si se bajan las Admin Fees, recalcular `GUARANTEE_FUND_FEE_SHARE_BPS` para mantener el aporte absoluto al fondo                                                           | Bajo  |
 | P15    | Definir quién absorbe la comisión de cobranza antes de contratar una agencia                                                                                              | —     |
@@ -331,7 +331,7 @@ La revisión **manual** de documentos es el control más **débil** (una persona
 
 Mientras VerificaID no esté activo (le faltan el token y el sandbox, T4), el control efectivo es el **tope de payout**: con 6.000 PEN ninguna exposición supera los 4.200 PEN y la revisión manual es proporcionada. `env.validation.ts` impide subir el tope en producción sin `KYC_PROVIDER=verificaid`, así que el acoplamiento es estructural y no un acuerdo tácito.
 
-**Lectura de conjunto:** el modelo era sólido para las expulsiones **antes** del cobro y frágil para las **posteriores**, que es donde se concentra el dinero. Con P1, P2, P3, P5 y P10 aplicados, la exposición máxima por impago baja de 21.000 a 4.200 PEN y la cobertura del fondo sube de 8,6 % a 21,4 %. Lo que queda abierto (P7, P8 y P12) es trabajo de producto, no de parámetros.
+**Lectura de conjunto:** el modelo era sólido para las expulsiones **antes** del cobro y frágil para las **posteriores**, que es donde se concentra el dinero. Con P1, P2, P3, P5 y P10 aplicados, la exposición máxima por impago baja de 21.000 a 4.200 PEN y la cobertura del fondo sube de 8,6 % a 21,4 %. Lo que queda abierto (P7, P8 y P12) es trabajo de producto, no de parámetros. De P12, lo hecho es la salida —revertir la expulsión indebida, COPAYNI-146—, no la prevención: la gracia sigue en días corridos y el ciclo sigue sin preguntarle a la pasarela si hay un pago en tránsito.
 
 ### 3.3 Pagaré ejecutable: preguntas para Legal (P3)
 

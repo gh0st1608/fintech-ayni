@@ -310,6 +310,34 @@ Entre proponer y aprobar la devolución pudo pagarse sola, así que la condició
 
 Errores: `VALIDATION_ERROR` (400, `reasonCode: invalid`), `FORBIDDEN` (403, o `APPROVAL_SELF_DECISION`), `DEBT_NOT_FOUND` y `APPROVAL_NOT_FOUND` (404), los cuatro de arriba más `RELEASE_PROPOSAL_PENDING` y `APPROVAL_NOT_PENDING` (409).
 
+### Revertir la expulsión (COPAYNI-146)
+
+Las otras tres excepciones de esta sección parten de que la expulsión fue correcta y discuten el dinero: se condona el cargo, se quita la deuda, se libera la devolución. Esta parte de lo contrario, y es el riesgo P12 del pending-scope: el cobro falló por algo ajeno al miembro —la pasarela se cayó, el abono venía en camino, la gracia venció en feriado, el error fue de Ayni— y la expulsión **no debió ocurrir**. Revertirla no perdona nada: deshace lo que se hizo.
+
+**No se elige qué se deshace.** El cuerpo solo lleva el motivo, porque los efectos los determina la expulsión y van juntos o no van:
+
+1. **El miembro vuelve con su turno**, poniendo `circle_memberships.expelled_at` a `NULL`.
+2. **La cuota vuelve a ser cobrable**: de `defaulted` a `overdue`, **sin el cargo por mora**, y se puede pagar desde la app o por webhook como cualquier otra.
+3. **La deuda deja de existir y de bloquear**: una expulsión con `reverted_at` no cuenta en `openDebtsOf` ni en el pendiente de las vistas de mora, y deja de impedir unirse a otra junta.
+4. **La retención vuelve del fondo**, si la hubo: a quien ya había cobrado su pozo, expulsarle aplicó la retención y emitió `retention_to_fund`, dinero real que pasó al fondo de garantía. La reversión emite el asiento inverso, `retention_returned:<circleId>:<userId>` (fondo → `retention_held`), porque el fondo no se queda con un dinero que no le toca. El importe se **lee del ledger**, no se recalcula: el precio del slot guarda la retención del turno, no la parte que se llegó a aplicar.
+
+**La cuota revertida no vuelve a expulsar.** Devolverla a `overdue` sin más la dejaría a merced de la siguiente corrida del ciclo, que volvería a expulsar por lo mismo. La reversión guarda su `installment_id` y el ciclo la excluye de `defaultedInstallments`: la inmunidad es **de esa cuota**, no de la persona, así que si otra cuota falla más adelante se expulsa con normalidad.
+
+**El límite real es el turno, no un plazo.** No hay ventana de días para revertir: lo que lo cierra es que otro miembro haya tomado ese turno (COPAYNI-59), porque el turno es de quien lo tomó y quitárselo para deshacer un error de Ayni sería cambiar una injusticia por otra. Lo garantiza el único parcial `uq_circle_memberships_position`, no una lectura previa: reponer es `expelled_at = NULL` y revienta si el turno está ocupado. El caso de uso lo comprueba antes solo para poder decirlo con todas las letras.
+
+Es la **única** operación de mora que también decide `operations`: quien atiende el reclamo de una expulsión indebida es operaciones, y lo que se deshace no es una regla de dinero sino un error de cobro.
+
+- `POST /admin/v1/delinquency/expulsions/:expulsionId/reversal` (`finance`, `operations` y `super_admin`). Cuerpo: `reasonCode` del catálogo cerrado —`gateway_outage`, `payment_in_transit`, `grace_on_holiday`, `ayni_error`, `legal_resolution`— y `note` opcional. **No deshace nada**: deja una propuesta pendiente.
+- `GET /admin/v1/delinquency/expulsion-reversals?status=&limit=&cursor=` (los mismos roles que leen la mora): las propuestas, de la más reciente. Filtra por acción.
+- `POST /admin/v1/delinquency/expulsion-reversals/:approvalId/approve` **exige autenticación reciente** (step-up) y que decida otra persona. Aquí se deshace, entero y en una transacción.
+- `POST .../reject` con `reason`: la expulsión se mantiene, la persona sigue fuera y el motivo queda en la auditoría. Rechazar no la cierra: se puede volver a proponer.
+
+**Las negativas se distinguen a propósito**, igual que en la liberación: `TURN_ALREADY_TAKEN` (con la `position` en los detalles), `CIRCLE_ALREADY_FINISHED` (la junta repartió sus pozos y liquidó sus devoluciones: reponer a un miembro cambiaría cifras ya pagadas), `EXPULSION_ALREADY_REVERTED`, `DEBT_ALREADY_CLOSED` (con `how`: `settled` o `written_off`; el cobro ya entró al fondo y la quita ya se registró, así que deshacer la expulsión dejaría esos movimientos apuntando a algo que oficialmente no pasó) y `NO_DEFAULTED_INSTALLMENT`. El detalle de la deuda las adelanta en `reversible` (`can` y `blockedBy`) para que el back-office no ofrezca un botón que va a fallar, y devuelve `revertedAt` y `expulsionReversals[]` (`installmentId`, `reasonCode`, `note`, `retentionReturned`, `createdAt`, `approvedBy`). La fila **no desaparece** del listado: la expulsión ocurrió y su rastro importa; lo que cambia es que sale marcada con `revertedAt` y no suma en el pendiente.
+
+**Idempotencia.** `circle_expulsion_reversals.approval_id` es único y el `INSERT` lleva `ON CONFLICT DO NOTHING RETURNING id`: solo si insertó se aplican los cuatro efectos, así que un reintento devuelve la reversión que ya había sin devolver la retención dos veces. Un índice único por expulsión remata que una expulsión se revierte una sola vez. Si aplicar falla —el turno lo tomaron entre proponer y aprobar—, la propuesta vuelve a pendiente, porque aprobada sin deshacer sería una mentira en la auditoría.
+
+Errores: `VALIDATION_ERROR` (400), `FORBIDDEN` (403, o `APPROVAL_SELF_DECISION`), `DEBT_NOT_FOUND` y `APPROVAL_NOT_FOUND` (404), los cinco de arriba más `REVERSAL_PROPOSAL_PENDING` y `APPROVAL_NOT_PENDING` (409).
+
 ## Ejecuciones del ciclo mensual
 
 `GET /admin/v1/cycle-runs?limit=&cursor=` (`support`, `operations`, `finance` y `super_admin`): cada ejecución de la tarea diaria, de la más reciente a la más antigua, con `businessDate` (día del negocio en America/Lima), `advanced`, `locked`, `failed` y `failures` (`circleId` y el mensaje del error, recortado a 300 caracteres). La tarea guarda el resumen al terminar; si no puede guardarlo, la ejecución igual termina y queda el error `circles.cycle.run_record_failed` en el log.

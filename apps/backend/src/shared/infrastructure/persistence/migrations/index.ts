@@ -59,6 +59,7 @@ import { CreateDelinquencyWaivers1766577600000 } from './1766577600000-create-de
 import { CreateDebtWriteOffs1766836800000 } from './1766836800000-create-debt-writeoffs';
 import { FreezeRefundWithOpenDebt1766923200000 } from './1766923200000-freeze-refund-with-open-debt';
 import { CreateRefundReleases1767009600000 } from './1767009600000-create-refund-releases';
+import { CreateExpulsionReversals1767096000000 } from './1767096000000-create-expulsion-reversals';
 
 /** Migraciones en orden. Se listan explícitamente: el build no depende de globs. */
 export const MIGRATIONS = [
@@ -123,4 +124,5 @@ export const MIGRATIONS = [
   CreateDebtWriteOffs1766836800000,
   FreezeRefundWithOpenDebt1766923200000,
   CreateRefundReleases1767009600000,
+  CreateExpulsionReversals1767096000000,
 ];

@@ -10,6 +10,9 @@ import {
   DELINQUENCY_VIEWS,
   RELEASE_REASON_LABELS,
   RELEASE_REASONS,
+  REVERSAL_BLOCKER_LABELS,
+  REVERSAL_REASON_LABELS,
+  REVERSAL_REASONS,
   WAIVER_REASON_LABELS,
   WAIVER_REASONS,
   WRITE_OFF_REASON_LABELS,
@@ -21,9 +24,11 @@ import {
   type DebtWriteOffProposal,
   type DelinquencyItem,
   type DelinquencyView,
+  type ExpulsionReversalProposal,
   type LateFeeWaiverProposal,
   type RefundReleaseProposal,
   type ReleaseReason,
+  type ReversalReason,
   type WaiverReason,
   type WriteOffReason,
 } from '@/domain/finance/Delinquency';
@@ -43,12 +48,15 @@ import {
 import { formatDateTime, formatDay, formatMoney, formatPeriod } from '../format';
 import { useContainer, useSession, useStaff } from '../providers/AppProviders';
 import {
+  useDecideExpulsionReversal,
   useDecideRefundRelease,
   useDecideWaiver,
   useDecideWriteOff,
+  usePendingExpulsionReversals,
   usePendingRefundReleases,
   usePendingWaivers,
   usePendingWriteOffs,
+  useProposeExpulsionReversal,
   useProposeRefundRelease,
   useProposeWaiver,
   useProposeWriteOff,
@@ -252,6 +260,12 @@ function DelinquencyTable({ view, items }: { view: DelinquencyView; items: Delin
                     <Badge tone="warning">
                       Gracia hasta {item.graceEndsOn ? formatDay(item.graceEndsOn) : '—'}
                     </Badge>
+                  ) : item.revertedAt ? (
+                    // Revertida va primero: la expulsión se deshizo, así que no hay nada que
+                    // cobrar ni que devolver, y tampoco suma en el pendiente de la vista.
+                    <Badge tone="neutral">
+                      Expulsión revertida el {formatDateTime(item.revertedAt)}
+                    </Badge>
                   ) : item.settledAt ? (
                     <Badge tone="success">
                       {view === 'refunds' ? 'Devuelto' : 'Saldada'} el{' '}
@@ -352,6 +366,7 @@ function DebtDetailPanel({ expulsionId }: { expulsionId: string }) {
       <WaiverPanel detail={detail.data} />
       <WriteOffPanel detail={detail.data} />
       <RefundReleasePanel detail={detail.data} />
+      <ExpulsionReversalPanel detail={detail.data} />
     </div>
   );
 }
@@ -1268,5 +1283,270 @@ function DebtSection({
         <span>{formatMoney(subtotal)}</span>
       </p>
     </section>
+  );
+}
+
+/**
+ * Revertir la expulsión (COPAYNI-146): la acción, la propuesta que espera decisión y la reversión
+ * ya aplicada con su motivo y su aprobador.
+ *
+ * Cuándo se puede lo decide el backend y llega en `reversible`: la pantalla no vuelve a comprobar
+ * el turno, el estado de la junta ni la cuota, porque duplicar esas reglas aquí sería inventarse
+ * una segunda verdad. Cuando no se puede, se dice **por qué**, que es lo que operaciones necesita
+ * para responderle a la persona.
+ */
+function ExpulsionReversalPanel({ detail }: { detail: DebtDetail }) {
+  const staff = useStaff();
+  const [proposing, setProposing] = useState(false);
+  const pending = usePendingExpulsionReversals(detail.id);
+  const proposals = pending.data ?? [];
+  const canRevert = can(staff, 'delinquency.revert_expulsion');
+  if (!canRevert && detail.expulsionReversals.length === 0) return null;
+
+  return (
+    <section aria-label="Reversión de la expulsión" className="flex flex-col gap-3">
+      {detail.expulsionReversals.length > 0 && (
+        <ul className="flex flex-col gap-2 text-sm" aria-label="Reversiones registradas">
+          {detail.expulsionReversals.map((reversal) => (
+            <li key={reversal.id} className="rounded-md border border-line bg-surface p-3">
+              <p className="font-medium">
+                Expulsión revertida · {REVERSAL_REASON_LABELS[reversal.reasonCode]}
+              </p>
+              <p className="text-ink-soft">
+                Volvió a la junta con su turno y su cuota volvió a ser cobrable.
+                {reversal.retentionReturned
+                  ? ` Se le devolvieron ${formatMoney(reversal.retentionReturned)} de retención.`
+                  : ''}
+              </p>
+              {reversal.note && <p className="text-ink-soft">{reversal.note}</p>}
+              <p className="text-xs text-ink-soft">
+                Aprobó {reversal.approvedBy ?? 'otra persona'} el{' '}
+                {formatDateTime(reversal.createdAt)}
+              </p>
+            </li>
+          ))}
+        </ul>
+      )}
+      {proposals.map((proposal) => (
+        <ExpulsionReversalProposalCard key={proposal.id} proposal={proposal} />
+      ))}
+      {proposals.length === 0 && canRevert && detail.reversible.can && (
+        <div>
+          <Button variant="secondary" onClick={() => setProposing(true)}>
+            Revertir la expulsión
+          </Button>
+        </div>
+      )}
+      {proposals.length === 0 && canRevert && detail.reversible.blockedBy && !detail.revertedAt && (
+        <p className="text-sm text-ink-soft">
+          No se puede revertir: {REVERSAL_BLOCKER_LABELS[detail.reversible.blockedBy].toLowerCase()}
+          .
+        </p>
+      )}
+      {proposing && (
+        <ProposeExpulsionReversalDialog
+          expulsionId={detail.id}
+          retention={detail.breakdown?.retention ?? null}
+          onClose={() => setProposing(false)}
+          onDone={() => setProposing(false)}
+        />
+      )}
+      {pending.isError && (
+        <ErrorAlert error={pending.error} onRetry={() => void pending.refetch()} />
+      )}
+    </section>
+  );
+}
+
+function ExpulsionReversalProposalCard({ proposal }: { proposal: ExpulsionReversalProposal }) {
+  const staff = useStaff();
+  const [deciding, setDeciding] = useState<'approve' | 'reject' | null>(null);
+  const own = isSameStaff(proposal.proposedBy, staff);
+  const { reversal } = proposal;
+  if (!reversal) return null;
+
+  return (
+    <article className="flex flex-col gap-2 rounded-md border border-warning bg-surface p-3 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="font-medium">
+          Reversión propuesta · {REVERSAL_REASON_LABELS[reversal.reasonCode]}
+        </p>
+        <Badge tone="warning">Pendiente</Badge>
+      </div>
+      {reversal.note && <p className="text-ink-soft">{reversal.note}</p>}
+      <p className="text-xs text-ink-soft">
+        Propuso {proposal.proposedBy.email ?? proposal.proposedBy.staffId} el{' '}
+        {formatDateTime(proposal.proposedAt)} · Vence el {formatDateTime(proposal.expiresAt)}
+      </p>
+      {can(staff, 'delinquency.revert_expulsion') &&
+        (own ? (
+          <p className="text-xs text-ink-soft">Es tu propuesta: la decide otra persona.</p>
+        ) : (
+          <div className="flex gap-2">
+            <Button onClick={() => setDeciding('approve')}>Aprobar</Button>
+            <Button variant="danger" onClick={() => setDeciding('reject')}>
+              Rechazar
+            </Button>
+          </div>
+        ))}
+      {deciding && (
+        <DecideExpulsionReversalDialog
+          key={deciding}
+          proposal={proposal}
+          action={deciding}
+          onClose={() => setDeciding(null)}
+        />
+      )}
+    </article>
+  );
+}
+
+function DecideExpulsionReversalDialog({
+  proposal,
+  action,
+  onClose,
+}: {
+  proposal: ExpulsionReversalProposal;
+  action: 'approve' | 'reject';
+  onClose: () => void;
+}) {
+  const decide = useDecideExpulsionReversal(proposal.id);
+  const { signOut } = useSession();
+  const [reason, setReason] = useState('');
+  const stepUp = decide.error instanceof AppError && decide.error.kind === 'step_up_required';
+
+  return (
+    <Dialog
+      open
+      title={action === 'approve' ? 'Aprobar la reversión' : 'Rechazar la reversión'}
+      onClose={onClose}
+    >
+      <form
+        className="flex flex-col gap-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          decide.mutate(action === 'approve' ? { action } : { action, reason }, {
+            onSuccess: onClose,
+          });
+        }}
+      >
+        <p className="text-sm">
+          {action === 'approve'
+            ? 'Volverá a la junta con su turno, su cuota volverá a ser cobrable y su deuda dejará de existir. Pide una autenticación reciente.'
+            : 'La expulsión se mantiene y la persona sigue fuera. El motivo queda en la auditoría.'}
+        </p>
+        {action === 'reject' && (
+          <Field label="Motivo">
+            {(field) => (
+              <textarea
+                {...field}
+                className={inputClass}
+                rows={2}
+                maxLength={MAX_REASON_LENGTH}
+                value={reason}
+                onChange={(event) => setReason(event.target.value)}
+              />
+            )}
+          </Field>
+        )}
+        {decide.isError && <ErrorAlert error={decide.error} />}
+        <div className="flex justify-end gap-2">
+          {stepUp ? (
+            <Button onClick={signOut}>Volver a iniciar sesión</Button>
+          ) : (
+            <>
+              <Button variant="secondary" onClick={onClose}>
+                Cancelar
+              </Button>
+              <Button
+                type="submit"
+                variant={action === 'approve' ? 'primary' : 'danger'}
+                loading={decide.isPending}
+              >
+                Confirmar
+              </Button>
+            </>
+          )}
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+function ProposeExpulsionReversalDialog({
+  expulsionId,
+  retention,
+  onClose,
+  onDone,
+}: {
+  expulsionId: string;
+  /** Lo que la expulsión movió al fondo, si había cobrado su pozo; `null` si no hay desglose. */
+  retention: Money | null;
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const propose = useProposeExpulsionReversal(expulsionId);
+  const [reasonCode, setReasonCode] = useState<ReversalReason>('gateway_outage');
+  const [note, setNote] = useState('');
+
+  return (
+    <Dialog open title="Revertir la expulsión" onClose={onClose}>
+      <form
+        className="flex flex-col gap-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          propose.mutate({ reasonCode, note }, { onSuccess: onDone });
+        }}
+      >
+        <p className="text-sm">
+          Volverá a la junta con su turno, su cuota volverá a ser cobrable —sin el cargo por mora— y
+          su deuda dejará de existir. No se deshace todavía: queda pendiente hasta que otra persona
+          lo apruebe.
+        </p>
+        {retention && retention.amount > 0 && (
+          <p className="text-sm text-ink-soft">
+            También se le devolverán {formatMoney(retention)} de retención, que volverán del fondo
+            de garantía.
+          </p>
+        )}
+        <Field label="Motivo">
+          {(field) => (
+            <select
+              {...field}
+              className={inputClass}
+              value={reasonCode}
+              onChange={(event) => setReasonCode(event.target.value as ReversalReason)}
+            >
+              {REVERSAL_REASONS.map((value) => (
+                <option key={value} value={value}>
+                  {REVERSAL_REASON_LABELS[value]}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
+        <Field label="Nota" hint="Opcional: el ticket de la caída, el expediente o el reclamo.">
+          {(field) => (
+            <textarea
+              {...field}
+              className={inputClass}
+              rows={2}
+              maxLength={MAX_REASON_LENGTH}
+              value={note}
+              onChange={(event) => setNote(event.target.value)}
+            />
+          )}
+        </Field>
+        {propose.isError && <ErrorAlert error={propose.error} />}
+        <div className="flex justify-end gap-2">
+          <Button variant="secondary" onClick={onClose}>
+            Cancelar
+          </Button>
+          <Button type="submit" loading={propose.isPending}>
+            Proponer
+          </Button>
+        </div>
+      </form>
+    </Dialog>
   );
 }
