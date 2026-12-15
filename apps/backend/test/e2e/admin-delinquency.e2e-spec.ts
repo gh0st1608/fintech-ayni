@@ -1,3 +1,4 @@
+import './support/cycle-payments';
 import './support/dev-staff-auth';
 import './support/high-rate-limit';
 
@@ -35,6 +36,12 @@ interface DebtDetailBody {
   refund: { amount: number } | null;
   frozenRefund: { amount: number; currency: string } | null;
   waivers: {
+    amount: { amount: number; currency: string };
+    reasonCode: string;
+    note: string | null;
+    approvedBy: string | null;
+  }[];
+  refundReleases: {
     amount: { amount: number; currency: string };
     reasonCode: string;
     note: string | null;
@@ -759,6 +766,215 @@ describe('API del back-office: mora', () => {
       // Un motivo del otro catálogo tampoco entra: condonar un cargo no es quitar deuda.
       const finance = await staff(['finance']);
       await propose(finance, expulsionId, { amount: 1000, reasonCode: 'goodwill' }).expect(400);
+    });
+  });
+
+  /**
+   * Liberación manual de una devolución retenida (COPAYNI-145). Es la excepción al riel de la
+   * opción X: la deuda sigue viva y aun así finanzas decide pagar, con motivo y doble aprobación.
+   */
+  describe('liberación de la devolución retenida', () => {
+    /** La junta de `seed()`, pero cerrada y con la devolución de Luis retenida por su deuda. */
+    async function seedFrozenRefund(): Promise<{ expulsionId: string; circleId: string }> {
+      const { expulsionId, circleId } = await seed();
+      await database.query("UPDATE circles SET cycle_state = 'finished' WHERE id = $1", [circleId]);
+      await database.query('UPDATE circle_expulsions SET refund_frozen_at = now() WHERE id = $1', [
+        expulsionId,
+      ]);
+      return { expulsionId, circleId };
+    }
+
+    const detailOf = (token: string, expulsionId: string) =>
+      http()
+        .get(`/admin/v1/delinquency/debts/${expulsionId}`)
+        .set('Authorization', `Bearer ${token}`);
+    const propose = (token: string, expulsionId: string, body: Record<string, unknown> = {}) =>
+      http()
+        .post(`/admin/v1/delinquency/debts/${expulsionId}/refund-release`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ reasonCode: 'debt_written_off', ...body });
+    const decide = (token: string, id: string, decision: 'approve' | 'reject', reason?: string) =>
+      http()
+        .post(`/admin/v1/delinquency/refund-releases/${id}/${decision}`)
+        .set('Authorization', `Bearer ${token}`)
+        .send(reason ? { reason } : {});
+    const releaseRows = (expulsionId: string) =>
+      database.query<{ amount: string }[]>(
+        'SELECT amount::text AS amount FROM refund_releases WHERE expulsion_id = $1',
+        [expulsionId],
+      );
+    const paidEntries = (circleId: string) =>
+      database.query<{ account: string; amount: string }[]>(
+        `SELECT e.account, e.amount::text AS amount
+           FROM ledger_entries e
+           JOIN ledger_transactions t ON t.key = e.transaction_key
+          WHERE t.kind = 'refund_paid' AND t.circle_id = $1
+          ORDER BY e.account`,
+        [circleId],
+      );
+
+    it('una persona propone, otra aprueba y recién entonces sale el dinero', async () => {
+      const { expulsionId, circleId } = await seedFrozenRefund();
+      const ana = await session(['finance']);
+      const luis = await session(['finance']);
+
+      const proposed = (
+        await propose(ana.token, expulsionId, {
+          note: 'La deuda se cerró por quita el 12/06',
+        }).expect(201)
+      ).body.data;
+      // El importe no se pide: es la devolución retenida, entera.
+      expect(proposed).toMatchObject({
+        status: 'pending',
+        release: {
+          expulsionId,
+          amount: { amount: 95_000, currency: 'PEN' },
+          reasonCode: 'debt_written_off',
+          note: 'La deuda se cerró por quita el 12/06',
+        },
+        proposedBy: { email: ana.email },
+        decidedBy: null,
+      });
+      // Pendiente no paga: la devolución sigue retenida y el ledger, quieto.
+      expect(await releaseRows(expulsionId)).toHaveLength(0);
+      expect(await paidEntries(circleId)).toEqual([]);
+      const pending = (await detailOf(ana.token, expulsionId).expect(200)).body
+        .data as DebtDetailBody;
+      expect(pending.frozenRefund).toEqual({ amount: 95_000, currency: 'PEN' });
+
+      // Quien propuso no decide, ni con otro id si el correo es el mismo.
+      const self = await decide(ana.token, proposed.id, 'approve').expect(403);
+      expect(self.body.error.code).toBe('APPROVAL_SELF_DECISION');
+
+      const approved = (await decide(luis.token, proposed.id, 'approve').expect(200)).body.data;
+      expect(approved).toMatchObject({ status: 'approved', decidedBy: { email: luis.email } });
+      expect(await releaseRows(expulsionId)).toEqual([{ amount: '95000' }]);
+      expect(await paidEntries(circleId)).toEqual([
+        { account: 'external', amount: '95000' },
+        { account: 'refunds_payable', amount: '-95000' },
+      ]);
+
+      // Ya no está retenida, y la liberación queda a la vista con su motivo y su aprobador.
+      const after = (await detailOf(ana.token, expulsionId).expect(200)).body
+        .data as DebtDetailBody;
+      expect(after.frozenRefund).toBeNull();
+      expect(after.refundReleases).toEqual([
+        expect.objectContaining({
+          amount: { amount: 95_000, currency: 'PEN' },
+          reasonCode: 'debt_written_off',
+          note: 'La deuda se cerró por quita el 12/06',
+          approvedBy: luis.email,
+        }),
+      ]);
+      // Y la deuda sigue viva: liberar la devolución no la cobra ni la cierra.
+      expect(after.outstanding).toEqual(after.total);
+      expect(after.settledAt).toBeNull();
+    });
+
+    it('reintentar la misma aprobación no paga dos veces', async () => {
+      const { expulsionId, circleId } = await seedFrozenRefund();
+      const ana = await session(['finance']);
+      const luis = await staff(['finance']);
+      const proposed = (await propose(ana.token, expulsionId).expect(201)).body.data;
+      await decide(luis, proposed.id, 'approve').expect(200);
+
+      // La propuesta ya está decidida: el riel la rechaza antes de tocar el dinero.
+      const retry = await decide(luis, proposed.id, 'approve').expect(409);
+      expect(retry.body.error.code).toBe('APPROVAL_NOT_PENDING');
+      expect(await releaseRows(expulsionId)).toHaveLength(1);
+      expect(await paidEntries(circleId)).toHaveLength(2);
+    });
+
+    it('rechazarla deja la devolución retenida, con el motivo registrado', async () => {
+      const { expulsionId, circleId } = await seedFrozenRefund();
+      const ana = await session(['finance']);
+      const luis = await staff(['finance']);
+      const proposed = (await propose(ana.token, expulsionId).expect(201)).body.data;
+
+      const rejected = (
+        await decide(luis, proposed.id, 'reject', 'Hay un acuerdo de pago en curso').expect(200)
+      ).body.data;
+
+      expect(rejected).toMatchObject({
+        status: 'rejected',
+        decisionReason: 'Hay un acuerdo de pago en curso',
+      });
+      expect(await releaseRows(expulsionId)).toHaveLength(0);
+      expect(await paidEntries(circleId)).toEqual([]);
+      const detail = (await detailOf(ana.token, expulsionId).expect(200)).body
+        .data as DebtDetailBody;
+      expect(detail.frozenRefund).toEqual({ amount: 95_000, currency: 'PEN' });
+      expect(detail.refundReleases).toEqual([]);
+    });
+
+    it('cada negativa dice por qué, y no solo que no se puede', async () => {
+      const finance = await staff(['finance']);
+      // La junta sigue aportando: la devolución ni siquiera está calculada todavía.
+      const { expulsionId: contributing } = await seed();
+      const open = await propose(finance, contributing).expect(409);
+      expect(open.body.error.code).toBe('CIRCLE_NOT_FINISHED');
+
+      // Cerrada, pero la devolución se pagó al cerrar porque no había deuda: no hay nada retenido.
+      const { expulsionId: notFrozen, circleId } = await seed();
+      await database.query("UPDATE circles SET cycle_state = 'finished' WHERE id = $1", [circleId]);
+      const loose = await propose(finance, notFrozen).expect(409);
+      expect(loose.body.error.code).toBe('REFUND_NOT_FROZEN');
+
+      // Retenida y luego pagada: ya se liberó, por el cobro de la deuda o por otra excepción.
+      const { expulsionId: paid } = await seedFrozenRefund();
+      await database.query('UPDATE circle_expulsions SET refunded_at = now() WHERE id = $1', [
+        paid,
+      ]);
+      const already = await propose(finance, paid).expect(409);
+      expect(already.body.error.code).toBe('REFUND_ALREADY_PAID');
+
+      // Y quien ya había cobrado su pozo no tiene devolución que liberar.
+      const { expulsionId: noRefund, circleId: closed } = await seed();
+      await database.query("UPDATE circles SET cycle_state = 'finished' WHERE id = $1", [closed]);
+      await database.query('UPDATE circle_expulsions SET refund_amount = NULL WHERE id = $1', [
+        noRefund,
+      ]);
+      const nothing = await propose(finance, noRefund).expect(409);
+      expect(nothing.body.error.code).toBe('NO_REFUND_TO_RELEASE');
+    });
+
+    it('no admite dos propuestas a la vez sobre la misma devolución', async () => {
+      const { expulsionId } = await seedFrozenRefund();
+      const ana = await staff(['finance']);
+      const luis = await staff(['finance']);
+      await propose(ana, expulsionId).expect(201);
+
+      const second = await propose(luis, expulsionId).expect(409);
+      expect(second.body.error.code).toBe('RELEASE_PROPOSAL_PENDING');
+    });
+
+    it('operaciones ve las liberaciones pero no las propone, y soporte no ve nada', async () => {
+      const { expulsionId } = await seedFrozenRefund();
+      const operations = await staff(['operations']);
+      const support = await staff(['support']);
+
+      await propose(operations, expulsionId).expect(403);
+      await http()
+        .get('/admin/v1/delinquency/refund-releases')
+        .set('Authorization', `Bearer ${operations}`)
+        .expect(200);
+      await http()
+        .get('/admin/v1/delinquency/refund-releases')
+        .set('Authorization', `Bearer ${support}`)
+        .expect(403);
+      // Un motivo del catálogo de las quitas no entra: liberar no es quitar.
+      const finance = await staff(['finance']);
+      await propose(finance, expulsionId, { reasonCode: 'cost_exceeds_debt' }).expect(400);
+      // Y la propuesta aparece en la lista del riel.
+      const ana = await staff(['finance']);
+      const proposed = (await propose(ana, expulsionId).expect(201)).body.data;
+      const listed = (
+        await http()
+          .get('/admin/v1/delinquency/refund-releases?status=pending&limit=50')
+          .set('Authorization', `Bearer ${ana}`)
+          .expect(200)
+      ).body.data as { items: { id: string }[] };
+      expect(listed.items.map(({ id }) => id)).toContain(proposed.id);
     });
   });
 

@@ -29,6 +29,7 @@ import type {
   HomeContentRepositoryPort,
   DelinquencyFilter,
   DebtWriteOffProposalsFilter,
+  RefundReleaseProposalsFilter,
   LateFeeWaiverProposalsFilter,
   CycleRunsRepositoryPort,
   ParametersRepositoryPort,
@@ -52,6 +53,9 @@ import type {
   DebtWriteOffInput,
   DebtWriteOffProposal,
   DebtWriteOffProposalsPage,
+  RefundReleaseInput,
+  RefundReleaseProposal,
+  RefundReleaseProposalsPage,
   LateFeeWaiverInput,
   LateFeeWaiverProposal,
   LateFeeWaiverProposalsPage,
@@ -886,6 +890,89 @@ export class InMemoryFinance implements FinanceRepositoryPort {
   rejectDebtWriteOff(proposalId: string, reason: string): Promise<DebtWriteOffProposal> {
     this.writeOffDecisions.push({ proposalId, action: 'reject', reason });
     return this.settleWriteOff(proposalId, 'rejected', reason);
+  }
+
+  releaseItems: RefundReleaseProposal[] = [];
+  readonly releaseInputs: RefundReleaseInput[] = [];
+  readonly releaseDecisions: { proposalId: string; action: string; reason?: string }[] = [];
+
+  refundReleaseProposals(
+    filter: RefundReleaseProposalsFilter,
+  ): Promise<RefundReleaseProposalsPage> {
+    return Promise.resolve(
+      structuredClone({
+        items: this.releaseItems.filter((item) => !filter.status || item.status === filter.status),
+        nextCursor: null,
+      }),
+    );
+  }
+
+  /** El importe no lo elige quien propone: es la devolución retenida de esa deuda. */
+  proposeRefundRelease(input: RefundReleaseInput): Promise<RefundReleaseProposal> {
+    this.releaseInputs.push(input);
+    const frozen = this.debts[input.expulsionId]?.frozenRefund;
+    if (!frozen) {
+      return Promise.reject(
+        new AppError('conflict', 'Esa devolución no está retenida', 'REFUND_NOT_FROZEN'),
+      );
+    }
+    const proposal: RefundReleaseProposal = {
+      id: `00000000-0000-4000-e000-${String(this.releaseItems.length + 1).padStart(12, '0')}`,
+      release: {
+        expulsionId: input.expulsionId,
+        amount: frozen,
+        reasonCode: input.reasonCode,
+        note: input.note,
+      },
+      status: 'pending',
+      proposedBy: this.proposer,
+      proposedAt: NOW,
+      expiresAt: new Date(NOW.getTime() + 72 * 3_600_000),
+      decidedBy: null,
+      decidedAt: null,
+      decisionReason: null,
+    };
+    this.releaseItems = [proposal, ...this.releaseItems];
+    return Promise.resolve(structuredClone(proposal));
+  }
+
+  private settleRelease(id: string, status: 'approved' | 'rejected', reason: string | null) {
+    const found = this.releaseItems.find((item) => item.id === id);
+    if (!found) return Promise.reject(new AppError('not_found', 'No existe', 'APPROVAL_NOT_FOUND'));
+    Object.assign(found, {
+      status,
+      decidedBy: { staffId: 'dev:luis@ayni.local', email: 'luis@ayni.local' },
+      decidedAt: NOW,
+      decisionReason: reason,
+    });
+    // Aprobar paga: la devolución deja de estar retenida y **la deuda sigue igual**.
+    const detail = found.release && this.debts[found.release.expulsionId];
+    if (status === 'approved' && found.release && detail) {
+      detail.frozenRefund = null;
+      detail.refundReleases = [
+        {
+          id: `l-${String(detail.refundReleases.length + 1)}`,
+          approvalId: found.id,
+          amount: found.release.amount,
+          reasonCode: found.release.reasonCode,
+          note: found.release.note,
+          createdAt: NOW,
+          approvedBy: 'luis@ayni.local',
+        },
+        ...detail.refundReleases,
+      ];
+    }
+    return Promise.resolve(structuredClone(found));
+  }
+
+  approveRefundRelease(proposalId: string): Promise<RefundReleaseProposal> {
+    this.releaseDecisions.push({ proposalId, action: 'approve' });
+    return this.settleRelease(proposalId, 'approved', null);
+  }
+
+  rejectRefundRelease(proposalId: string, reason: string): Promise<RefundReleaseProposal> {
+    this.releaseDecisions.push({ proposalId, action: 'reject', reason });
+    return this.settleRelease(proposalId, 'rejected', reason);
   }
 }
 

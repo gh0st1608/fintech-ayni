@@ -53,6 +53,11 @@ import {
   ListLateFeeWaiverProposalsUseCase,
   ProposeLateFeeWaiverUseCase,
 } from '../../../application/use-cases/late-fee-waivers.use-cases';
+import {
+  DecideRefundReleaseUseCase,
+  ListRefundReleaseProposalsUseCase,
+  ProposeRefundReleaseUseCase,
+} from '../../../application/use-cases/refund-releases.use-cases';
 import { type DebtInstallment } from '../../../domain/services/debt-breakdown';
 import { type StaffActor } from '../../../domain/staff-approval';
 import {
@@ -72,6 +77,14 @@ import {
   ProposeLateFeeWaiverRequest,
   RejectLateFeeWaiverRequest,
 } from '../dto/late-fee-waivers.dto';
+import {
+  ProposeRefundReleaseRequest,
+  RefundReleaseProposalResponse,
+  RefundReleaseProposalsQuery,
+  RefundReleaseProposalsResponse,
+  RefundReleaseResponse,
+  RejectRefundReleaseRequest,
+} from '../dto/refund-releases.dto';
 
 /** Quién sigue la mora: finanzas cobra y operaciones atiende (docs/backoffice-plan.md §5). */
 const DELINQUENCY_READERS: readonly StaffRole[] = ['finance', 'operations', 'super_admin'];
@@ -83,6 +96,13 @@ const DELINQUENCY_READERS: readonly StaffRole[] = ['finance', 'operations', 'sup
 const WAIVER_OPERATORS: readonly StaffRole[] = ['finance', 'super_admin'];
 /** Quién quita deuda (COPAYNI-144). Los mismos que condonan: es la misma clase de excepción. */
 const WRITE_OFF_OPERATORS: readonly StaffRole[] = WAIVER_OPERATORS;
+
+/**
+ * Liberar una devolución retenida mueve dinero hacia fuera, así que lo manejan los mismos roles
+ * que las demás excepciones de mora: finanzas y el admin general. Operaciones ve la mora y no
+ * decide sobre el dinero.
+ */
+const RELEASE_OPERATORS: readonly StaffRole[] = WAIVER_OPERATORS;
 const DEFAULT_PAGE_SIZE = 25;
 
 /** El id de la expulsión siempre es un uuid; el error es de validación, no un 400 genérico. */
@@ -356,6 +376,12 @@ export class DebtDetailResponse {
   })
   frozenRefund!: MoneyResponse | null;
 
+  @ApiProperty({
+    type: [RefundReleaseResponse],
+    description: 'Liberaciones a mano de esa devolución (COPAYNI-145); como mucho una',
+  })
+  refundReleases!: RefundReleaseResponse[];
+
   static from(detail: DebtDetail): DebtDetailResponse {
     const { breakdown } = detail;
     return {
@@ -386,6 +412,7 @@ export class DebtDetailResponse {
       paid: detail.refundPosition ? MoneyResponse.from(detail.refundPosition.paid) : null,
       refund: detail.refundPosition ? MoneyResponse.from(detail.refundPosition.refund) : null,
       frozenRefund: detail.frozenRefund ? MoneyResponse.from(detail.frozenRefund) : null,
+      refundReleases: detail.refundReleases.map((release) => RefundReleaseResponse.from(release)),
     };
   }
 }
@@ -415,6 +442,12 @@ export class AdminDelinquencyController {
     @Inject(ListDebtWriteOffProposalsUseCase)
     private readonly writeOffProposals: ListDebtWriteOffProposalsUseCase,
     @Inject(DecideDebtWriteOffUseCase) private readonly decideWriteOff: DecideDebtWriteOffUseCase,
+    @Inject(ProposeRefundReleaseUseCase)
+    private readonly proposeReleaseUseCase: ProposeRefundReleaseUseCase,
+    @Inject(ListRefundReleaseProposalsUseCase)
+    private readonly releaseProposals: ListRefundReleaseProposalsUseCase,
+    @Inject(DecideRefundReleaseUseCase)
+    private readonly decideRelease: DecideRefundReleaseUseCase,
   ) {}
 
   @Get()
@@ -716,6 +749,145 @@ export class AdminDelinquencyController {
   ): Promise<DebtWriteOffProposalResponse> {
     return DebtWriteOffProposalResponse.from(
       await this.decideWriteOff.execute({
+        id: approvalId,
+        decision: 'rejected',
+        reason: body.reason,
+        staff: actorOf(request),
+      }),
+    );
+  }
+  /**
+   * Propone liberar la devolución retenida (COPAYNI-145). **No paga nada:** queda pendiente hasta
+   * que otra persona la apruebe con step-up.
+   *
+   * Sin importe en el cuerpo: la devolución se paga entera y su cifra está fijada desde que cerró
+   * la junta, ya neta de la penalidad del 5 %.
+   */
+  @Post('debts/:expulsionId/refund-release')
+  @RequireStaff(RELEASE_OPERATORS)
+  @StaffAudited('delinquency.refund_release.propose', {
+    entity: 'circle_expulsion',
+    idParam: 'expulsionId',
+    bodyFields: ['reasonCode', 'note'],
+  })
+  @ApiCreatedResponse({
+    type: RefundReleaseProposalResponse,
+    description: 'Envuelto. Queda pendiente: no se transfiere nada todavía',
+  })
+  @ApiBadRequestResponse({ description: 'reasonCode inválido o nota demasiado larga' })
+  @ApiUnauthorizedResponse({ description: 'Sin token del personal o token inválido' })
+  @ApiForbiddenResponse({ description: 'El rol no libera devoluciones (FORBIDDEN)' })
+  @ApiNotFoundResponse({ description: 'DEBT_NOT_FOUND' })
+  @ApiConflictResponse({
+    description:
+      'CIRCLE_NOT_FINISHED, NO_REFUND_TO_RELEASE, REFUND_NOT_FROZEN, REFUND_ALREADY_PAID o' +
+      ' RELEASE_PROPOSAL_PENDING',
+  })
+  async proposeRefundRelease(
+    @Param('expulsionId') expulsionId: string,
+    @Body() body: ProposeRefundReleaseRequest,
+    @Req() request: AppRequest,
+  ): Promise<RefundReleaseProposalResponse> {
+    return RefundReleaseProposalResponse.from(
+      await this.proposeReleaseUseCase.execute({
+        expulsionId,
+        reasonCode: body.reasonCode,
+        note: body.note,
+        staff: actorOf(request),
+      }),
+    );
+  }
+
+  /** Las propuestas de liberación, de la más reciente. */
+  @Get('refund-releases')
+  @RequireStaff(DELINQUENCY_READERS)
+  @ApiOkResponse({
+    type: RefundReleaseProposalsResponse,
+    description: 'Envuelto. De la más reciente',
+  })
+  @ApiBadRequestResponse({ description: 'status, limit o cursor inválidos' })
+  @ApiUnauthorizedResponse({ description: 'Sin token del personal o token inválido' })
+  @ApiForbiddenResponse({ description: 'El rol no ve la mora (FORBIDDEN)' })
+  async listRefundReleases(
+    @Query() query: RefundReleaseProposalsQuery,
+  ): Promise<RefundReleaseProposalsResponse> {
+    const page = await this.releaseProposals.execute({
+      status: query.status,
+      limit: query.limit ?? DEFAULT_PAGE_SIZE,
+      cursor: query.cursor ?? null,
+    });
+    return {
+      items: page.items.map((approval) => RefundReleaseProposalResponse.from(approval)),
+      nextCursor: page.nextCursor,
+    };
+  }
+
+  /**
+   * Aprueba la liberación: **aquí sale el dinero**. La deuda no se toca y sigue visible con su
+   * saldo. Exige step-up y nunca puede aprobarla quien la propuso.
+   */
+  @Post('refund-releases/:approvalId/approve')
+  @HttpCode(HttpStatus.OK)
+  @RequireStaff(RELEASE_OPERATORS, { stepUp: true })
+  @StaffAudited('delinquency.refund_release.approve', {
+    entity: 'staff_approval',
+    idParam: 'approvalId',
+  })
+  @ApiOkResponse({
+    type: RefundReleaseProposalResponse,
+    description: 'Envuelto. La devolución queda pagada y la deuda sigue viva',
+  })
+  @ApiUnauthorizedResponse({ description: 'Sin token del personal o sin autenticación reciente' })
+  @ApiForbiddenResponse({
+    description:
+      'El rol no libera devoluciones (FORBIDDEN) o es tu propia propuesta' +
+      ' (APPROVAL_SELF_DECISION)',
+  })
+  @ApiNotFoundResponse({ description: 'APPROVAL_NOT_FOUND o DEBT_NOT_FOUND' })
+  @ApiConflictResponse({
+    description:
+      'APPROVAL_NOT_PENDING, CIRCLE_NOT_FINISHED, NO_REFUND_TO_RELEASE, REFUND_NOT_FROZEN o' +
+      ' REFUND_ALREADY_PAID',
+  })
+  async approveRefundRelease(
+    @Param('approvalId') approvalId: string,
+    @Req() request: AppRequest,
+  ): Promise<RefundReleaseProposalResponse> {
+    return RefundReleaseProposalResponse.from(
+      await this.decideRelease.execute({
+        id: approvalId,
+        decision: 'approved',
+        reason: null,
+        staff: actorOf(request),
+      }),
+    );
+  }
+
+  /** Rechaza la liberación: la devolución sigue retenida y la propuesta se cierra con su motivo. */
+  @Post('refund-releases/:approvalId/reject')
+  @HttpCode(HttpStatus.OK)
+  @RequireStaff(RELEASE_OPERATORS)
+  @StaffAudited('delinquency.refund_release.reject', {
+    entity: 'staff_approval',
+    idParam: 'approvalId',
+    bodyFields: ['reason'],
+  })
+  @ApiOkResponse({
+    type: RefundReleaseProposalResponse,
+    description: 'Envuelto. No se transfiere nada',
+  })
+  @ApiBadRequestResponse({ description: 'Falta el motivo (VALIDATION_ERROR)' })
+  @ApiUnauthorizedResponse({ description: 'Sin token del personal o token inválido' })
+  @ApiForbiddenResponse({ description: 'FORBIDDEN o APPROVAL_SELF_DECISION' })
+  @ApiNotFoundResponse({ description: 'APPROVAL_NOT_FOUND' })
+  @ApiConflictResponse({ description: 'APPROVAL_NOT_PENDING' })
+  async rejectRefundRelease(
+    @Param('approvalId') approvalId: string,
+    @Body() body: RejectRefundReleaseRequest,
+    @Req() request: AppRequest,
+  ): Promise<RefundReleaseProposalResponse> {
+    return RefundReleaseProposalResponse.from(
+      await this.decideRelease.execute({
         id: approvalId,
         decision: 'rejected',
         reason: body.reason,

@@ -109,6 +109,7 @@ const debtDetail = (overrides: Partial<DebtDetail> = {}): DebtDetail => ({
   paid: null,
   refund: null,
   frozenRefund: null,
+  refundReleases: [],
   ...overrides,
 });
 
@@ -456,6 +457,129 @@ describe('mora (COPAYNI-94)', () => {
     const summary = within(screen.getByRole('region', { name: 'Resumen de la deuda' }));
     expect(summary.getByText('Su devolución').nextElementSibling).toHaveTextContent('S/ 3,800.00');
     expect(summary.queryByText(/bloqueada por deuda activa/i)).toBeNull();
+  });
+
+  it('una persona propone liberar la devolución retenida y otra la aprueba (COPAYNI-145)', async () => {
+    const repository = finance();
+    repository.debts[DEBT_ID] = debtDetail({
+      paid: PEN(400_000),
+      refund: PEN(380_000),
+      frozenRefund: PEN(380_000),
+    });
+    const { user } = renderApp({
+      path: '/delinquency?view=debts',
+      auth: signedIn(['finance']),
+      finance: repository,
+    });
+
+    await user.click(await screen.findByRole('button', { name: 'Ver desglose' }));
+    await user.click(await screen.findByRole('button', { name: 'Liberar la devolución' }));
+    // El importe no se escribe: es su devolución entera, y el diálogo dice que la deuda sigue.
+    expect(screen.queryByLabelText(/Importe/)).toBeNull();
+    const dialog = within(screen.getByRole('dialog'));
+    expect(dialog.getByText(/Se le devolverán/)).toHaveTextContent('S/ 3,800.00');
+    expect(dialog.getByText(/Su deuda seguirá viva por S\/ 2,050\.00/)).toBeVisible();
+    await user.selectOptions(screen.getByLabelText('Motivo'), 'settlement_agreement');
+    await user.type(screen.getByLabelText('Nota'), 'Acuerdo firmado el 12/06');
+    await user.click(screen.getByRole('button', { name: 'Proponer' }));
+
+    await waitFor(() => expect(repository.releaseInputs).toHaveLength(1));
+    expect(repository.releaseInputs[0]).toEqual({
+      expulsionId: DEBT_ID,
+      reasonCode: 'settlement_agreement',
+      note: 'Acuerdo firmado el 12/06',
+    });
+    // Proponer no paga: sigue retenida hasta que otra persona apruebe.
+    expect(repository.debts[DEBT_ID].frozenRefund).toEqual(PEN(380_000));
+    expect(await screen.findByText(/Liberación propuesta/)).toBeVisible();
+
+    await user.click(screen.getByRole('button', { name: 'Aprobar' }));
+    expect(screen.getByText(/Se le transferirán S\/ 3,800\.00/)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Confirmar' }));
+
+    await waitFor(() => expect(repository.releaseDecisions).toHaveLength(1));
+    expect(repository.releaseDecisions[0]).toMatchObject({ action: 'approve' });
+    const registered = within(
+      await screen.findByRole('list', { name: 'Liberaciones registradas' }),
+    );
+    expect(
+      registered.getByText(/Devolución liberada: S\/ 3,800\.00 · Acuerdo de pago/),
+    ).toBeVisible();
+    expect(registered.getByText(/Aprobó luis@ayni.local/)).toBeInTheDocument();
+    // Y la deuda sigue entera: liberar no cobra ni cierra nada.
+    const summary = within(screen.getByRole('region', { name: 'Resumen de la deuda' }));
+    expect(summary.getByText('Total').nextElementSibling).toHaveTextContent('S/ 2,050.00');
+    expect(summary.queryByText('Devolución bloqueada por deuda activa')).toBeNull();
+  });
+
+  it('rechazar la liberación exige motivo y deja la devolución retenida', async () => {
+    const repository = finance();
+    repository.debts[DEBT_ID] = debtDetail({
+      paid: PEN(400_000),
+      refund: PEN(380_000),
+      frozenRefund: PEN(380_000),
+    });
+    await repository.proposeRefundRelease({
+      expulsionId: DEBT_ID,
+      reasonCode: 'debt_written_off',
+      note: null,
+    });
+    const { user } = renderApp({
+      path: '/delinquency?view=debts',
+      auth: signedIn(['finance']),
+      finance: repository,
+    });
+
+    await user.click(await screen.findByRole('button', { name: 'Ver desglose' }));
+    await user.click(await screen.findByRole('button', { name: 'Rechazar' }));
+    await user.type(screen.getByLabelText('Motivo'), 'La quita no está aprobada todavía');
+    await user.click(screen.getByRole('button', { name: 'Confirmar' }));
+
+    await waitFor(() => expect(repository.releaseDecisions).toHaveLength(1));
+    expect(repository.releaseDecisions[0]).toMatchObject({
+      action: 'reject',
+      reason: 'La quita no está aprobada todavía',
+    });
+    expect(repository.debts[DEBT_ID].frozenRefund).toEqual(PEN(380_000));
+    expect(repository.debts[DEBT_ID].refundReleases).toEqual([]);
+  });
+
+  it('una devolución que no está retenida no se ofrece liberar', async () => {
+    // Sin retención no hay excepción que hacer: o ya se pagó al cerrar, o la junta sigue en curso.
+    const repository = finance();
+    repository.debts[DEBT_ID] = debtDetail({ paid: PEN(400_000), refund: PEN(380_000) });
+    const { user } = renderApp({
+      path: '/delinquency?view=debts',
+      auth: signedIn(['finance']),
+      finance: repository,
+    });
+
+    await user.click(await screen.findByRole('button', { name: 'Ver desglose' }));
+
+    expect(await screen.findByRole('region', { name: 'Resumen de la deuda' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Liberar la devolución' })).toBeNull();
+  });
+
+  it('operaciones ve la devolución retenida pero no la libera', async () => {
+    const repository = finance();
+    repository.debts[DEBT_ID] = debtDetail({
+      paid: PEN(400_000),
+      refund: PEN(380_000),
+      frozenRefund: PEN(380_000),
+    });
+    const { user } = renderApp({
+      path: '/delinquency?view=debts',
+      auth: signedIn(['operations']),
+      finance: repository,
+    });
+
+    await user.click(await screen.findByRole('button', { name: 'Ver desglose' }));
+
+    const summary = within(await screen.findByRole('region', { name: 'Resumen de la deuda' }));
+    expect(
+      summary.getByText('Devolución bloqueada por deuda activa').nextElementSibling,
+    ).toHaveTextContent('S/ 3,800.00');
+    expect(screen.queryByRole('button', { name: 'Liberar la devolución' })).toBeNull();
   });
 
   it('soporte no tiene acceso a la mora', async () => {

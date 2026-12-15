@@ -289,6 +289,27 @@ El fondo pierde lo mismo en los dos casos y se queda con la penalidad en los dos
 
 **Dónde no alcanza.** Quien **ya cobró su pozo** no tiene devolución que congelar, y es justo quien deja la deuda grande. La opción X no protege en el escenario de mayor pérdida (pending-scope P6); eso se contiene con la retención del payout (COPAYNI-60) y el tope del pozo.
 
+### Liberar una devolución retenida (COPAYNI-145)
+
+La opción X la suelta sola al cobrar la deuda. Esto es la otra puerta, la de los casos que no terminan en cobro: la deuda se cerró por quita, la pasarela falló y la devolución quedó colgada, hay una resolución judicial o un acuerdo de pago, o el error fue de Ayni. Pagar aunque la deuda siga viva es exactamente lo que la opción X prohíbe por defecto, así que aquí es una **excepción registrada**, con motivo y doble aprobación, sobre el mismo riel que la condonación y la quita.
+
+**No se elige el importe.** Una devolución es una transferencia, no un saldo que se vaya consumiendo: se paga entera, por lo que diga `refund_amount`, que ya viene neto de la penalidad congelada de esa junta. Dejar elegir cuánto abriría una vía para devolver de más y partir una transferencia no significaría nada. Por eso el cuerpo solo lleva el motivo.
+
+**La deuda no cambia.** Liberar no es compensar ni cobrar: el saldo sigue igual, la deuda sigue bloqueando unirse a otra junta y para cerrarla hay que saldarla (COPAYNI-57) o quitarla (COPAYNI-144). El detalle de la deuda devuelve `refundReleases[]` (`amount`, `reasonCode`, `note`, `createdAt`, `approvedBy`), y `frozenRefund` pasa a `null` en cuanto se paga.
+
+- `POST /admin/v1/delinquency/debts/:expulsionId/refund-release` (`finance` y `super_admin`). Cuerpo: `reasonCode` del catálogo cerrado —`debt_written_off`, `gateway_failure`, `legal_resolution`, `settlement_agreement`, `ayni_error`— y `note` opcional. **No paga nada**: deja una propuesta pendiente con el importe retenido.
+- `GET /admin/v1/delinquency/refund-releases?status=&limit=&cursor=` (los mismos roles que leen la mora): las propuestas, de la más reciente. Filtra por acción.
+- `POST /admin/v1/delinquency/refund-releases/:approvalId/approve` **exige autenticación reciente** (step-up) y que decida otra persona. Aquí es donde sale el dinero: el registro, la fecha de pago y el asiento `refund_paid` se escriben en una transacción, y la transferencia se pide después.
+- `POST .../reject` con `reason`: la devolución se queda retenida y el motivo queda en la auditoría.
+
+**Las cuatro negativas se distinguen a propósito.** `CIRCLE_NOT_FINISHED` (la devolución se calcula al cerrar: antes no existe la cifra), `NO_REFUND_TO_RELEASE` (esa persona ya había cobrado su pozo), `REFUND_NOT_FROZEN` (cerró sin deuda, así que se pagó sin más) y `REFUND_ALREADY_PAID` (ya salió: por el cobro de la deuda o por una liberación anterior). Un «no se puede» a secas obligaría a quien atiende el caso a adivinar cuál de los cuatro es.
+
+**Idempotencia, que aquí cuesta dinero.** Esta aprobación termina en una transferencia real, así que el corte está en cuatro sitios: `refund_releases.approval_id` es único, el `UPDATE` que marca `refunded_at` solo toca la fila que **sigue retenida y sin pagar**, el asiento lleva la clave `refund_paid:<circleId>:<userId>` y el pago es idempotente por (`circleId`, `userId`). Solo si el `UPDATE` marcó la fila se pide la transferencia: un reintento no marca nada y por tanto no paga. Un índice único por expulsión remata que una devolución se libera una sola vez. Si el registro falla, la propuesta vuelve a pendiente, porque aprobada sin pago sería una mentira en la auditoría.
+
+Entre proponer y aprobar la devolución pudo pagarse sola, así que la condición se comprueba otra vez al aprobar; si ya no está retenida, se niega la aprobación y la propuesta sigue pendiente para que una persona decida si la cierra.
+
+Errores: `VALIDATION_ERROR` (400, `reasonCode: invalid`), `FORBIDDEN` (403, o `APPROVAL_SELF_DECISION`), `DEBT_NOT_FOUND` y `APPROVAL_NOT_FOUND` (404), los cuatro de arriba más `RELEASE_PROPOSAL_PENDING` y `APPROVAL_NOT_PENDING` (409).
+
 ## Ejecuciones del ciclo mensual
 
 `GET /admin/v1/cycle-runs?limit=&cursor=` (`support`, `operations`, `finance` y `super_admin`): cada ejecución de la tarea diaria, de la más reciente a la más antigua, con `businessDate` (día del negocio en America/Lima), `advanced`, `locked`, `failed` y `failures` (`circleId` y el mensaje del error, recortado a 300 caracteres). La tarea guarda el resumen al terminar; si no puede guardarlo, la ejecución igual termina y queda el error `circles.cycle.run_record_failed` en el log.
