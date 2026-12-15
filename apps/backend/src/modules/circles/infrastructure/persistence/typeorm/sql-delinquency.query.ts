@@ -33,6 +33,13 @@ interface DebtRow {
   refund_amount: string | null;
   refund_frozen_at: Date | null;
   refunded_at: Date | null;
+  reverted_at: Date | null;
+  /** La cuota `defaulted` que causó la expulsión; `null` si ya se revirtió o se pagó. */
+  installment_id: string | null;
+  /** La retención que la expulsión movió al fondo, leída del ledger; `0` si no hubo. */
+  retention_applied: string;
+  /** Otro miembro ocupa ese turno (COPAYNI-59): la reversión sería imposible. */
+  turn_taken: boolean;
   price: StoredSlotPrice | null;
   starts_on: string;
   cadence: string;
@@ -54,6 +61,7 @@ interface Row {
   written_off: string | null;
   written_off_at: Date | null;
   refund_frozen_at: Date | null;
+  reverted_at: Date | null;
   currency: string;
   settled_at: Date | null;
   grace_ends_on: string | null;
@@ -76,10 +84,19 @@ const WRITTEN_OFF = `
 /** Las dos excepciones juntas: toda vista con deuda las une igual. */
 const EXCEPTIONS = `${WAIVED}${WRITTEN_OFF}`;
 
-/** Lo pendiente de una fila con deuda: lo guardado menos lo condonado y lo quitado. */
+/**
+ * Lo pendiente de una fila con deuda: lo guardado menos lo condonado y lo quitado, y **cero** si
+ * la expulsión se revirtió (COPAYNI-146). Las excepciones restan de una deuda que existe; una
+ * reversión dice que no debió existir, así que no resta: anula.
+ */
 const PENDING_DEBT =
-  'coalesce(v.amount::bigint, 0) + coalesce(v.late_fee::bigint, 0)' +
-  ' - coalesce(v.waived::bigint, 0) - coalesce(v.written_off::bigint, 0)';
+  '(CASE WHEN v.reverted_at IS NOT NULL THEN 0 ELSE' +
+  ' coalesce(v.amount::bigint, 0) + coalesce(v.late_fee::bigint, 0)' +
+  ' - coalesce(v.waived::bigint, 0) - coalesce(v.written_off::bigint, 0) END)';
+
+/** Lo pendiente de una devolución: lo mismo, pero una revertida ya no tiene nada que devolver. */
+const PENDING_REFUND =
+  '(CASE WHEN v.reverted_at IS NOT NULL THEN 0 ELSE coalesce(v.amount::bigint, 0) END)';
 
 /**
  * Cada vista es un SELECT con las mismas columnas. `$1` es hoy y `$2` los días de gracia; las vistas
@@ -98,7 +115,7 @@ const VIEWS: Record<DelinquencyView, { from: string; pending: string }> = {
              to_char(i.period, 'YYYY-MM') AS period, to_char(i.due_on, 'YYYY-MM-DD') AS date,
              i.amount::text AS amount, NULL::text AS late_fee, NULL::text AS waived,
              NULL::text AS written_off, NULL::timestamptz AS written_off_at,
-             NULL::timestamptz AS refund_frozen_at,
+             NULL::timestamptz AS refund_frozen_at, NULL::timestamptz AS reverted_at,
              i.currency, NULL::timestamptz AS settled_at,
              to_char(i.due_on + $2::int, 'YYYY-MM-DD') AS grace_ends_on,
              to_char(i.due_on, 'YYYY-MM-DD') AS sort_text
@@ -114,7 +131,8 @@ const VIEWS: Record<DelinquencyView, { from: string; pending: string }> = {
              to_char(e.period, 'YYYY-MM') AS period, to_char(e.expelled_on, 'YYYY-MM-DD') AS date,
              e.overdue_amount::text AS amount, e.late_fee_amount::text AS late_fee,
              w.waived::text AS waived, o.written_off::text AS written_off, e.written_off_at,
-             e.refund_frozen_at, e.currency, e.settled_at, NULL::text AS grace_ends_on,
+             e.refund_frozen_at, e.reverted_at, e.currency, e.settled_at,
+             NULL::text AS grace_ends_on,
              to_char(e.expelled_on, 'YYYY-MM-DD') AS sort_text
         FROM circle_expulsions e JOIN users u ON u.id = e.user_id${EXCEPTIONS}
        WHERE $1::date IS NOT NULL AND $2::int IS NOT NULL`,
@@ -127,7 +145,8 @@ const VIEWS: Record<DelinquencyView, { from: string; pending: string }> = {
              to_char(e.period, 'YYYY-MM') AS period, to_char(e.expelled_on, 'YYYY-MM-DD') AS date,
              e.overdue_amount::text AS amount, e.late_fee_amount::text AS late_fee,
              w.waived::text AS waived, o.written_off::text AS written_off, e.written_off_at,
-             e.refund_frozen_at, e.currency, e.settled_at, NULL::text AS grace_ends_on,
+             e.refund_frozen_at, e.reverted_at, e.currency, e.settled_at,
+             NULL::text AS grace_ends_on,
              to_char(e.expelled_on, 'YYYY-MM-DD') AS sort_text
         FROM circle_expulsions e JOIN users u ON u.id = e.user_id${EXCEPTIONS}
        WHERE e.overdue_amount + e.late_fee_amount > 0 AND $1::date IS NOT NULL
@@ -141,12 +160,12 @@ const VIEWS: Record<DelinquencyView, { from: string; pending: string }> = {
              to_char(e.period, 'YYYY-MM') AS period, to_char(e.expelled_on, 'YYYY-MM-DD') AS date,
              e.refund_amount::text AS amount, NULL::text AS late_fee, NULL::text AS waived,
              NULL::text AS written_off, NULL::timestamptz AS written_off_at,
-             e.refund_frozen_at, e.currency,
+             e.refund_frozen_at, e.reverted_at, e.currency,
              e.refunded_at AS settled_at, NULL::text AS grace_ends_on,
              to_char(e.expelled_on, 'YYYY-MM-DD') AS sort_text
         FROM circle_expulsions e JOIN users u ON u.id = e.user_id
        WHERE e.refund_amount > 0 AND $1::date IS NOT NULL AND $2::int IS NOT NULL`,
-    pending: 'coalesce(v.amount::bigint, 0)',
+    pending: PENDING_REFUND,
   },
 };
 
@@ -193,7 +212,7 @@ export class SqlDelinquencyQuery implements DelinquencyQueryPort {
     >(
       `SELECT v.currency, sum(${view.pending})::text AS pending,
               sum(coalesce(v.written_off::bigint, 0))::text AS written_off
-         FROM (${view.from}) v WHERE v.settled_at IS NULL
+         FROM (${view.from}) v WHERE v.settled_at IS NULL AND v.reverted_at IS NULL
         GROUP BY v.currency ORDER BY v.currency`,
       [filter.today, filter.graceDays],
     );
@@ -214,6 +233,7 @@ export class SqlDelinquencyQuery implements DelinquencyQueryPort {
             row.late_fee === null ? null : Money.of(Number(row.written_off ?? 0), currency),
           writtenOffAt: row.written_off_at ? new Date(row.written_off_at) : null,
           refundFrozenAt: row.refund_frozen_at ? new Date(row.refund_frozen_at) : null,
+          revertedAt: row.reverted_at ? new Date(row.reverted_at) : null,
           settledAt: row.settled_at ? new Date(row.settled_at) : null,
           graceEndsOn: row.grace_ends_on,
         };
@@ -242,10 +262,25 @@ export class SqlDelinquencyQuery implements DelinquencyQueryPort {
               to_char(e.expelled_on, 'YYYY-MM-DD') AS expelled_on,
               e.position, e.overdue_amount::text AS overdue_amount,
               e.late_fee_amount::text AS late_fee_amount, e.currency, e.settled_at,
-              e.written_off_at, e.refund_frozen_at, e.refunded_at,
+              e.written_off_at, e.refund_frozen_at, e.refunded_at, e.reverted_at,
               e.paid_amount::text AS paid_amount, e.refund_amount::text AS refund_amount,
               m.price, to_char(c.starts_on, 'YYYY-MM-DD') AS starts_on, c.cadence, c.turns,
-              c.cycle_state
+              c.cycle_state,
+              -- La cuota que causó la expulsión: al expulsar sale del ciclo, así que no puede
+              -- tener más de una impaga en esa junta. Revertirla la devuelve a cobrable, y por
+              -- eso esta columna queda vacía después.
+              (SELECT i.id FROM circle_installments i
+                WHERE i.circle_id = e.circle_id AND i.user_id = e.user_id
+                  AND i.status = 'defaulted' LIMIT 1) AS installment_id,
+              -- Lo que la retención movió al fondo, leído del ledger y no recalculado: el precio
+              -- del slot guarda la retención del turno, no la parte que se llegó a aplicar.
+              coalesce((SELECT -sum(le.amount) FROM ledger_entries le
+                         WHERE le.transaction_key = 'retention_to_fund:' || e.circle_id
+                               || ':' || e.user_id
+                           AND le.account = 'retention_held'), 0)::text AS retention_applied,
+              EXISTS (SELECT 1 FROM circle_memberships m2
+                       WHERE m2.circle_id = e.circle_id AND m2.position = e.position
+                         AND m2.expelled_at IS NULL) AS turn_taken
          FROM circle_expulsions e
          JOIN users u ON u.id = e.user_id
          JOIN circles c ON c.id = e.circle_id
@@ -273,6 +308,10 @@ export class SqlDelinquencyQuery implements DelinquencyQueryPort {
       refund: row.refund_amount === null ? null : Money.of(Number(row.refund_amount), currency),
       refundFrozenAt: row.refund_frozen_at ? new Date(row.refund_frozen_at) : null,
       refundedAt: row.refunded_at ? new Date(row.refunded_at) : null,
+      revertedAt: row.reverted_at ? new Date(row.reverted_at) : null,
+      installmentId: row.installment_id,
+      retentionApplied: Money.of(Number(row.retention_applied), currency),
+      turnTaken: row.turn_taken,
       installments: price?.installments ?? null,
       retention: price?.retention ?? Money.zero(currency),
       startsOn: row.starts_on,

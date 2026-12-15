@@ -29,6 +29,11 @@ import {
   type RefundRelease,
   type RefundReleasesPort,
 } from '../ports/refund-releases.port';
+import {
+  EXPULSION_REVERSALS,
+  type ExpulsionReversal,
+  type ExpulsionReversalsPort,
+} from '../ports/expulsion-reversals.port';
 
 export const DELINQUENCY_QUERY = Symbol('DELINQUENCY_QUERY');
 /** Vistas de la mora (COPAYNI-94): quién está en gracia, expulsados, deudas y devoluciones. */
@@ -69,6 +74,13 @@ export interface DelinquencyItem {
    * vence porque la junta no cerró: las dos están sin pagar y no son lo mismo.
    */
   refundFrozenAt: Date | null;
+  /**
+   * Cuándo se revirtió la expulsión (COPAYNI-146); `null` si sigue en pie.
+   *
+   * La fila no desaparece del listado: la expulsión ocurrió y su rastro importa. Lo que cambia es
+   * que deja de sumar en `pending`, porque no hay nada que cobrar ni que devolver.
+   */
+  revertedAt: Date | null;
   /** Cuándo se saldó la deuda o se pagó la devolución; `null` si sigue pendiente. */
   settledAt: Date | null;
   /** Último día de gracia (solo la vista de gracia). */
@@ -136,6 +148,24 @@ export interface StoredDebt {
    * en curso no hay nada que liberar, y eso no es lo mismo que no tener devolución.
    */
   cycleState: string;
+  /** Cuándo se revirtió la expulsión (COPAYNI-146); `null` si sigue en pie. */
+  revertedAt: Date | null;
+  /**
+   * La cuota impaga que causó la expulsión, para poder devolverla a cobrable al revertir
+   * (COPAYNI-146). `null` cuando ya no hay ninguna: la reversión la soltó, o alguien la pagó.
+   */
+  installmentId: string | null;
+  /**
+   * La retención que la expulsión movió al fondo (COPAYNI-60), **leída del ledger**. Revertir la
+   * devuelve, y recalcularla desde el precio del slot daría la del turno y no la que se aplicó.
+   * Cero para quien no había cobrado su pozo.
+   */
+  retentionApplied: Money;
+  /**
+   * Otro miembro ocupa ese turno (COPAYNI-59). Es lo que hace imposible reponer al expulsado, y
+   * se informa para poder decirlo en lugar de fallar contra el único de la base.
+   */
+  turnTaken: boolean;
 }
 
 /** La deuda con su desglose, o sin él si no se pudo recomponer de forma que cuadre. */
@@ -182,6 +212,19 @@ export interface DebtDetail {
    * por qué salió un dinero cuya deuda sigue abierta.
    */
   refundReleases: RefundRelease[];
+  /**
+   * Cuándo se revirtió la expulsión (COPAYNI-146); `null` si sigue en pie. Con esto la deuda deja
+   * de contar y la persona vuelve a la junta, así que es lo que explica un saldo en cero sin
+   * cobro ni quita.
+   */
+  revertedAt: Date | null;
+  /**
+   * Si hoy se puede revertir, y si no, por qué no. La pantalla lo necesita para ofrecer la acción
+   * sin tener que repetir las reglas del backend, que son las que mandan.
+   */
+  reversible: { can: boolean; blockedBy: ReversalBlocker | null };
+  /** Las reversiones de esa expulsión, con su motivo y su aprobador. Como mucho hay una. */
+  expulsionReversals: ExpulsionReversal[];
 }
 
 export interface DelinquencyQueryPort {
@@ -243,6 +286,35 @@ export class ListDelinquencyUseCase {
  * recomponen con la de hoy. Si se publicara otra, las fechas podrían moverse un día; los importes
  * no, y son los que la comprobación de cuadre protege.
  */
+/**
+ * Por qué una expulsión no se puede revertir hoy (COPAYNI-146). Se informa en el detalle para que
+ * la pantalla no ofrezca una acción que va a rebotar, y para que diga **cuál** de los límites es.
+ */
+export type ReversalBlocker =
+  | 'already_reverted'
+  | 'turn_taken'
+  | 'circle_finished'
+  | 'debt_settled'
+  | 'debt_written_off'
+  | 'no_defaulted_installment';
+
+/** Las mismas condiciones que comprueba el caso de uso, en el orden en que importan. */
+function reversibilityOf(debt: StoredDebt): {
+  can: boolean;
+  blockedBy: ReversalBlocker | null;
+} {
+  const blockedBy = ((): ReversalBlocker | null => {
+    if (debt.revertedAt) return 'already_reverted';
+    if (debt.turnTaken) return 'turn_taken';
+    if (debt.cycleState === 'finished') return 'circle_finished';
+    if (debt.settledAt) return 'debt_settled';
+    if (debt.writtenOffAt) return 'debt_written_off';
+    if (!debt.installmentId) return 'no_defaulted_installment';
+    return null;
+  })();
+  return { can: blockedBy === null, blockedBy };
+}
+
 @Injectable()
 export class GetDebtDetailUseCase {
   constructor(
@@ -250,17 +322,19 @@ export class GetDebtDetailUseCase {
     @Inject(DELINQUENCY_WAIVERS) private readonly waivers: DelinquencyWaiversPort,
     @Inject(DEBT_WRITEOFFS) private readonly writeOffs: DebtWriteOffsPort,
     @Inject(REFUND_RELEASES) private readonly releases: RefundReleasesPort,
+    @Inject(EXPULSION_REVERSALS) private readonly reversals: ExpulsionReversalsPort,
     @Inject(CYCLE_SETTINGS_RESOLVER) private readonly settings: CycleSettingsResolverPort,
   ) {}
 
   async execute(expulsionId: string): Promise<DebtDetail> {
     const debt = await this.query.debt(expulsionId);
     if (!debt) throw new NotFoundError('No existe esa deuda', 'DEBT_NOT_FOUND');
-    const [{ dueDay }, waivers, writeOffs, refundReleases] = await Promise.all([
+    const [{ dueDay }, waivers, writeOffs, refundReleases, expulsionReversals] = await Promise.all([
       this.settings.current(),
       this.waivers.listFor(expulsionId),
       this.writeOffs.listFor(expulsionId),
       this.releases.listFor(expulsionId),
+      this.reversals.listFor(expulsionId),
     ]);
     const total = debt.overdue.add(debt.lateFee);
     // Se suma de las filas en vez de preguntar el total aparte: así el importe y el detalle que lo
@@ -288,6 +362,9 @@ export class GetDebtDetailUseCase {
       refundPosition: debt.paid && debt.refund ? { paid: debt.paid, refund: debt.refund } : null,
       frozenRefund: debt.refund && debt.refundFrozenAt && !debt.refundedAt ? debt.refund : null,
       refundReleases,
+      revertedAt: debt.revertedAt,
+      reversible: reversibilityOf(debt),
+      expulsionReversals,
     };
   }
 }

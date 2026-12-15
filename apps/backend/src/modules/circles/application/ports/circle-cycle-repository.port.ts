@@ -42,6 +42,11 @@ export interface StoredCycle {
   fundBalance: Money;
   /** Devoluciones de los expulsados de este círculo que todavía no se pagaron. */
   pendingRefunds: PendingRefund[];
+  /**
+   * Cuotas que una reversión devolvió a cobrable (COPAYNI-146). El ciclo no vuelve a expulsar por
+   * ellas: su gracia ya venció y, sin esto, la siguiente corrida repetiría la expulsión.
+   */
+  reinstatedInstallments?: string[];
   /** Desde cuándo está pausado (COPAYNI-61); `null` si no lo está. */
   pausedOn: LocalDate | null;
   /** La propuesta vigente de un círculo en aprobación (COPAYNI-62). */

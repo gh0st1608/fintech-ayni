@@ -224,6 +224,16 @@ export class TypeOrmCircleCycleRepository implements CircleCycleRepositoryPort {
       [circleId],
     );
 
+    // Las cuotas que una reversión devolvió a cobrable (COPAYNI-146): el ciclo no vuelve a
+    // expulsar por ellas. Se leen por junta y no por cuota porque el motor decide por junta.
+    const reinstated = await manager.query<{ installment_id: string }[]>(
+      `SELECT r.installment_id
+         FROM circle_expulsion_reversals r
+         JOIN circle_expulsions e ON e.id = r.expulsion_id
+        WHERE e.circle_id = $1`,
+      [circleId],
+    );
+
     const terms = CircleTerms.create({
       payout: Money.of(Number(circle.payout_amount), circle.currency),
       turns: circle.turns,
@@ -243,6 +253,7 @@ export class TypeOrmCircleCycleRepository implements CircleCycleRepositoryPort {
         refund: Money.of(Number(row.refund_amount), row.currency),
         debt: Money.of(Number(row.debt_amount), row.currency),
       })),
+      reinstatedInstallments: reinstated.map((row) => row.installment_id),
       terms,
       state: circle.cycle_state,
       // El `CHECK` de la migración garantiza que los tres estén o falten juntos; basta mirar uno.

@@ -13,14 +13,17 @@ import {
   SaveHomeContentUseCase,
   RemoveHomeContentUseCase,
   DecideDebtWriteOffUseCase,
+  DecideExpulsionReversalUseCase,
   DecideRefundReleaseUseCase,
   DecideLateFeeWaiverUseCase,
   GetDebtDetailUseCase,
   ListDelinquencyUseCase,
   ListDebtWriteOffProposalsUseCase,
+  ListExpulsionReversalProposalsUseCase,
   ListRefundReleaseProposalsUseCase,
   ListLateFeeWaiverProposalsUseCase,
   ProposeDebtWriteOffUseCase,
+  ProposeExpulsionReversalUseCase,
   ProposeRefundReleaseUseCase,
   ProposeLateFeeWaiverUseCase,
   SaveHelpUseCase,
@@ -150,6 +153,9 @@ export interface AppContainer {
     releaseProposals: ListRefundReleaseProposalsUseCase;
     proposeRelease: ProposeRefundReleaseUseCase;
     decideRelease: DecideRefundReleaseUseCase;
+    reversalProposals: ListExpulsionReversalProposalsUseCase;
+    proposeReversal: ProposeExpulsionReversalUseCase;
+    decideReversal: DecideExpulsionReversalUseCase;
   };
 }
 
@@ -240,6 +246,9 @@ export function createContainer(adapters: ContainerAdapters): AppContainer {
       releaseProposals: new ListRefundReleaseProposalsUseCase(adapters.finance),
       proposeRelease: new ProposeRefundReleaseUseCase(adapters.finance),
       decideRelease: new DecideRefundReleaseUseCase(adapters.finance),
+      reversalProposals: new ListExpulsionReversalProposalsUseCase(adapters.finance),
+      proposeReversal: new ProposeExpulsionReversalUseCase(adapters.finance),
+      decideReversal: new DecideExpulsionReversalUseCase(adapters.finance),
     },
   };
 }

@@ -53,6 +53,15 @@ interface DebtDetailBody {
     note: string | null;
     approvedBy: string | null;
   }[];
+  revertedAt: string | null;
+  reversible: { can: boolean; blockedBy: string | null };
+  expulsionReversals: {
+    installmentId: string;
+    reasonCode: string;
+    note: string | null;
+    retentionReturned: { amount: number; currency: string } | null;
+    approvedBy: string | null;
+  }[];
 }
 
 const TODAY = LocalDate.fromDate(new Date(), 'America/Lima').toString();
@@ -1034,5 +1043,233 @@ describe('API del back-office: mora', () => {
     const support = await staff(['support']);
     await view(support, 'grace').expect(403);
     await view(operations, 'nada').expect(400);
+  });
+  /**
+   * Revertir la expulsión (COPAYNI-146). Deshace lo que la expulsión hizo: el miembro vuelve con su
+   * turno, la cuota vuelve a ser cobrable y su deuda deja de existir. Lo decide otra persona.
+   */
+  describe('reversión de la expulsión', () => {
+    /** La junta de `seed()`, con la cuota que causó la expulsión de Luis en `defaulted`. */
+    async function seedReversible(): Promise<{
+      expulsionId: string;
+      circleId: string;
+      userId: string;
+      installmentId: string;
+    }> {
+      const { expulsionId, circleId } = await seed();
+      const [owner] = await database.query<{ user_id: string }[]>(
+        'SELECT user_id FROM circle_expulsions WHERE id = $1',
+        [expulsionId],
+      );
+      const userId = owner!.user_id;
+      const installmentId = randomUUID();
+      await database.query(
+        `INSERT INTO circle_installments (id, circle_id, user_id, position, turn, period, due_on,
+           amount, currency, status)
+         VALUES ($1, $2, $3, 2, 2, date_trunc('month', $4::date), $4::date, 100000, 'PEN',
+                 'defaulted')`,
+        [installmentId, circleId, userId, day(-1)],
+      );
+      return { expulsionId, circleId, userId, installmentId };
+    }
+
+    const detailOf = (token: string, expulsionId: string) =>
+      http()
+        .get(`/admin/v1/delinquency/debts/${expulsionId}`)
+        .set('Authorization', `Bearer ${token}`);
+    const propose = (token: string, expulsionId: string, body: Record<string, unknown> = {}) =>
+      http()
+        .post(`/admin/v1/delinquency/expulsions/${expulsionId}/reversal`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ reasonCode: 'gateway_outage', ...body });
+    const decide = (token: string, id: string, decision: 'approve' | 'reject', reason?: string) =>
+      http()
+        .post(`/admin/v1/delinquency/expulsion-reversals/${id}/${decision}`)
+        .set('Authorization', `Bearer ${token}`)
+        .send(reason ? { reason } : {});
+    const membership = (circleId: string, userId: string) =>
+      database.query<{ expelled_at: Date | null }[]>(
+        'SELECT expelled_at FROM circle_memberships WHERE circle_id = $1 AND user_id = $2',
+        [circleId, userId],
+      );
+    const installmentStatus = async (installmentId: string): Promise<string> => {
+      const [row] = await database.query<{ status: string }[]>(
+        'SELECT status FROM circle_installments WHERE id = $1',
+        [installmentId],
+      );
+      return row!.status;
+    };
+
+    it('una persona propone, otra aprueba y la expulsión se deshace entera', async () => {
+      const { expulsionId, circleId, userId, installmentId } = await seedReversible();
+      const ana = await session(['operations']);
+      const luis = await session(['operations']);
+
+      // El detalle dice que se puede revertir antes de que nadie lo proponga.
+      const before = (await detailOf(ana.token, expulsionId).expect(200)).body
+        .data as DebtDetailBody;
+      expect(before.reversible).toEqual({ can: true, blockedBy: null });
+      expect(before.revertedAt).toBeNull();
+
+      const proposed = (
+        await propose(ana.token, expulsionId, {
+          note: 'Caída de la pasarela del 12 al 14: ticket INC-4821',
+        }).expect(201)
+      ).body.data;
+      expect(proposed).toMatchObject({
+        status: 'pending',
+        reversal: {
+          expulsionId,
+          installmentId,
+          reasonCode: 'gateway_outage',
+          note: 'Caída de la pasarela del 12 al 14: ticket INC-4821',
+        },
+        proposedBy: { email: ana.email },
+        decidedBy: null,
+      });
+      // Pendiente no deshace nada: el miembro sigue fuera y la cuota sigue incobrable.
+      expect((await membership(circleId, userId))[0]!.expelled_at).not.toBeNull();
+      expect(await installmentStatus(installmentId)).toBe('defaulted');
+
+      // Quien propuso no decide.
+      const self = await decide(ana.token, proposed.id, 'approve').expect(403);
+      expect(self.body.error.code).toBe('APPROVAL_SELF_DECISION');
+
+      const approved = (await decide(luis.token, proposed.id, 'approve').expect(200)).body.data;
+      expect(approved).toMatchObject({ status: 'approved', decidedBy: { email: luis.email } });
+      // Los tres efectos, juntos: vuelve con su turno, la cuota vuelve a cobrable y la expulsión
+      // queda marcada.
+      expect((await membership(circleId, userId))[0]!.expelled_at).toBeNull();
+      expect(await installmentStatus(installmentId)).toBe('overdue');
+
+      const after = (await detailOf(ana.token, expulsionId).expect(200)).body
+        .data as DebtDetailBody;
+      expect(after.revertedAt).not.toBeNull();
+      expect(after.reversible).toEqual({ can: false, blockedBy: 'already_reverted' });
+      expect(after.expulsionReversals).toEqual([
+        expect.objectContaining({
+          installmentId,
+          reasonCode: 'gateway_outage',
+          note: 'Caída de la pasarela del 12 al 14: ticket INC-4821',
+          // Luis no había cobrado su pozo, así que no hay retención que devolver.
+          retentionReturned: null,
+          approvedBy: luis.email,
+        }),
+      ]);
+      // Y la deuda deja de contar: la fila sigue a la vista, marcada, pero sin nada que cobrar.
+      const debts = (await view(ana.token, 'debts').expect(200)).body.data;
+      expect(debts.items).toContainEqual(
+        expect.objectContaining({ id: expulsionId, revertedAt: expect.any(String) }),
+      );
+      const own = (debts.items as { id: string; revertedAt: string | null }[]).filter(
+        (item) => item.revertedAt !== null,
+      );
+      expect(own.map((item) => item.id)).toContain(expulsionId);
+    });
+
+    it('reintentar la aprobación no la deshace dos veces', async () => {
+      const { expulsionId } = await seedReversible();
+      const ana = await session(['operations']);
+      const luis = await staff(['finance']);
+      const proposed = (await propose(ana.token, expulsionId).expect(201)).body.data;
+      await decide(luis, proposed.id, 'approve').expect(200);
+
+      const retry = await decide(luis, proposed.id, 'approve').expect(409);
+      expect(retry.body.error.code).toBe('APPROVAL_NOT_PENDING');
+      const [applied] = await database.query<{ count: string }[]>(
+        'SELECT count(*)::text AS count FROM circle_expulsion_reversals WHERE expulsion_id = $1',
+        [expulsionId],
+      );
+      expect(applied!.count).toBe('1');
+    });
+
+    it('rechazarla deja al miembro fuera, con el motivo registrado', async () => {
+      const { expulsionId, circleId, userId } = await seedReversible();
+      const ana = await session(['operations']);
+      const luis = await staff(['operations']);
+      const proposed = (await propose(ana.token, expulsionId).expect(201)).body.data;
+
+      const rejected = (
+        await decide(luis, proposed.id, 'reject', 'El cobro sí se intentó tres veces').expect(200)
+      ).body.data;
+
+      expect(rejected).toMatchObject({
+        status: 'rejected',
+        decisionReason: 'El cobro sí se intentó tres veces',
+      });
+      expect((await membership(circleId, userId))[0]!.expelled_at).not.toBeNull();
+      const detail = (await detailOf(ana.token, expulsionId).expect(200)).body
+        .data as DebtDetailBody;
+      expect(detail.expulsionReversals).toEqual([]);
+      // Rechazada no es un no definitivo: la expulsión sigue siendo reversible.
+      expect(detail.reversible.can).toBe(true);
+    });
+
+    it('si otro miembro ya tomó el turno, no deja ni proponerlo', async () => {
+      const { expulsionId, circleId } = await seedReversible();
+      const operations = await staff(['operations']);
+      const nueva = randomUUID();
+      await database.query(
+        `INSERT INTO users (id, email, status, first_name, last_name)
+         VALUES ($1, $2, 'active', 'Mara', 'Lopez')`,
+        [nueva, `${nueva}@mail.com`],
+      );
+      await database.query(
+        `INSERT INTO circle_memberships (id, circle_id, user_id, position, idempotency_key, price)
+         VALUES ($1, $2, $3, 2, $4, $5)`,
+        [
+          randomUUID(),
+          circleId,
+          nueva,
+          randomUUID(),
+          await seededPrice(app, { payout: 600_000, turns: 6, position: 2 }),
+        ],
+      );
+
+      const blocked = await propose(operations, expulsionId).expect(409);
+      expect(blocked.body.error.code).toBe('TURN_ALREADY_TAKEN');
+      const detail = (await detailOf(operations, expulsionId).expect(200)).body
+        .data as DebtDetailBody;
+      expect(detail.reversible).toEqual({ can: false, blockedBy: 'turn_taken' });
+    });
+
+    it('una junta ya cerrada no se revierte, y una deuda ya cobrada tampoco', async () => {
+      const cerrada = await seedReversible();
+      await database.query("UPDATE circles SET cycle_state = 'finished' WHERE id = $1", [
+        cerrada.circleId,
+      ]);
+      const cobrada = await seedReversible();
+      await database.query('UPDATE circle_expulsions SET settled_at = now() WHERE id = $1', [
+        cobrada.expulsionId,
+      ]);
+      const operations = await staff(['operations']);
+
+      const finished = await propose(operations, cerrada.expulsionId).expect(409);
+      expect(finished.body.error.code).toBe('CIRCLE_ALREADY_FINISHED');
+      const settled = await propose(operations, cobrada.expulsionId).expect(409);
+      expect(settled.body.error.code).toBe('DEBT_ALREADY_CLOSED');
+      await propose(operations, randomUUID()).expect(404);
+    });
+
+    it('solo admite una propuesta pendiente, y soporte no revierte nada', async () => {
+      const { expulsionId } = await seedReversible();
+      const ana = await session(['operations']);
+      const support = await staff(['support']);
+
+      const first = (await propose(ana.token, expulsionId).expect(201)).body.data;
+      const second = await propose(ana.token, expulsionId).expect(409);
+      expect(second.body.error.code).toBe('REVERSAL_PROPOSAL_PENDING');
+
+      await propose(support, expulsionId).expect(403);
+      await decide(support, first.id, 'approve').expect(403);
+      // Y la bandeja las trae con su estado, para que la revise quien decide.
+      const pending = (
+        await http()
+          .get('/admin/v1/delinquency/expulsion-reversals?status=pending&limit=100')
+          .set('Authorization', `Bearer ${ana.token}`)
+          .expect(200)
+      ).body.data;
+      expect((pending.items as { id: string }[]).map((item) => item.id)).toContain(first.id);
+    });
   });
 });

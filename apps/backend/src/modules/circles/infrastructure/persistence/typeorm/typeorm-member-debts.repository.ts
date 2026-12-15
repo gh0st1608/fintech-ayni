@@ -45,10 +45,13 @@ export class TypeOrmMemberDebts implements MemberDebtsPort {
     if (!isUuid(userId)) return [];
     const rows = await this.circles.query<DebtRow[]>(
       // Una deuda cerrada por quita (COPAYNI-144) no es una deuda abierta: deja de bloquear que
-      // la persona se una a otra junta, que es para lo que se consulta esto.
+      // la persona se una a otra junta, que es para lo que se consulta esto. Una expulsión
+      // revertida (COPAYNI-146) tampoco, y por un motivo más fuerte: nunca debió generar deuda.
+      // Las tres condiciones son las del índice parcial `ix_circle_expulsions_open_debts`.
       `SELECT ${COLUMNS}
          FROM circle_expulsions
         WHERE user_id = $1 AND settled_at IS NULL AND written_off_at IS NULL
+          AND reverted_at IS NULL
         ORDER BY created_at, id`,
       [userId],
     );
@@ -65,7 +68,7 @@ export class TypeOrmMemberDebts implements MemberDebtsPort {
       const [rows] = await manager.query<[DebtRow[], number]>(
         `UPDATE circle_expulsions SET settled_at = now()
           WHERE user_id = $1 AND circle_id = $2 AND settled_at IS NULL
-            AND written_off_at IS NULL
+            AND written_off_at IS NULL AND reverted_at IS NULL
           RETURNING ${COLUMNS}`,
         [userId, circleId],
       );

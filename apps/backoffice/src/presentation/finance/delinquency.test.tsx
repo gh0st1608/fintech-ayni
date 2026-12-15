@@ -28,6 +28,7 @@ const item = (overrides: Partial<DelinquencyItem> = {}): DelinquencyItem => ({
   writtenOff: null,
   writtenOffAt: null,
   refundFrozenAt: null,
+  revertedAt: null,
   settledAt: null,
   graceEndsOn: '2026-12-04',
   ...overrides,
@@ -110,6 +111,9 @@ const debtDetail = (overrides: Partial<DebtDetail> = {}): DebtDetail => ({
   refund: null,
   frozenRefund: null,
   refundReleases: [],
+  revertedAt: null,
+  reversible: { can: false, blockedBy: 'circle_finished' },
+  expulsionReversals: [],
   ...overrides,
 });
 
@@ -580,6 +584,93 @@ describe('mora (COPAYNI-94)', () => {
       summary.getByText('Devolución bloqueada por deuda activa').nextElementSibling,
     ).toHaveTextContent('S/ 3,800.00');
     expect(screen.queryByRole('button', { name: 'Liberar la devolución' })).toBeNull();
+  });
+
+  it('operaciones propone revertir la expulsión y otra persona la aprueba (COPAYNI-146)', async () => {
+    const repository = finance();
+    repository.debts[DEBT_ID] = debtDetail({ reversible: { can: true, blockedBy: null } });
+    const { user } = renderApp({
+      path: '/delinquency?view=debts',
+      auth: signedIn(['operations']),
+      finance: repository,
+    });
+
+    await user.click(await screen.findByRole('button', { name: 'Ver desglose' }));
+    await user.click(await screen.findByRole('button', { name: 'Revertir la expulsión' }));
+    // No se elige qué se deshace ni cuánto: solo por qué la expulsión no debió ocurrir.
+    expect(screen.queryByLabelText(/Importe/)).toBeNull();
+    const dialog = within(screen.getByRole('dialog'));
+    expect(dialog.getByText(/Volverá a la junta con su turno/)).toBeVisible();
+    await user.selectOptions(screen.getByLabelText('Motivo'), 'payment_in_transit');
+    await user.type(screen.getByLabelText('Nota'), 'El abono entró el 2 y se aplicó el 5');
+    await user.click(screen.getByRole('button', { name: 'Proponer' }));
+
+    await waitFor(() => expect(repository.reversalInputs).toHaveLength(1));
+    expect(repository.reversalInputs[0]).toEqual({
+      expulsionId: DEBT_ID,
+      reasonCode: 'payment_in_transit',
+      note: 'El abono entró el 2 y se aplicó el 5',
+    });
+    // Proponer no deshace: la expulsión sigue en pie hasta que otra persona apruebe.
+    expect(repository.debts[DEBT_ID].revertedAt).toBeNull();
+    expect(await screen.findByText(/Reversión propuesta/)).toBeVisible();
+
+    await user.click(screen.getByRole('button', { name: 'Aprobar' }));
+    expect(screen.getByText(/su deuda dejará de existir/)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Confirmar' }));
+
+    await waitFor(() => expect(repository.reversalDecisions).toHaveLength(1));
+    expect(repository.reversalDecisions[0]).toMatchObject({ action: 'approve' });
+    const registered = within(await screen.findByRole('list', { name: 'Reversiones registradas' }));
+    expect(registered.getByText(/Expulsión revertida · El pago estaba en camino/)).toBeVisible();
+    expect(registered.getByText(/Aprobó luis@ayni.local/)).toBeInTheDocument();
+  });
+
+  it('rechazar la reversión exige motivo y deja al miembro fuera', async () => {
+    const repository = finance();
+    repository.debts[DEBT_ID] = debtDetail({ reversible: { can: true, blockedBy: null } });
+    await repository.proposeExpulsionReversal({
+      expulsionId: DEBT_ID,
+      reasonCode: 'gateway_outage',
+      note: null,
+    });
+    const { user } = renderApp({
+      path: '/delinquency?view=debts',
+      auth: signedIn(['operations']),
+      finance: repository,
+    });
+
+    await user.click(await screen.findByRole('button', { name: 'Ver desglose' }));
+    await user.click(await screen.findByRole('button', { name: 'Rechazar' }));
+    await user.type(screen.getByLabelText('Motivo'), 'El cobro sí se intentó tres veces');
+    await user.click(screen.getByRole('button', { name: 'Confirmar' }));
+
+    await waitFor(() => expect(repository.reversalDecisions).toHaveLength(1));
+    expect(repository.reversalDecisions[0]).toMatchObject({
+      action: 'reject',
+      reason: 'El cobro sí se intentó tres veces',
+    });
+    expect(repository.debts[DEBT_ID].revertedAt).toBeNull();
+    expect(repository.debts[DEBT_ID].expulsionReversals).toEqual([]);
+  });
+
+  it('cuando ya no se puede revertir dice por qué, en vez de ofrecer un botón que falla', async () => {
+    const repository = finance();
+    repository.debts[DEBT_ID] = debtDetail({
+      reversible: { can: false, blockedBy: 'turn_taken' },
+    });
+    const { user } = renderApp({
+      path: '/delinquency?view=debts',
+      auth: signedIn(['operations']),
+      finance: repository,
+    });
+
+    await user.click(await screen.findByRole('button', { name: 'Ver desglose' }));
+
+    expect(
+      await screen.findByText(/No se puede revertir: otro miembro ya tomó ese turno/),
+    ).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Revertir la expulsión' })).toBeNull();
   });
 
   it('soporte no tiene acceso a la mora', async () => {

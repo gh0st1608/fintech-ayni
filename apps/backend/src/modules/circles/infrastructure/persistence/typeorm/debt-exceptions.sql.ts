@@ -20,11 +20,14 @@ export const writtenOffOf = (expulsions: string): string =>
 
 /**
  * Lo que de verdad queda por cobrar: lo vencido más el cargo, menos las dos excepciones. Cero si
- * la deuda ya se saldó o se cerró por quita. Es el mismo cálculo que `outstandingOf` hace en la
- * aplicación, escrito en SQL para poder decidir sin traerse la deuda entera.
+ * la deuda ya se saldó, se cerró por quita o la expulsión se revirtió (COPAYNI-146), que es la
+ * única de las tres que dice que la deuda **no debió existir**. Es el mismo cálculo que
+ * `outstandingOf` hace en la aplicación, escrito en SQL para poder decidir sin traerse la deuda
+ * entera.
  */
 export const outstandingDebtOf = (expulsions: string): string =>
   `(CASE WHEN ${expulsions}.settled_at IS NOT NULL OR ${expulsions}.written_off_at IS NOT NULL
+              OR ${expulsions}.reverted_at IS NOT NULL
          THEN 0
          ELSE greatest(${expulsions}.overdue_amount + ${expulsions}.late_fee_amount
                        - ${waivedOf(expulsions)} - ${writtenOffOf(expulsions)}, 0)
