@@ -61,6 +61,15 @@ export interface CircleAssignmentSettings {
    * llega siquiera a crear una segunda junta de su cesta.
    */
   readonly maxOpenOriginatedPerBasket: number;
+  /**
+   * Desde qué llenado una junta abierta deja de bloquear su cesta
+   * (`CIRCLE_ORIGINATE_OVERFLOW_FILL_BPS`, COPAYNI-156), en puntos básicos sobre sus turnos.
+   *
+   * Acompaña al tope porque sin él el tope es una cola bloqueada: solo tiene sentido leerlos
+   * juntos, y atender una petición con el tope de una versión y el umbral de otra permitiría
+   * negar la apertura por un tope que su propio umbral ya habría desbordado.
+   */
+  readonly overflowFillBps: number;
   /** Zona horaria IANA que define el mes actual. */
   readonly timeZone: string;
 }

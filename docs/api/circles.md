@@ -347,6 +347,64 @@ Comportamiento de la app:
 
 Errores: los mismos que `installment-options`, más `VALIDATION_ERROR` si `months` no es una duración ofrecida para ese payout. Con `circleId`: `VALIDATION_ERROR` (`circleId: terms_mismatch`), `CIRCLE_NOT_FOUND`, `ALREADY_MEMBER` y `CIRCLE_ALREADY_STARTED` (empezó y no está en curso).
 
+## `GET /v1/circles/alternatives?payoutAmount=<entero>&months=<entero>[&currency=<ISO>][&cadence=<id>]`
+
+Juntas abiertas **del mismo monto en otra duración**, para quien pidió una combinación que todavía no existe (COPAYNI-155).
+
+Se pide cuando `slots` respondió `match: "new"`, es decir cuando no había ninguna junta con lo pedido y el flujo iba a abrir una nueva. Dirigir a quien pide condiciones inexistentes hacia una junta que ya está a medio llenar es lo que hace que las juntas arranquen: con 81 cestas y cien usuarios, limitar cuántas juntas se abren no junta gente, y el tope por cesta (COPAYNI-156) solo evita que una persona fragmente la suya mientras tanto.
+
+Va en su propio endpoint y no dentro de `slots` a propósito: los turnos se piden en cada paso del flujo y son baratos, mientras que esto lee páginas de juntas y el compromiso mensual de la persona. Pedirlo siempre encarecería el camino de quien sí encontró su junta, que es la mayoría.
+
+Qué cuenta como alternativa:
+
+| Dimensión | ¿Se mueve? | Por qué                                                                                                                                                |
+| --------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Duración  | Sí         | Es lo único que esta oferta cambia, y lo que la persona acepta viendo la cuota nueva                                                                   |
+| Pozo      | No         | Estirar el monto es el margen de emparejamiento, que se decide aparte; mover los dos a la vez daría ofertas que nadie puede explicar                   |
+| Cadencia  | No         | El criterio es «otra duración», y los textos de la app hablan en meses: ofrecer una semanal la describiría mal (riesgo de copy abierto en COPAYNI-128) |
+| Moneda    | No         | Dos pozos en monedas distintas no son comparables                                                                                                      |
+
+Y qué se descarta además:
+
+- **La duración que se pidió.** No es una alternativa: es la junta que el emparejamiento ya habría encontrado.
+- **Las duraciones que su `JoinConfig` no ofrece**, aunque exista la junta. No se le puede proponer algo que no podría elegir.
+- **Las juntas cuya cuota base pasa su límite mensual de pay-in** (COPAYNI-110), contando lo que ya paga en sus otras juntas. Ofrecerla y rechazarla después con `MONTHLY_LIMIT_EXCEEDED` es peor que no ofrecerla. Se mide con la cuota base, que es la que la tarjeta muestra; el fee o el descuento del turno concreto se siguen comprobando al confirmar.
+
+El orden es **por integrantes que faltan, de menos a más**, y entre iguales la más antigua primero, que es la que antes arranca. Se ordenan **todas** las candidatas encontradas y se recorta después, nunca al revés: recortar al llenar el cupo daría las primeras por antigüedad y no aquellas a las que menos les falta. Se devuelven como mucho **5**.
+
+Una lista vacía significa que no hay ninguna junta abierta de ese monto en otra duración, y entonces el flujo sigue como hasta ahora: abrir una nueva si el perfil lo permite (COPAYNI-153) o esperar en la cola (COPAYNI-157).
+
+**200**:
+
+```json
+{
+  "success": true,
+  "data": {
+    "alternatives": [
+      {
+        "circleId": "9c0b2e38-5f6a-4f2f-8f1f-2c9d1f6a7b11",
+        "payout": { "amount": 5400000, "currency": "PEN" },
+        "months": 12,
+        "turns": 12,
+        "baseInstallment": { "amount": 450000, "currency": "PEN" },
+        "cadence": "monthly",
+        "unit": "Mes",
+        "startsOn": "2027-01",
+        "startsOnDate": "2027-01-01",
+        "missingMembers": 2
+      }
+    ]
+  },
+  "traceId": "..."
+}
+```
+
+`baseInstallment` es la cuota de **esa** junta (pozo ÷ sus turnos), no la de la duración pedida: cambiar de duración cambia la cuota, y mostrar la original sería ofrecer algo distinto de lo que se va a pagar. Aceptar una alternativa es `POST /v1/circles/join` con su `circleId` y los términos de esa junta; no se crea ninguna.
+
+**Errores**: `VALIDATION_ERROR` (400) si falta `payoutAmount` o `months`, o la moneda no está habilitada; `PAYOUT_NOT_ALLOWED` (422) si el pozo está fuera del rango o del salto; `UNAUTHORIZED` (401) sin token.
+
+**Pendiente de diseño:** la pantalla de alternativas. No hay referencia de Figma, y el copy actual habla en meses, así que la tarjeta de una alternativa tiene que usar `unit` y no un texto fijo.
+
 ## `POST /v1/circles/join`
 
 **Estado:** implementado en el backend (COPAYNI-31), con **reglas de elegibilidad provisionales y configurables**: el KYC (COPAYNI-47) y el límite mensual (R5) todavía no existen. La confirmación sigue el diseño D2 aprobado, con la aceptación de los términos (COPAYNI-86).
@@ -503,11 +561,16 @@ Detalles de la cuenta:
 
 Después del permiso, y antes de cotizar, `intent: "originate"` comprueba un **tope por cesta**: cuántas juntas de esas mismas condiciones —pozo con su moneda, turnos y cadencia— tiene ya abiertas quien pide abrir otra. Pasado el tope responde `OPEN_CIRCLE_LIMIT_REACHED` (422) con `details: { limit, current }`, los dos como texto, para poder escribir «ya abriste una junta de S/ 9 600 a 10 meses».
 
-| Parámetro                              | Valor | Qué significa                                                                             |
-| -------------------------------------- | ----- | ----------------------------------------------------------------------------------------- |
-| `CIRCLE_ORIGINATE_MAX_OPEN_PER_BASKET` | 1     | Cuántas juntas abiertas de la **misma** cesta puede tener una persona. `0` apaga el tope. |
+| Parámetro                              | Valor | Qué significa                                                                                                      |
+| -------------------------------------- | ----- | ------------------------------------------------------------------------------------------------------------------ |
+| `CIRCLE_ORIGINATE_MAX_OPEN_PER_BASKET` | 1     | Cuántas juntas abiertas de la **misma** cesta puede tener una persona. `0` apaga el tope.                          |
+| `CIRCLE_ORIGINATE_OVERFLOW_FILL_BPS`   | 8000  | Llenado desde el que una junta abierta **deja de contar** para el tope, en bps de sus turnos. `10000` no desborda. |
 
 Es de puerta de entrada ([admin.md](admin.md)): se resuelve por vigencia y nada en curso lo consulta, así que bajarlo no cierra ninguna junta ya abierta ni expulsa a nadie; solo deja de admitir la siguiente.
+
+**El umbral de desbordamiento es lo que impide que el tope sea una cola bloqueada.** Un tope sin umbral le niega la siguiente junta a quien abrió una a la que le falta un solo puesto, y eso es lo contrario de lo que el tope persigue: a una junta que va a arrancar igual no se le quita demanda abriendo la próxima. Desde el 80 % de sus turnos una junta abierta deja de contar, así que la cesta sigue viva. En `0` ninguna junta cuenta y el tope queda inerte, que es la salida de emergencia del parámetro sin tocar el tope.
+
+**Dos peticiones simultáneas dejan una sola junta.** La comprobación de la puerta lee fuera de la transacción, así que por sí sola no basta: dos solicitudes a la vez leen cero juntas abiertas y las dos escriben. El tope se vuelve a comprobar **dentro de la transacción que inserta**, bajo un cerrojo por cesta (`pg_advisory_xact_lock` sobre pozo, moneda, turnos y cadencia), que es lo que hace que la segunda vea la primera. La comprobación temprana no sobra: contesta antes de cotizar y de abrir un pagaré, y esta es la barrera final, igual que la unicidad de la membresía lo es frente a la lectura que la validó. El cerrojo es por cesta y no por persona porque lo que hay que serializar es «abrir una junta con estas condiciones»; dos peticiones de cestas distintas no se esperan.
 
 Detalles de la cuenta:
 
@@ -521,23 +584,23 @@ Detalles de la cuenta:
 
 ### Errores
 
-| Error                       | HTTP | Cuándo                                                                                                                                                                                                                                                                                                                            |
-| --------------------------- | ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `VALIDATION_ERROR`          | 400  | Cuerpo inválido; `Idempotency-Key` ausente o inválida; `months: not_offered`; `circleId: terms_mismatch` (el círculo tiene otras condiciones).                                                                                                                                                                                    |
-| `CIRCLE_NOT_FOUND`          | 404  | El `circleId` no existe, **o es de una junta privada de la que el usuario no es miembro** (COPAYNI-164). Los dos casos responden lo mismo a propósito: el filtro de `joinable()` no interviene cuando el cliente nombra la junta, así que esta es la puerta que impide entrar a una junta privada teniendo solo su identificador. |
-| `SLOT_TAKEN`                | 409  | Otro miembro tomó el slot.                                                                                                                                                                                                                                                                                                        |
-| `ALREADY_MEMBER`            | 409  | El usuario ya tiene un slot en ese círculo.                                                                                                                                                                                                                                                                                       |
-| `CIRCLE_ALREADY_STARTED`    | 409  | El círculo empezó y no está en curso (p. ej. espera la aprobación de sus miembros, R2). En uno en curso solo se toman sus vacantes.                                                                                                                                                                                               |
-| `VACANCY_CLOSED`            | 409  | La vacante ya no se puede tomar: venció su mes de cobro (COPAYNI-59).                                                                                                                                                                                                                                                             |
-| `IDEMPOTENCY_KEY_REUSED`    | 409  | La clave ya se usó con otros datos.                                                                                                                                                                                                                                                                                               |
-| `MEMBER_BLOCKED`            | 409  | El usuario fue expulsado por impago y no saldó su deuda (COPAYNI-57). `details`: `amountDue` (lo vencido más el cargo por mora, en unidades menores, como texto) y `currency`.                                                                                                                                                    |
-| `PAYOUT_NOT_ALLOWED`        | 422  | Payout fuera del rango, del salto o del límite del usuario.                                                                                                                                                                                                                                                                       |
-| `SLOT_OUT_OF_RANGE`         | 422  | `position` mayor que la duración.                                                                                                                                                                                                                                                                                                 |
-| Elegibilidad                | 422  | `NATIONAL_ID_REQUIRED`, `MONTHLY_LIMIT_EXCEEDED`, `PAYOUT_METHOD_REQUIRED`, `PAYOUT_METHOD_LIMIT_EXCEEDED`.                                                                                                                                                                                                                       |
-| `SLOT_NOT_ALLOWED`          | 422  | La regla de confianza no le permite ese tipo de turno (COPAYNI-60). `details.reason`: `trust_required`, `identity_required` o `income_required`.                                                                                                                                                                                  |
-| `CIRCLE_QUEUE_REQUIRED`     | 409  | `CIRCLE_ORIGINATION_MODE` es `queue`: una junta no se abre al instante (COPAYNI-157). El camino es `POST /v1/circles/queue`. Alcanza también a un `circleId` nulo **sin** `intent`, que es el único caso en que ese camino de compatibilidad se cierra.                                                                           |
-| `ORIGINATE_NOT_ALLOWED`     | 422  | Con `intent: "originate"`, el perfil todavía no habilita a abrir una junta (COPAYNI-153). `details`: `reason` (`payment_history_required` o `completed_circle_required`), `required` y `current`, los dos como texto, para poder escribir «te faltan N». Nada se guarda: la puerta corta antes de cotizar y de abrir el pagaré.   |
-| `OPEN_CIRCLE_LIMIT_REACHED` | 422  | Con `intent: "originate"`, ya tiene abiertas tantas juntas de esa misma cesta como permite el tope (COPAYNI-156). `details`: `limit` y `current`, los dos como texto. Nada se guarda: corta junto al permiso, antes de cotizar y de abrir el pagaré.                                                                              |
+| Error                       | HTTP | Cuándo                                                                                                                                                                                                                                                                                                                                                   |
+| --------------------------- | ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `VALIDATION_ERROR`          | 400  | Cuerpo inválido; `Idempotency-Key` ausente o inválida; `months: not_offered`; `circleId: terms_mismatch` (el círculo tiene otras condiciones).                                                                                                                                                                                                           |
+| `CIRCLE_NOT_FOUND`          | 404  | El `circleId` no existe, **o es de una junta privada de la que el usuario no es miembro** (COPAYNI-164). Los dos casos responden lo mismo a propósito: el filtro de `joinable()` no interviene cuando el cliente nombra la junta, así que esta es la puerta que impide entrar a una junta privada teniendo solo su identificador.                        |
+| `SLOT_TAKEN`                | 409  | Otro miembro tomó el slot.                                                                                                                                                                                                                                                                                                                               |
+| `ALREADY_MEMBER`            | 409  | El usuario ya tiene un slot en ese círculo.                                                                                                                                                                                                                                                                                                              |
+| `CIRCLE_ALREADY_STARTED`    | 409  | El círculo empezó y no está en curso (p. ej. espera la aprobación de sus miembros, R2). En uno en curso solo se toman sus vacantes.                                                                                                                                                                                                                      |
+| `VACANCY_CLOSED`            | 409  | La vacante ya no se puede tomar: venció su mes de cobro (COPAYNI-59).                                                                                                                                                                                                                                                                                    |
+| `IDEMPOTENCY_KEY_REUSED`    | 409  | La clave ya se usó con otros datos.                                                                                                                                                                                                                                                                                                                      |
+| `MEMBER_BLOCKED`            | 409  | El usuario fue expulsado por impago y no saldó su deuda (COPAYNI-57). `details`: `amountDue` (lo vencido más el cargo por mora, en unidades menores, como texto) y `currency`.                                                                                                                                                                           |
+| `PAYOUT_NOT_ALLOWED`        | 422  | Payout fuera del rango, del salto o del límite del usuario.                                                                                                                                                                                                                                                                                              |
+| `SLOT_OUT_OF_RANGE`         | 422  | `position` mayor que la duración.                                                                                                                                                                                                                                                                                                                        |
+| Elegibilidad                | 422  | `NATIONAL_ID_REQUIRED`, `MONTHLY_LIMIT_EXCEEDED`, `PAYOUT_METHOD_REQUIRED`, `PAYOUT_METHOD_LIMIT_EXCEEDED`.                                                                                                                                                                                                                                              |
+| `SLOT_NOT_ALLOWED`          | 422  | La regla de confianza no le permite ese tipo de turno (COPAYNI-60). `details.reason`: `trust_required`, `identity_required` o `income_required`.                                                                                                                                                                                                         |
+| `CIRCLE_QUEUE_REQUIRED`     | 409  | `CIRCLE_ORIGINATION_MODE` es `queue`: una junta no se abre al instante (COPAYNI-157). El camino es `POST /v1/circles/queue`. Alcanza también a un `circleId` nulo **sin** `intent`, que es el único caso en que ese camino de compatibilidad se cierra.                                                                                                  |
+| `ORIGINATE_NOT_ALLOWED`     | 422  | Con `intent: "originate"`, el perfil todavía no habilita a abrir una junta (COPAYNI-153). `details`: `reason` (`clean_record_required`, `payment_history_required` o `completed_circle_required`), `required` y `current`, los dos como texto, para poder escribir «te faltan N». Nada se guarda: la puerta corta antes de cotizar y de abrir el pagaré. |
+| `OPEN_CIRCLE_LIMIT_REACHED` | 422  | Con `intent: "originate"`, ya tiene abiertas tantas juntas de esa misma cesta como permite el tope (COPAYNI-156). `details`: `limit` y `current`, los dos como texto. Nada se guarda: corta junto al permiso, antes de cotizar y de abrir el pagaré.                                                                                                     |
 
 La firma del contrato y del pagaré se hace al unirse (COPAYNI-89, [agreements.md](agreements.md)): el turno queda reservado 48 h hasta firmar. Fuera de alcance, pendiente del diseño: el primer pago (D1).
 
