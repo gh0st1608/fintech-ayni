@@ -2,6 +2,10 @@ import {
   MemberBlockedError,
   MonthlyLimitExceededError,
   NationalIdRequiredError,
+  OpenCircleLimitError,
+  ORIGINATE_RESTRICTIONS,
+  OriginateNotAllowedError,
+  type OriginateRestriction,
   PayoutMethodLimitExceededError,
   PayoutMethodRequiredError,
   TermsOutdatedError,
@@ -30,6 +34,23 @@ const TYPED_ERRORS: Record<string, new (message: string) => DomainError> = {
   VACANCY_CLOSED: SlotNoLongerAvailableError,
   CIRCLE_NOT_FOUND: SlotNoLongerAvailableError,
 };
+
+/** Una cifra de los detalles del error; `null` si no llegó o no es un entero. */
+function count(error: AppError, field: string): number | null {
+  const raw = error.fieldErrors?.[field];
+  return raw && /^\d+$/.test(raw) ? Number(raw) : null;
+}
+
+/**
+ * El motivo recibido, solo si esta versión de la app lo conoce.
+ *
+ * Un motivo nuevo en el backend tiene que caer en el mensaje genérico, no colarse como literal
+ * sin traducción: de lo contrario la pantalla pediría una clave de i18n que no existe.
+ */
+function restriction(error: AppError): OriginateRestriction | null {
+  const reason = error.fieldErrors?.reason;
+  return ORIGINATE_RESTRICTIONS.find((known) => known === reason) ?? null;
+}
 
 /** Lo que debe el expulsado: el backend lo manda en los detalles del error, en unidades menores. */
 function amountDue(error: AppError): Money | null {
@@ -69,6 +90,22 @@ export function joinRejection(error: unknown): unknown {
       'Join rejected: MONTHLY_LIMIT_EXCEEDED',
       month ?? null,
       excess && currency ? Money.of(Number(excess), currency) : null,
+    );
+  }
+  if (error.code === 'ORIGINATE_NOT_ALLOWED') {
+    // El backend dice **cuánto** falta y no solo que falta (COPAYNI-154): se muestra la cifra.
+    return new OriginateNotAllowedError(
+      'Join rejected: ORIGINATE_NOT_ALLOWED',
+      restriction(error),
+      count(error, 'required'),
+      count(error, 'current'),
+    );
+  }
+  if (error.code === 'OPEN_CIRCLE_LIMIT_REACHED') {
+    return new OpenCircleLimitError(
+      'Join rejected: OPEN_CIRCLE_LIMIT_REACHED',
+      count(error, 'limit'),
+      count(error, 'current'),
     );
   }
   const TypedError = TYPED_ERRORS[error.code ?? ''];

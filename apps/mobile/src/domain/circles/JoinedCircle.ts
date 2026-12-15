@@ -56,6 +56,61 @@ export class MemberBlockedError extends DomainError {
 }
 
 /**
+ * Por qué alguien todavía no puede abrir una junta (COPAYNI-153).
+ *
+ * Los mismos tres motivos que decide el backend. Están aquí porque cada uno se explica distinto:
+ * dos se arreglan esperando y el tercero no, así que un único mensaje genérico mandaría a pagar
+ * seis meses a quien nunca va a pasar la puerta.
+ */
+export const ORIGINATE_RESTRICTIONS = [
+  'clean_record_required',
+  'payment_history_required',
+  'completed_circle_required',
+] as const;
+export type OriginateRestriction = (typeof ORIGINATE_RESTRICTIONS)[number];
+
+/**
+ * No cumple el perfil para abrir una junta (COPAYNI-153/154).
+ *
+ * `reason` es `null` cuando el backend manda un motivo que esta versión de la app no conoce: se
+ * explica en genérico en vez de romper. Por eso el motivo se valida contra la lista y no se
+ * confía en el texto recibido. `required` y `current` son las dos cifras de la regla —el umbral y
+ * lo que la persona tiene hoy, en la misma unidad— y vienen del backend para que la app pueda
+ * escribir «te faltan 2 cuotas» sin recalcular nada; son `null` si no llegaron.
+ */
+export class OriginateNotAllowedError extends DomainError {
+  readonly code = 'ORIGINATE_NOT_ALLOWED';
+
+  constructor(
+    message: string,
+    readonly reason: OriginateRestriction | null = null,
+    readonly required: number | null = null,
+    readonly current: number | null = null,
+  ) {
+    super(message);
+  }
+}
+
+/**
+ * Ya tiene abiertas tantas juntas de esa cesta como el tope permite (COPAYNI-156).
+ *
+ * Deja de incumplirse sola, en cuanto la junta que ya abrió arranque o se llene, así que el
+ * mensaje dice qué esperar y no manda a arreglar nada. `limit` y `current` son `null` si el
+ * backend no los informó.
+ */
+export class OpenCircleLimitError extends DomainError {
+  readonly code = 'OPEN_CIRCLE_LIMIT_REACHED';
+
+  constructor(
+    message: string,
+    readonly limit: number | null = null,
+    readonly current: number | null = null,
+  ) {
+    super(message);
+  }
+}
+
+/**
  * Para qué se pide la unión (COPAYNI-152). Ausente es el camino de compatibilidad del backend:
  * un `circleId` nulo abre la junta sin atribuirla a nadie, que es lo que hacía la app publicada.
  */

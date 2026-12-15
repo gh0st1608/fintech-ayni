@@ -118,6 +118,7 @@ import { RecordFundMovementUseCase } from './application/use-cases/record-fund-m
 import { OtelFundMetrics } from './infrastructure/observability/otel-fund-metrics';
 import { TypeOrmGuaranteeFund } from './infrastructure/persistence/typeorm/typeorm-guarantee-fund.repository';
 import { GetAvailableSlotsUseCase } from './application/use-cases/get-available-slots.use-case';
+import { ListCircleAlternativesUseCase } from './application/use-cases/list-circle-alternatives.use-case';
 import { AdvanceCircleCyclesUseCase } from './application/use-cases/advance-circle-cycles.use-case';
 import { GetInstallmentOptionsUseCase } from './application/use-cases/get-installment-options.use-case';
 import { GetJoinConfigUseCase } from './application/use-cases/get-join-config.use-case';
@@ -205,6 +206,7 @@ import { MyCirclesController } from './presentation/http/controllers/my-circles.
     GetOriginationPermissionUseCase,
     GetInstallmentOptionsUseCase,
     GetAvailableSlotsUseCase,
+    ListCircleAlternativesUseCase,
     JoinCircleUseCase,
     // La cola de una cesta (COPAYNI-157): la junta nace con todos sus integrantes. La enciende
     // CIRCLE_ORIGINATION_MODE=queue; mientras siga en immediate, sus endpoints responden que

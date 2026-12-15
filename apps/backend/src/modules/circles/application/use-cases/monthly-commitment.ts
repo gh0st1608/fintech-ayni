@@ -64,8 +64,33 @@ export async function monthlyPayInOf(params: {
   currencies: CurrencySettings;
 }): Promise<MonthlyPayIn[]> {
   const { userId, terms, installments, currency, dueDay, circles, currencies } = params;
+  return totalPayInByMonth([
+    payInByMonth([...installments], collectionSchedule(terms, dueDay)),
+    await committedPayInOf({ userId, currency, dueDay, circles, currencies }),
+  ]);
+}
+
+/**
+ * Lo que la persona **ya** paga cada mes por las juntas en las que participa, en `currency`.
+ *
+ * Es la mitad de `monthlyPayInOf` que no depende del puesto que se esté evaluando, y por eso sale
+ * aparte: ofrecer alternativas (COPAYNI-155) compara varias duraciones contra el mismo límite, y
+ * volver a leer las membresías y a convertirlas una vez por alternativa sería pedir la misma
+ * respuesta N veces. Separado, se resuelve una vez y se suma a cada candidata.
+ *
+ * Se convierte **hacia arriba** (pending-scope M2): ante un redondeo, se prefiere sobrestimar el
+ * compromiso antes que autorizar de más.
+ */
+export async function committedPayInOf(params: {
+  userId: string;
+  currency: string;
+  dueDay: number;
+  circles: CircleRepositoryPort;
+  currencies: CurrencySettings;
+}): Promise<MonthlyPayIn[]> {
+  const { userId, currency, dueDay, circles, currencies } = params;
   const { rates } = currencies;
-  const parts = [payInByMonth([...installments], collectionSchedule(terms, dueDay))];
+  const parts: MonthlyPayIn[][] = [];
   for (const member of await openMembershipsOf(userId, circles)) {
     // El círculo al que se une puede ser uno en el que ya está (tomar otra vacante no es el
     // caso: una persona ocupa un solo turno), así que no hay nada que descontar.

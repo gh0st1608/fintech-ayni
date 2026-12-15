@@ -352,6 +352,25 @@ export class EnvironmentVariables {
   @Max(20)
   CIRCLE_ORIGINATE_MAX_OPEN_PER_BASKET: number = 1;
 
+  /**
+   * A partir de qué llenado una junta abierta **deja de bloquear** su cesta (COPAYNI-156), en
+   * puntos básicos sobre sus turnos: 8000 son el 80 %.
+   *
+   * Existe para que el tope no convierta una cesta activa en una cola bloqueada. Cuando la junta
+   * está casi completa va a arrancar de todos modos, así que abrir la siguiente ya no le quita
+   * demanda; sin umbral, quien abrió una junta a la que le falta un puesto no puede abrir otra
+   * hasta que esa arranque, que es justo lo que el ticket pedía evitar.
+   *
+   * `10000` es sin desbordamiento —solo deja de contar la que ya está llena, el comportamiento
+   * anterior al umbral— y `0` hace que ninguna junta bloquee, con lo que el tope queda inerte.
+   * Solo se consulta cuando hay tope: con `CIRCLE_ORIGINATE_MAX_OPEN_PER_BASKET` en cero no se
+   * cuenta nada.
+   */
+  @IsInt()
+  @Min(0)
+  @Max(10_000)
+  CIRCLE_ORIGINATE_OVERFLOW_FILL_BPS: number = 8_000;
+
   /** Meses entre el mes actual y el inicio de un círculo nuevo. */
   @IsInt()
   @Min(1)

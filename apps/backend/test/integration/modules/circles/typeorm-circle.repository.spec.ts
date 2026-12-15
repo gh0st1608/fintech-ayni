@@ -11,6 +11,7 @@ import {
   type SlotPrice,
   SlotPricing,
 } from '@src/modules/circles/domain/services/slot-pricing';
+import { OpenCircleLimitError } from '@src/modules/circles/domain/services/basket-limit';
 import { Cadence } from '@src/modules/circles/domain/value-objects/cadence';
 import { CircleTerms } from '@src/modules/circles/domain/value-objects/circle-terms';
 import { type CircleVisibility } from '@src/modules/circles/domain/value-objects/circle-visibility';
@@ -857,6 +858,107 @@ describe('TypeOrmCircleRepository', () => {
       }
 
       expect(await repository.countOpenOriginated(basketOf(ana))).toBe(0);
+    });
+
+    it('una junta que alcanzó el umbral deja de bloquear la cesta', async () => {
+      // Cuatro turnos para que el 80 % caiga entre dos enteros: con tres de cuatro (75 %) todavía
+      // bloquea, y con cuatro ya está llena. El umbral se ve con 80 % sobre 4 = 3,2.
+      const ana = await user();
+      const terms = CircleTerms.create({
+        payout: Money.of(PAYOUT, 'PEN'),
+        turns: 4,
+        startsOn: Period.of(2027, 6),
+      });
+      const circleId = await openCircle(ana, terms);
+      const basket = { ...basketOf(ana), months: 4 };
+      const withOverflow = { ...basket, overflowFillBps: 8_000 };
+
+      // Vacía: bloquea con y sin umbral.
+      expect(await repository.countOpenOriginated(basket)).toBe(1);
+      expect(await repository.countOpenOriginated(withOverflow)).toBe(1);
+
+      for (let position = 1; position <= 3; position += 1) {
+        await repository.addMembership(circleId, {
+          userId: await user(),
+          position,
+          idempotencyKey: randomUUID(),
+          price: frozen(position, 4, PAYOUT),
+        });
+        const taken = position;
+        // Sin umbral sigue contando mientras no esté llena; con umbral deja de contar al pasar
+        // 3,2 turnos, es decir, con el cuarto.
+        expect(await repository.countOpenOriginated(basket)).toBe(1);
+        expect(await repository.countOpenOriginated(withOverflow)).toBe(taken >= 4 ? 0 : 1);
+      }
+      // Con el umbral en cero ninguna junta bloquea: el tope queda inerte.
+      expect(await repository.countOpenOriginated({ ...basket, overflowFillBps: 0 })).toBe(0);
+    });
+
+    /**
+     * Dos peticiones simultáneas crean **una sola** junta (COPAYNI-156).
+     *
+     * Es el criterio que el ticket señalaba como «el trabajo real», y no se puede comprobar con un
+     * doble: lo que lo sostiene es el cerrojo por cesta tomado dentro de la transacción que
+     * inserta. Las dos llamadas se lanzan a la vez a propósito; sin cerrojo las dos leen cero
+     * juntas abiertas y las dos escriben.
+     */
+    it('dos aperturas simultáneas de la misma cesta dejan una sola junta', async () => {
+      const ana = await user();
+      const guard = { criteria: basketOf(ana), limit: 1 };
+      const newCircle = () => Circle.open({ id: randomUUID(), terms: TERMS, originatedBy: ana });
+
+      const results = await Promise.allSettled([
+        repository.create(newCircle(), guard),
+        repository.create(newCircle(), guard),
+      ]);
+
+      expect(results.filter(({ status }) => status === 'fulfilled')).toHaveLength(1);
+      const rejected = results.find((result) => result.status === 'rejected');
+      expect((rejected as PromiseRejectedResult).reason).toBeInstanceOf(OpenCircleLimitError);
+      expect(await repository.countOpenOriginated(basketOf(ana))).toBe(1);
+    });
+
+    it('sin guardián no se comprueba el tope, que es como entra quien solo se une', async () => {
+      // `create` sin guardián es el camino de quien no declaró originar: el tope no le alcanza, y
+      // la barrera final tampoco debe inventarse una regla que la puerta no aplicó.
+      const ana = await user();
+      await openCircle(ana);
+      await expect(openCircle(ana)).resolves.toBeDefined();
+      expect(await repository.countOpenOriginated(basketOf(ana))).toBe(2);
+    });
+
+    it('el guardián respeta el umbral: con la junta desbordada deja abrir la siguiente', async () => {
+      const ana = await user();
+      const circleId = await openCircle(ana);
+      // Un turno de dos: la mitad, por debajo del 80 %, así que todavía bloquea.
+      await repository.addMembership(circleId, {
+        userId: await user(),
+        position: 1,
+        idempotencyKey: randomUUID(),
+        price: frozen(1, TURNS, PAYOUT),
+      });
+      const criteria = { ...basketOf(ana), overflowFillBps: 8_000 };
+
+      await expect(
+        repository.create(Circle.open({ id: randomUUID(), terms: TERMS, originatedBy: ana }), {
+          criteria,
+          limit: 1,
+        }),
+      ).rejects.toBeInstanceOf(OpenCircleLimitError);
+
+      // El segundo turno la lleva al 100 %: ya no bloquea y la siguiente se puede abrir.
+      await repository.addMembership(circleId, {
+        userId: await user(),
+        position: 2,
+        idempotencyKey: randomUUID(),
+        price: frozen(2, TURNS, PAYOUT),
+      });
+      await expect(
+        repository.create(Circle.open({ id: randomUUID(), terms: TERMS, originatedBy: ana }), {
+          criteria,
+          limit: 1,
+        }),
+      ).resolves.toBeUndefined();
     });
   });
   /**

@@ -232,7 +232,18 @@
         "memberBlockedNoAmount": "Fuiste expulsado de una junta por no pagar una cuota. Paga lo vencido más el cargo por mora para unirte a otra.",
         "slotNotAllowed": "Todavía no puedes tomar ese tipo de turno. Elige otro.",
         "termsOutdated": "Los términos de la junta cambiaron. Revísalos y acéptalos de nuevo para unirte.",
-        "monthlyLimitExceededDetail": "En {{month}} tus cuotas se pasan de tu límite mensual en {{amount}}."
+        "monthlyLimitExceededDetail": "En {{month}} tus cuotas se pasan de tu límite mensual en {{amount}}.",
+        "originateNotAllowed": {
+          "generic": "Todavía no puedes abrir una junta nueva. Sí puedes unirte a una junta que ya esté abierta.",
+          "clean_record_required": "No puedes abrir una junta porque te expulsaron de una por no pagar. Sí puedes unirte a una junta que ya esté abierta.",
+          "payment_history_required": "Para abrir una junta necesitas unas cuantas cuotas seguidas pagadas sin mora. Mientras tanto puedes unirte a una junta que ya esté abierta.",
+          "payment_history_requiredDetail": "Para abrir una junta necesitas {{required}} cuotas seguidas pagadas sin mora, y llevas {{current}}. Mientras tanto puedes unirte a una junta que ya esté abierta.",
+          "completed_circle_required": "Para abrir una junta pública necesitas haber terminado una junta sin que te expulsaran. Mientras tanto puedes unirte a una junta que ya esté abierta.",
+          "completed_circle_requiredDetail": "Para abrir una junta pública necesitas haber terminado {{required}} juntas sin que te expulsaran, y llevas {{current}}. Mientras tanto puedes unirte a una junta que ya esté abierta."
+        },
+        "openCircleLimit": "Ya tienes una junta abierta con esas mismas condiciones. Espera a que arranque o elige otro monto, otra duración u otra frecuencia.",
+        "openCircleLimitDetail_one": "Ya tienes {{count}} junta abierta con esas mismas condiciones. Espera a que arranque o elige otro monto, otra duración u otra frecuencia.",
+        "openCircleLimitDetail_other": "Ya tienes {{count}} juntas abiertas con esas mismas condiciones. Espera a que arranquen o elige otro monto, otra duración u otra frecuencia."
       },
       "actions": {
         "verifyIdentity": "Verificar mi National ID",
