@@ -364,6 +364,73 @@ describe('JoinConfirmScreen', () => {
     );
   });
 
+  /**
+   * Los rechazos de abrir una junta (COPAYNI-154). Antes de esto los tres caían en el mensaje
+   * genérico de error, que no dice ni por qué ni cuánto falta.
+   */
+  describe('al abrir una junta', () => {
+    const rejectOrigination = async (code: string, fieldErrors?: Record<string, string>) => {
+      const circleMembership = new InMemoryCircleMembershipRepository({ latencyMs: 0 });
+      jest
+        .spyOn(circleMembership, 'join')
+        .mockRejectedValueOnce(new AppError('business', 'no', { code, fieldErrors }));
+      await renderConfirm({ circleMembership });
+      await fireEvent.press(await submit());
+      return screen.findByRole('alert');
+    };
+
+    it('con ORIGINATE_NOT_ALLOWED dice cuántas cuotas le faltan', async () => {
+      const alert = await rejectOrigination('ORIGINATE_NOT_ALLOWED', {
+        reason: 'payment_history_required',
+        required: '6',
+        current: '4',
+      });
+      expect(alert).toHaveTextContent(/necesitas 6 cuotas seguidas pagadas sin mora, y llevas 4/);
+      // La salida es unirse a una junta ya abierta; listarlas es una pantalla que aún no existe.
+      expect(alert).toHaveTextContent(/puedes unirte a una junta que ya esté abierta/);
+    });
+
+    it('con ORIGINATE_NOT_ALLOWED por expulsión no cuenta expulsiones', async () => {
+      const alert = await rejectOrigination('ORIGINATE_NOT_ALLOWED', {
+        reason: 'clean_record_required',
+        required: '0',
+        current: '1',
+      });
+      expect(alert).toHaveTextContent(/te expulsaron de una por no pagar/);
+      expect(alert).not.toHaveTextContent(/\d/);
+    });
+
+    it('con un motivo que esta versión no conoce lo explica en genérico', async () => {
+      const alert = await rejectOrigination('ORIGINATE_NOT_ALLOWED', {
+        reason: 'something_new_required',
+        required: '3',
+        current: '1',
+      });
+      expect(alert).toHaveTextContent(/Todavía no puedes abrir una junta nueva/);
+    });
+
+    it('con ORIGINATE_NOT_ALLOWED sin cifras explica el motivo igual', async () => {
+      const alert = await rejectOrigination('ORIGINATE_NOT_ALLOWED', {
+        reason: 'completed_circle_required',
+      });
+      expect(alert).toHaveTextContent(/necesitas haber terminado una junta sin que te expulsaran/);
+    });
+
+    it('con OPEN_CIRCLE_LIMIT_REACHED dice cuántas tiene abiertas y que espere', async () => {
+      const alert = await rejectOrigination('OPEN_CIRCLE_LIMIT_REACHED', {
+        limit: '1',
+        current: '1',
+      });
+      expect(alert).toHaveTextContent(/Ya tienes 1 junta abierta con esas mismas condiciones/);
+      expect(alert).toHaveTextContent(/Espera a que arranque/);
+    });
+
+    it('con OPEN_CIRCLE_LIMIT_REACHED sin cifras explica el motivo igual', async () => {
+      const alert = await rejectOrigination('OPEN_CIRCLE_LIMIT_REACHED');
+      expect(alert).toHaveTextContent(/Ya tienes una junta abierta con esas mismas condiciones/);
+    });
+  });
+
   it('sin los pasos anteriores pide volver al paso 1', async () => {
     const { onStartOver } = await renderConfirm({ complete: false });
     expect(screen.getByRole('alert')).toHaveTextContent(/completa los cuatro pasos/);
