@@ -256,6 +256,14 @@ const ENTRY_GATE: readonly ParameterDefinition[] = [
     'juntas',
     'Juntas abiertas a la vez por persona y cesta (COPAYNI-156); 0 = sin tope',
   ),
+  gate(
+    'CIRCLE_ORIGINATE_OVERFLOW_FILL_BPS',
+    'commercial',
+    'integer',
+    'bps',
+    'Llenado desde el que una junta abierta deja de bloquear su cesta (COPAYNI-156); 10000 = sin' +
+      ' desbordamiento',
+  ),
   gate('CIRCLE_START_OFFSET_MONTHS', 'commercial', 'integer', 'meses'),
   gate(
     'CIRCLE_MIN_JOIN_WINDOW_DAYS',

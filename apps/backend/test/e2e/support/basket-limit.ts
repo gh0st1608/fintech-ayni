@@ -10,3 +10,10 @@
  * apagado en lugar de un 201 inexplicable.
  */
 process.env.CIRCLE_ORIGINATE_MAX_OPEN_PER_BASKET = '1';
+
+/**
+ * Y el umbral de desbordamiento en el 80 % que propuso el ticket, por la misma razón: la prueba
+ * afirma que una junta desbordada deja abrir la siguiente, y eso solo es cierto con un umbral por
+ * debajo del llenado completo.
+ */
+process.env.CIRCLE_ORIGINATE_OVERFLOW_FILL_BPS = '8000';

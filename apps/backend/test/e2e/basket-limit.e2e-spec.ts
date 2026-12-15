@@ -96,6 +96,35 @@ describe('POST /v1/circles/join con intent=originate y tope por cesta (COPAYNI-1
     expect(await circlesOriginatedBy(anaId)).toBe(1);
   });
 
+  it('cuando la junta abierta se desborda, la siguiente de la cesta sí se abre', async () => {
+    /*
+     * El umbral del 80 % (COPAYNI-156). Es lo que impide que el tope convierta la cesta en una
+     * cola bloqueada: a una junta a la que le faltan dos puestos de diez ya no se le quita demanda
+     * abriendo la siguiente, porque va a arrancar igual.
+     *
+     * Se llena con personas distintas y por turnos altos: los dos primeros son de cobro rápido y
+     * piden historial, que nadie tiene recién registrado.
+     */
+    const cora = await signIn();
+    const coraId = await userIdOf(cora);
+    const opened = await join(cora, { ...CESTA, months: 10, intent: 'originate' }).expect(201);
+    const circleId = opened.body.data.circleId as string;
+
+    // Con un turno de diez (10 %) la junta sigue bloqueando su cesta.
+    await join(cora, { ...CESTA, months: 10, intent: 'originate' })
+      .expect(422)
+      .expect(({ body }) => expect(body.error.code).toBe('OPEN_CIRCLE_LIMIT_REACHED'));
+
+    // Hasta ocho de diez: el 80 % exacto, que es donde el umbral deja de contar la junta.
+    for (let position = 4; position <= 10; position += 1) {
+      const vecino = await signIn();
+      await join(vecino, { circleId, payoutAmount: 9_600_000, months: 10, position }).expect(201);
+    }
+
+    await join(cora, { ...CESTA, months: 10, intent: 'originate' }).expect(201);
+    expect(await circlesOriginatedBy(coraId)).toBe(2);
+  });
+
   it('el tope es por cesta, no por persona: otra duración sí se puede abrir', async () => {
     const bea = await signIn();
     const beaId = await userIdOf(bea);

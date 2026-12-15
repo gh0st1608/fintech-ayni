@@ -6,6 +6,7 @@ import {
   type MembershipPage,
   type MembershipsQuery,
   type OpenCirclesCriteria,
+  type BasketGuard,
   type OriginatedCirclesCriteria,
 } from '@src/modules/circles/application/ports/circle-repository.port';
 import {
@@ -16,6 +17,7 @@ import {
   SlotTakenError,
 } from '@src/modules/circles/domain/entities/circle';
 import { type DelinquencyPolicy } from '@src/modules/circles/domain/entities/circle-cycle';
+import { assertBasketRoom } from '@src/modules/circles/domain/services/basket-limit';
 import { payoutWindow, withinWindow } from '@src/modules/circles/domain/services/circle-matching';
 import { type CircleTerms } from '@src/modules/circles/domain/value-objects/circle-terms';
 import { type CircleVisibility } from '@src/modules/circles/domain/value-objects/circle-visibility';
@@ -173,11 +175,17 @@ export class InMemoryCircleRepository implements CircleRepositoryPort {
 
   /**
    * Mismo criterio que el adaptador de PostgreSQL (COPAYNI-156): las que esa persona originó y
-   * siguen abiertas —ni arrancadas ni llenas— en esa cesta exacta.
+   * siguen bloqueando esa cesta exacta —ni arrancadas, ni llenas, ni por encima del umbral de
+   * desbordamiento—.
    */
   async countOpenOriginated(criteria: OriginatedCirclesCriteria): Promise<number> {
     await roundTrip();
-    let open = 0;
+    return this.blockingBaskets(criteria).length;
+  }
+
+  private blockingBaskets(criteria: OriginatedCirclesCriteria): Circle[] {
+    const overflow = criteria.overflowFillBps ?? 10_000;
+    const blocking: Circle[] = [];
     for (const [id, stored] of this.circles) {
       const circle = Circle.restore({ id, ...stored });
       const { terms } = circle;
@@ -189,13 +197,15 @@ export class InMemoryCircleRepository implements CircleRepositoryPort {
         !circle.isRunning() &&
         terms.startsOn.isAfter(criteria.startsAfter) &&
         circle.status === 'open' &&
+        // Una junta que ya alcanzó el umbral va a arrancar igual: deja de bloquear la cesta.
+        circle.memberships.length * 10_000 < terms.months * overflow &&
         // Las privadas no consumen el tope por cesta (COPAYNI-160).
         circle.isDiscoverable()
       ) {
-        open += 1;
+        blocking.push(circle);
       }
     }
-    return open;
+    return blocking;
   }
 
   async listJoinable(criteria: OpenCirclesCriteria): Promise<Circle[]> {
@@ -247,11 +257,18 @@ export class InMemoryCircleRepository implements CircleRepositoryPort {
     this.recordJoin(circleId, membership.userId);
   }
 
-  async create(circle: Circle): Promise<void> {
+  /**
+   * Con `guard`, el tope de cesta se vuelve a comprobar al escribir (COPAYNI-156). Aquí no hay
+   * concurrencia que serializar —el doble es de un solo hilo—, así que lo que esta comprobación
+   * sostiene es la otra mitad del contrato: que la barrera final existe y rechaza, para que una
+   * prueba que la espere no pase solo porque el doble la ignora.
+   */
+  async create(circle: Circle, guard?: BasketGuard): Promise<void> {
     await roundTrip();
     if (circle.memberships.some((membership) => this.usedKey(membership))) {
       throw new IdempotencyKeyExistsError();
     }
+    if (guard) assertBasketRoom(this.blockingBaskets(guard.criteria).length, guard.limit);
     this.add(circle);
   }
 

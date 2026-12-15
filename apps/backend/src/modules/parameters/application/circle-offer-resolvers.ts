@@ -60,6 +60,7 @@ export class CircleAssignmentResolver implements CircleAssignmentResolverPort {
       matchPayoutToleranceBps,
       originationMode,
       maxOpenOriginatedPerBasket,
+      overflowFillBps,
       timeZone,
     ] = await Promise.all([
       this.parameters.valueOf('CIRCLE_ASSIGNMENT_STRATEGY'),
@@ -69,6 +70,7 @@ export class CircleAssignmentResolver implements CircleAssignmentResolverPort {
       this.parameters.integerOf('CIRCLE_MATCH_PAYOUT_TOLERANCE_BPS'),
       this.parameters.valueOf('CIRCLE_ORIGINATION_MODE'),
       this.parameters.integerOf('CIRCLE_ORIGINATE_MAX_OPEN_PER_BASKET'),
+      this.parameters.integerOf('CIRCLE_ORIGINATE_OVERFLOW_FILL_BPS'),
       this.parameters.valueOf('BUSINESS_TIME_ZONE'),
     ]);
     return {
@@ -83,6 +85,7 @@ export class CircleAssignmentResolver implements CircleAssignmentResolverPort {
       // que con la estrategia: cualquier otro texto se comporta como el modo de siempre.
       originationMode: originationMode === 'queue' ? 'queue' : 'immediate',
       maxOpenOriginatedPerBasket,
+      overflowFillBps,
       timeZone,
     };
   }

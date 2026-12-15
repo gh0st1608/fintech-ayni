@@ -503,11 +503,16 @@ Detalles de la cuenta:
 
 Después del permiso, y antes de cotizar, `intent: "originate"` comprueba un **tope por cesta**: cuántas juntas de esas mismas condiciones —pozo con su moneda, turnos y cadencia— tiene ya abiertas quien pide abrir otra. Pasado el tope responde `OPEN_CIRCLE_LIMIT_REACHED` (422) con `details: { limit, current }`, los dos como texto, para poder escribir «ya abriste una junta de S/ 9 600 a 10 meses».
 
-| Parámetro                              | Valor | Qué significa                                                                             |
-| -------------------------------------- | ----- | ----------------------------------------------------------------------------------------- |
-| `CIRCLE_ORIGINATE_MAX_OPEN_PER_BASKET` | 1     | Cuántas juntas abiertas de la **misma** cesta puede tener una persona. `0` apaga el tope. |
+| Parámetro                              | Valor | Qué significa                                                                                                      |
+| -------------------------------------- | ----- | ------------------------------------------------------------------------------------------------------------------ |
+| `CIRCLE_ORIGINATE_MAX_OPEN_PER_BASKET` | 1     | Cuántas juntas abiertas de la **misma** cesta puede tener una persona. `0` apaga el tope.                          |
+| `CIRCLE_ORIGINATE_OVERFLOW_FILL_BPS`   | 8000  | Llenado desde el que una junta abierta **deja de contar** para el tope, en bps de sus turnos. `10000` no desborda. |
 
 Es de puerta de entrada ([admin.md](admin.md)): se resuelve por vigencia y nada en curso lo consulta, así que bajarlo no cierra ninguna junta ya abierta ni expulsa a nadie; solo deja de admitir la siguiente.
+
+**El umbral de desbordamiento es lo que impide que el tope sea una cola bloqueada.** Un tope sin umbral le niega la siguiente junta a quien abrió una a la que le falta un solo puesto, y eso es lo contrario de lo que el tope persigue: a una junta que va a arrancar igual no se le quita demanda abriendo la próxima. Desde el 80 % de sus turnos una junta abierta deja de contar, así que la cesta sigue viva. En `0` ninguna junta cuenta y el tope queda inerte, que es la salida de emergencia del parámetro sin tocar el tope.
+
+**Dos peticiones simultáneas dejan una sola junta.** La comprobación de la puerta lee fuera de la transacción, así que por sí sola no basta: dos solicitudes a la vez leen cero juntas abiertas y las dos escriben. El tope se vuelve a comprobar **dentro de la transacción que inserta**, bajo un cerrojo por cesta (`pg_advisory_xact_lock` sobre pozo, moneda, turnos y cadencia), que es lo que hace que la segunda vea la primera. La comprobación temprana no sobra: contesta antes de cotizar y de abrir un pagaré, y esta es la barrera final, igual que la unicidad de la membresía lo es frente a la lectura que la validó. El cerrojo es por cesta y no por persona porque lo que hay que serializar es «abrir una junta con estas condiciones»; dos peticiones de cestas distintas no se esperan.
 
 Detalles de la cuenta:
 

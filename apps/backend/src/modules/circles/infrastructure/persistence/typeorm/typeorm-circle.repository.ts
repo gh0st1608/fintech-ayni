@@ -12,6 +12,7 @@ import {
   violatedConstraint,
 } from '../../../../../shared/infrastructure/persistence/postgres-errors';
 import {
+  type BasketGuard,
   type CircleRepositoryPort,
   IdempotencyKeyExistsError,
   InvalidCursorError,
@@ -28,6 +29,7 @@ import {
   type RunningCircle,
   SlotTakenError,
 } from '../../../domain/entities/circle';
+import { assertBasketRoom } from '../../../domain/services/basket-limit';
 import { payoutWindow } from '../../../domain/services/circle-matching';
 import { Cadence } from '../../../domain/value-objects/cadence';
 import { CircleTerms } from '../../../domain/value-objects/circle-terms';
@@ -38,6 +40,7 @@ import {
 import { CircleMembershipEntity } from './circle-membership.entity';
 import { CircleEntity } from './circle.entity';
 import { insertCircle, membershipRow } from './insert-circle';
+import { basketLockKey, countOpenOriginated } from './open-baskets.sql';
 import { fromStoredPrice, type StoredSlotPrice } from './slot-price.mapper';
 
 /** Cada índice único de circle_memberships corresponde a un error del puerto. */
@@ -292,28 +295,13 @@ export class TypeOrmCircleRepository implements CircleRepositoryPort {
    * blanca que `joinable()` a propósito: las dos preguntas son «¿llega esta junta a
    * desconocidos?», así que una visibilidad nueva las contesta a la vez o ninguna.
    */
-  async countOpenOriginated(criteria: OriginatedCirclesCriteria): Promise<number> {
-    const { payout, months, cadence, startsAfter, userId } = criteria;
-    return this.circles
-      .createQueryBuilder('circle')
-      .where('circle.originated_by::text = :userId', { userId })
-      .andWhere('circle.payout_amount = :amount', { amount: payout.amount })
-      .andWhere('circle.currency = :currency', { currency: payout.currency })
-      .andWhere('circle.turns = :turns', { turns: months })
-      .andWhere('circle.cadence = :cadence', { cadence: cadence.id })
-      .andWhere('circle.starts_on > :firstAllowed', { firstAllowed: startsAfter.toString() })
-      .andWhere(
-        '(SELECT count(*) FROM circle_memberships m WHERE m.circle_id = circle.id) < circle.turns',
-      )
-      .andWhere('circle.visibility IN (:...discoverable)', {
-        discoverable: [...DISCOVERABLE_VISIBILITIES],
-      })
-      .getCount();
+  countOpenOriginated(criteria: OriginatedCirclesCriteria): Promise<number> {
+    return countOpenOriginated(this.circles.manager, criteria);
   }
 
-  async create(circle: Circle): Promise<void> {
+  async create(circle: Circle, guard?: BasketGuard): Promise<void> {
     try {
-      await this.insertCircle(circle);
+      await this.insertCircle(circle, guard);
     } catch (error) {
       // El círculo es nuevo: solo puede chocar con otra membresía del usuario con la misma clave.
       if (
@@ -341,11 +329,27 @@ export class TypeOrmCircleRepository implements CircleRepositoryPort {
     return removed === 1;
   }
 
-  private async insertCircle(circle: Circle): Promise<void> {
+  private async insertCircle(circle: Circle, guard?: BasketGuard): Promise<void> {
     // La escritura vive en su propio módulo desde COPAYNI-157: la junta que nace de una cola se
     // escribe dentro de la transacción que convierte las esperas, y tiene que ser este mismo par
     // de `INSERT` y no una copia.
-    await this.circles.manager.transaction((manager) => insertCircle(manager, circle));
+    await this.circles.manager.transaction(async (manager) => {
+      /*
+       * El tope de cesta, bajo cerrojo y en la misma transacción que inserta (COPAYNI-156).
+       *
+       * El cerrojo es **por cesta** y no por persona: lo que hay que serializar es «abrir una
+       * junta con estas condiciones», que es donde dos peticiones se pisan. Y el conteo va
+       * **después** de tomarlo, porque es lo único que hace que la segunda petición vea la junta
+       * que creó la primera; contar antes es exactamente el fallo que esto cierra.
+       */
+      if (guard) {
+        await manager.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [
+          basketLockKey(guard.criteria),
+        ]);
+        assertBasketRoom(await countOpenOriginated(manager, guard.criteria), guard.limit);
+      }
+      await insertCircle(manager, circle);
+    });
   }
 
   async addMembership(circleId: string, membership: Membership): Promise<void> {
