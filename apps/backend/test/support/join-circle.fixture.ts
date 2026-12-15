@@ -202,6 +202,13 @@ export const TEST_ASSIGNMENT: CircleAssignmentSettings = {
   // la enciende a propósito.
   minJoinWindowDays: 0,
   matchPayoutToleranceBps: 0,
+  /*
+   * Y el umbral de desbordamiento en el 80 % de producción (COPAYNI-156). Va el valor real y no
+   * uno inerte porque este paquete es la referencia del guardián de regresión: con 10000 las
+   * pruebas correrían contra una configuración que nadie despliega, y el día que el umbral
+   * desplazara el emparejamiento no se vería aquí.
+   */
+  overflowFillBps: 8_000,
   // Y el modo de siempre (COPAYNI-157): las pruebas que no hablan de la cola ven la junta que
   // nace con una persona, que es lo que hace el producto desplegado.
   originationMode: 'immediate',

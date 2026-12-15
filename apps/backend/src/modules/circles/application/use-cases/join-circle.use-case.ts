@@ -51,6 +51,7 @@ import {
   CIRCLE_REPOSITORY,
   type CircleRepositoryPort,
   IdempotencyKeyExistsError,
+  type OriginatedCirclesCriteria,
 } from '../ports/circle-repository.port';
 import { JOIN_ELIGIBILITY, type JoinEligibilityPort } from '../ports/join-eligibility.port';
 import { MEMBER_DEBTS, type MemberDebtsPort } from '../ports/member-debts.port';
@@ -326,13 +327,7 @@ export class JoinCircleUseCase {
        * «cuántas abriste»—, y eso es una decisión del PO, anotada en docs/api/circles.md.
        */
       assertBasketRoom(
-        await this.circles.countOpenOriginated({
-          payout,
-          months: command.months,
-          cadence: this.assertCadenceEnabled(command, assignment),
-          startsAfter: today,
-          userId: command.userId,
-        }),
+        await this.circles.countOpenOriginated(this.basketOf(command, payout, assignment, today)),
         assignment.maxOpenOriginatedPerBasket,
       );
     }
@@ -384,8 +379,23 @@ export class JoinCircleUseCase {
       termsVersion,
     });
     try {
-      if (isNew) await this.circles.create(circle);
-      else await this.circles.addMembership(circle.id, membership);
+      if (isNew) {
+        /*
+         * El tope vuelve a comprobarse aquí dentro, bajo el cerrojo de la cesta (COPAYNI-156). La
+         * comprobación de arriba contesta antes de cotizar y de abrir un pagaré, pero lee fuera de
+         * la transacción: dos peticiones simultáneas la pasan las dos. Solo se pasa el guardián
+         * cuando se declaró la intención, que es lo mismo que gobierna el tope.
+         */
+        await this.circles.create(
+          circle,
+          command.intent === 'originate'
+            ? {
+                criteria: this.basketOf(command, payout, assignment, today),
+                limit: assignment.maxOpenOriginatedPerBasket,
+              }
+            : undefined,
+        );
+      } else await this.circles.addMembership(circle.id, membership);
     } catch (error) {
       if (!(error instanceof IdempotencyKeyExistsError)) throw error;
       // Ganó otra solicitud con la misma clave: se responde esa unión, o se rechaza si la
@@ -528,6 +538,30 @@ export class JoinCircleUseCase {
   }
 
   /** El círculo ofrecido, si sigue admitiendo miembros, o uno nuevo como el que ofreció `slots`. */
+  /**
+   * La cesta que la solicitud pide: las cuatro condiciones del emparejamiento, más desde cuándo
+   * cuenta como abierta y desde qué llenado deja de bloquear (COPAYNI-156).
+   *
+   * La arma una sola función porque la piden dos sitios —la comprobación temprana y el guardián
+   * de la escritura— y tienen que contar exactamente lo mismo: si una mirara otra cesta, la
+   * primera dejaría pasar lo que la segunda rechaza, con el pagaré ya abierto.
+   */
+  private basketOf(
+    command: JoinCircleCommand,
+    payout: Money,
+    assignment: CircleAssignmentSettings,
+    today: LocalDate,
+  ): OriginatedCirclesCriteria {
+    return {
+      payout,
+      months: command.months,
+      cadence: this.assertCadenceEnabled(command, assignment),
+      startsAfter: today,
+      userId: command.userId,
+      overflowFillBps: assignment.overflowFillBps,
+    };
+  }
+
   private async target(
     command: JoinCircleCommand,
     payout: Money,

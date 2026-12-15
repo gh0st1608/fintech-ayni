@@ -971,12 +971,12 @@ describe('JoinCircleUseCase', () => {
     const OTRA_CLAVE = { ...ORIGINATE, idempotencyKey: 'key-ana-0000000002' };
 
     /** Un caso de uso con el tope que la prueba quiera; 1 es el valor de producción. */
-    const limited = (maxOpenOriginatedPerBasket = 1) => {
+    const limited = (maxOpenOriginatedPerBasket = 1, overflowFillBps = 10_000) => {
       const circles = new InMemoryCircleRepository();
       return {
         circles,
         useCase: createJoinCircleUseCase(circles, {
-          assignment: { maxOpenOriginatedPerBasket },
+          assignment: { maxOpenOriginatedPerBasket, overflowFillBps },
         }),
       };
     };
@@ -1053,6 +1053,68 @@ describe('JoinCircleUseCase', () => {
       ).resolves.toMatchObject({ created: true });
       expect(circles.size).toBe(2);
     });
+
+    /**
+     * El umbral de desbordamiento (COPAYNI-156): por qué el tope no es una cola bloqueada.
+     *
+     * Sin él, quien abrió una junta a la que le falta un puesto no puede abrir la siguiente hasta
+     * que esa arranque, y eso es lo contrario de lo que el tope persigue: a una junta que va a
+     * arrancar igual no se le quita demanda abriendo la próxima.
+     */
+    it('una junta que alcanzó el umbral deja de bloquear su cesta', async () => {
+      const { circles, useCase } = limited(1, 8_000);
+      addPartialCircle(circles, 'ana', 8);
+
+      await expect(useCase.execute(ORIGINATE)).resolves.toMatchObject({ created: true });
+      expect(circles.size).toBe(2);
+    });
+
+    it('por debajo del umbral sigue bloqueando', async () => {
+      // Siete de diez es el 70 %: todavía le falta gente de verdad, así que abrir otra junta de la
+      // misma cesta le quitaría los candidatos que necesita.
+      const { circles, useCase } = limited(1, 8_000);
+      addPartialCircle(circles, 'ana', 7);
+
+      await expect(useCase.execute(ORIGINATE)).rejects.toMatchObject({
+        code: 'OPEN_CIRCLE_LIMIT_REACHED',
+      });
+      expect(circles.size).toBe(1);
+    });
+
+    it('con el umbral en cero el tope queda inerte, aunque la junta esté vacía', async () => {
+      // Es la salida de emergencia del parámetro: apaga el tope sin tocar el tope.
+      const { circles, useCase } = limited(1, 0);
+      await useCase.execute(ORIGINATE);
+
+      await expect(useCase.execute(OTRA_CLAVE)).resolves.toMatchObject({ created: true });
+      expect(circles.size).toBe(2);
+    });
+
+    /** Siembra una junta de la cesta de `NEW_CIRCLE` con `taken` turnos ocupados. */
+    function addPartialCircle(
+      circles: InMemoryCircleRepository,
+      originator: string,
+      taken: number,
+    ): void {
+      const terms = CircleTerms.create({
+        payout: pen(30_000),
+        months: 10,
+        startsOn: Period.of(2026, 12),
+      });
+      circles.add(
+        Circle.restore({
+          id: `parcial-${String(taken)}`,
+          terms,
+          originatedBy: originator,
+          memberships: Array.from({ length: taken }, (_, index) => ({
+            userId: `miembro-${index + 1}`,
+            position: index + 1,
+            idempotencyKey: `key-parcial-${index + 1}`,
+            price: priceOf(TEST_PRICING.quote(terms, index + 1)),
+          })),
+        }),
+      );
+    }
 
     /** Siembra una junta llena de la cesta de `NEW_CIRCLE`, originada por `originator`. */
     function addFullCircle(circles: InMemoryCircleRepository, originator: string): void {

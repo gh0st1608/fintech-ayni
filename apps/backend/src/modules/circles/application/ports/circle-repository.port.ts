@@ -62,6 +62,31 @@ export interface OriginatedCirclesCriteria {
   startsAfter: LocalDate;
   /** Quien las originó (`circles.originated_by`), no quien es miembro. */
   userId: string;
+  /**
+   * Llenado a partir del cual una junta abierta **deja de bloquear** la cesta, en puntos básicos
+   * sobre sus turnos (COPAYNI-156). Ausente o `10000` cuenta toda junta que no esté llena, que es
+   * el comportamiento anterior al umbral.
+   *
+   * Existe para que el tope no convierta una cesta activa en una cola bloqueada: cuando la junta
+   * está casi completa va a arrancar de todos modos, así que abrir la siguiente ya no divide la
+   * demanda. En `0` ninguna junta bloquea y el tope queda inerte.
+   */
+  overflowFillBps?: number;
+}
+
+/**
+ * El tope de cesta comprobado **dentro de la transacción que escribe** (COPAYNI-156).
+ *
+ * Comprobar antes y escribir después deja pasar dos peticiones simultáneas: las dos leen cero
+ * juntas abiertas y las dos crean la suya. Con esto el conteo ocurre bajo el mismo cerrojo que la
+ * inserción, así que la segunda ve la primera. La comprobación temprana del caso de uso no sobra:
+ * contesta antes de cotizar y de abrir un pagaré, y esta es la barrera final, igual que la
+ * unicidad de la membresía lo es frente a la lectura que la validó.
+ */
+export interface BasketGuard {
+  criteria: OriginatedCirclesCriteria;
+  /** Cero es sin tope: ni siquiera se cuenta. */
+  limit: number;
 }
 
 /** Círculos recomendados (COPAYNI-25): los que admiten al usuario, sin filtrar condiciones. */
@@ -185,8 +210,12 @@ export interface CircleRepositoryPort {
    * Guarda un círculo nuevo con sus membresías en una sola transacción. Si el usuario ya usó la
    * clave (el mismo pedido llegó dos veces), rechaza con IdempotencyKeyExistsError y no queda
    * ningún círculo a medias.
+   *
+   * Con `guard`, el tope de cesta se vuelve a comprobar bajo cerrojo antes de insertar y rechaza
+   * con `OpenCircleLimitError` sin dejar nada escrito (COPAYNI-156). Se pasa solo al abrir una
+   * junta: quien se une a una que ya existe no crea ninguna.
    */
-  create(circle: Circle): Promise<void>;
+  create(circle: Circle, guard?: BasketGuard): Promise<void>;
   /**
    * Quita la membresía del usuario en ese círculo y libera su turno (COPAYNI-89): lo usa el
    * vencimiento del plazo de firma. Devuelve `false` si ya no estaba. No toca un círculo en
