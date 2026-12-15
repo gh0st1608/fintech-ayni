@@ -38,6 +38,7 @@ import { StaffAudited } from '../../../../../shared/presentation/interceptors/st
 import {
   DELINQUENCY_VIEWS,
   type DebtDetail,
+  type ReversalBlocker,
   type DelinquencyItem,
   type DelinquencyView,
   GetDebtDetailUseCase,
@@ -58,6 +59,11 @@ import {
   ListRefundReleaseProposalsUseCase,
   ProposeRefundReleaseUseCase,
 } from '../../../application/use-cases/refund-releases.use-cases';
+import {
+  DecideExpulsionReversalUseCase,
+  ListExpulsionReversalProposalsUseCase,
+  ProposeExpulsionReversalUseCase,
+} from '../../../application/use-cases/expulsion-reversals.use-cases';
 import { type DebtInstallment } from '../../../domain/services/debt-breakdown';
 import { type StaffActor } from '../../../domain/staff-approval';
 import {
@@ -85,6 +91,14 @@ import {
   RefundReleaseResponse,
   RejectRefundReleaseRequest,
 } from '../dto/refund-releases.dto';
+import {
+  ExpulsionReversalProposalResponse,
+  ExpulsionReversalProposalsQuery,
+  ExpulsionReversalProposalsResponse,
+  ProposeExpulsionReversalRequest,
+  RejectExpulsionReversalRequest,
+  ExpulsionReversalResponse,
+} from '../dto/expulsion-reversals.dto';
 
 /** Quién sigue la mora: finanzas cobra y operaciones atiende (docs/backoffice-plan.md §5). */
 const DELINQUENCY_READERS: readonly StaffRole[] = ['finance', 'operations', 'super_admin'];
@@ -103,6 +117,13 @@ const WRITE_OFF_OPERATORS: readonly StaffRole[] = WAIVER_OPERATORS;
  * decide sobre el dinero.
  */
 const RELEASE_OPERATORS: readonly StaffRole[] = WAIVER_OPERATORS;
+/**
+ * Quién revierte una expulsión (COPAYNI-146). Aquí **sí** está operaciones, y es el único caso:
+ * la historia es suya porque quien atiende el reclamo de una expulsión indebida es operaciones, y
+ * lo que se deshace no es una regla de dinero sino un error de cobro. La retención que vuelve del
+ * fondo es consecuencia de deshacerlo, no el objeto de la decisión.
+ */
+const REVERSAL_OPERATORS: readonly StaffRole[] = DELINQUENCY_READERS;
 const DEFAULT_PAGE_SIZE = 25;
 
 /** El id de la expulsión siempre es un uuid; el error es de validación, no un 400 genérico. */
@@ -197,6 +218,16 @@ export class DelinquencyItemResponse {
   })
   refundFrozenAt!: string | null;
 
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description:
+      'La expulsión se revirtió (COPAYNI-146): la fila sigue a la vista por trazabilidad, pero no' +
+      ' suma en pending y no hay nada que cobrar ni que devolver',
+  })
+  revertedAt!: string | null;
+
   @ApiProperty({ type: String, format: 'date-time', nullable: true })
   settledAt!: string | null;
 
@@ -216,6 +247,7 @@ export class DelinquencyItemResponse {
       writtenOff: item.writtenOff ? MoneyResponse.from(item.writtenOff) : null,
       writtenOffAt: item.writtenOffAt?.toISOString() ?? null,
       refundFrozenAt: item.refundFrozenAt?.toISOString() ?? null,
+      revertedAt: item.revertedAt?.toISOString() ?? null,
       settledAt: item.settledAt?.toISOString() ?? null,
       graceEndsOn: item.graceEndsOn,
     };
@@ -297,6 +329,26 @@ class DebtBreakdownResponse {
 
   @ApiProperty({ type: MoneyResponse, description: 'principal + lateFee' })
   total!: MoneyResponse;
+}
+
+/** Si la expulsión se puede revertir hoy, y si no, cuál de los límites lo impide. */
+class ReversibilityResponse {
+  @ApiProperty()
+  can!: boolean;
+
+  @ApiProperty({
+    nullable: true,
+    enum: [
+      'already_reverted',
+      'turn_taken',
+      'circle_finished',
+      'debt_settled',
+      'debt_written_off',
+      'no_defaulted_installment',
+    ],
+    description: 'Nulo si se puede revertir',
+  })
+  blockedBy!: ReversalBlocker | null;
 }
 
 export class DebtDetailResponse {
@@ -382,6 +434,26 @@ export class DebtDetailResponse {
   })
   refundReleases!: RefundReleaseResponse[];
 
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description: 'Cuándo se revirtió la expulsión (COPAYNI-146); nulo si sigue en pie',
+  })
+  revertedAt!: string | null;
+
+  @ApiProperty({
+    type: ReversibilityResponse,
+    description: 'Si hoy se puede revertir, y si no, cuál de los límites lo impide',
+  })
+  reversible!: ReversibilityResponse;
+
+  @ApiProperty({
+    type: [ExpulsionReversalResponse],
+    description: 'Reversiones de esa expulsión (COPAYNI-146); como mucho una',
+  })
+  expulsionReversals!: ExpulsionReversalResponse[];
+
   static from(detail: DebtDetail): DebtDetailResponse {
     const { breakdown } = detail;
     return {
@@ -413,6 +485,11 @@ export class DebtDetailResponse {
       refund: detail.refundPosition ? MoneyResponse.from(detail.refundPosition.refund) : null,
       frozenRefund: detail.frozenRefund ? MoneyResponse.from(detail.frozenRefund) : null,
       refundReleases: detail.refundReleases.map((release) => RefundReleaseResponse.from(release)),
+      revertedAt: detail.revertedAt?.toISOString() ?? null,
+      reversible: detail.reversible,
+      expulsionReversals: detail.expulsionReversals.map((reversal) =>
+        ExpulsionReversalResponse.from(reversal),
+      ),
     };
   }
 }
@@ -448,6 +525,12 @@ export class AdminDelinquencyController {
     private readonly releaseProposals: ListRefundReleaseProposalsUseCase,
     @Inject(DecideRefundReleaseUseCase)
     private readonly decideRelease: DecideRefundReleaseUseCase,
+    @Inject(ProposeExpulsionReversalUseCase)
+    private readonly proposeReversalUseCase: ProposeExpulsionReversalUseCase,
+    @Inject(ListExpulsionReversalProposalsUseCase)
+    private readonly reversalProposals: ListExpulsionReversalProposalsUseCase,
+    @Inject(DecideExpulsionReversalUseCase)
+    private readonly decideReversal: DecideExpulsionReversalUseCase,
   ) {}
 
   @Get()
@@ -888,6 +971,146 @@ export class AdminDelinquencyController {
   ): Promise<RefundReleaseProposalResponse> {
     return RefundReleaseProposalResponse.from(
       await this.decideRelease.execute({
+        id: approvalId,
+        decision: 'rejected',
+        reason: body.reason,
+        staff: actorOf(request),
+      }),
+    );
+  }
+
+  /**
+   * Propone revertir la expulsión (COPAYNI-146). **No deshace nada:** queda pendiente hasta que
+   * otra persona la apruebe con step-up.
+   *
+   * Sin importes ni efectos en el cuerpo: lo que se deshace lo determina la expulsión.
+   */
+  @Post('expulsions/:expulsionId/reversal')
+  @RequireStaff(REVERSAL_OPERATORS)
+  @StaffAudited('delinquency.expulsion_reversal.propose', {
+    entity: 'circle_expulsion',
+    idParam: 'expulsionId',
+    bodyFields: ['reasonCode', 'note'],
+  })
+  @ApiCreatedResponse({
+    type: ExpulsionReversalProposalResponse,
+    description: 'Envuelto. Queda pendiente: el miembro sigue fuera por ahora',
+  })
+  @ApiBadRequestResponse({ description: 'reasonCode inválido o nota demasiado larga' })
+  @ApiUnauthorizedResponse({ description: 'Sin token del personal o token inválido' })
+  @ApiForbiddenResponse({ description: 'El rol no revierte expulsiones (FORBIDDEN)' })
+  @ApiNotFoundResponse({ description: 'DEBT_NOT_FOUND' })
+  @ApiConflictResponse({
+    description:
+      'TURN_ALREADY_TAKEN, CIRCLE_ALREADY_FINISHED, EXPULSION_ALREADY_REVERTED,' +
+      ' DEBT_ALREADY_CLOSED, NO_DEFAULTED_INSTALLMENT o REVERSAL_PROPOSAL_PENDING',
+  })
+  async proposeExpulsionReversal(
+    @Param('expulsionId', expulsionIdPipe()) expulsionId: string,
+    @Body() body: ProposeExpulsionReversalRequest,
+    @Req() request: AppRequest,
+  ): Promise<ExpulsionReversalProposalResponse> {
+    return ExpulsionReversalProposalResponse.from(
+      await this.proposeReversalUseCase.execute({
+        expulsionId,
+        reasonCode: body.reasonCode,
+        note: body.note,
+        staff: actorOf(request),
+      }),
+    );
+  }
+
+  /** Las propuestas de reversión, de la más reciente. */
+  @Get('expulsion-reversals')
+  @RequireStaff(DELINQUENCY_READERS)
+  @ApiOkResponse({
+    type: ExpulsionReversalProposalsResponse,
+    description: 'Envuelto. De la más reciente',
+  })
+  @ApiBadRequestResponse({ description: 'status, limit o cursor inválidos' })
+  @ApiUnauthorizedResponse({ description: 'Sin token del personal o token inválido' })
+  @ApiForbiddenResponse({ description: 'El rol no ve la mora (FORBIDDEN)' })
+  async listExpulsionReversals(
+    @Query() query: ExpulsionReversalProposalsQuery,
+  ): Promise<ExpulsionReversalProposalsResponse> {
+    const page = await this.reversalProposals.execute({
+      status: query.status,
+      limit: query.limit ?? DEFAULT_PAGE_SIZE,
+      cursor: query.cursor ?? null,
+    });
+    return {
+      items: page.items.map((approval) => ExpulsionReversalProposalResponse.from(approval)),
+      nextCursor: page.nextCursor,
+    };
+  }
+
+  /**
+   * Aprueba la reversión: **aquí se deshace la expulsión**, entera y en una transacción. El
+   * miembro vuelve con su turno, su deuda deja de existir y de bloquear, la cuota vuelve a
+   * cobrable y, si la había, su retención vuelve del fondo. Exige step-up y la decide otra persona.
+   */
+  @Post('expulsion-reversals/:approvalId/approve')
+  @HttpCode(HttpStatus.OK)
+  @RequireStaff(REVERSAL_OPERATORS, { stepUp: true })
+  @StaffAudited('delinquency.expulsion_reversal.approve', {
+    entity: 'staff_approval',
+    idParam: 'approvalId',
+  })
+  @ApiOkResponse({
+    type: ExpulsionReversalProposalResponse,
+    description: 'Envuelto. El miembro vuelve a la junta con su turno',
+  })
+  @ApiUnauthorizedResponse({ description: 'Sin token del personal o sin autenticación reciente' })
+  @ApiForbiddenResponse({
+    description:
+      'El rol no revierte expulsiones (FORBIDDEN) o es tu propia propuesta' +
+      ' (APPROVAL_SELF_DECISION)',
+  })
+  @ApiNotFoundResponse({ description: 'APPROVAL_NOT_FOUND o DEBT_NOT_FOUND' })
+  @ApiConflictResponse({
+    description:
+      'APPROVAL_NOT_PENDING, TURN_ALREADY_TAKEN, CIRCLE_ALREADY_FINISHED,' +
+      ' EXPULSION_ALREADY_REVERTED, DEBT_ALREADY_CLOSED o NO_DEFAULTED_INSTALLMENT',
+  })
+  async approveExpulsionReversal(
+    @Param('approvalId') approvalId: string,
+    @Req() request: AppRequest,
+  ): Promise<ExpulsionReversalProposalResponse> {
+    return ExpulsionReversalProposalResponse.from(
+      await this.decideReversal.execute({
+        id: approvalId,
+        decision: 'approved',
+        reason: null,
+        staff: actorOf(request),
+      }),
+    );
+  }
+
+  /** Rechaza la reversión: el miembro sigue expulsado y la propuesta se cierra con su motivo. */
+  @Post('expulsion-reversals/:approvalId/reject')
+  @HttpCode(HttpStatus.OK)
+  @RequireStaff(REVERSAL_OPERATORS)
+  @StaffAudited('delinquency.expulsion_reversal.reject', {
+    entity: 'staff_approval',
+    idParam: 'approvalId',
+    bodyFields: ['reason'],
+  })
+  @ApiOkResponse({
+    type: ExpulsionReversalProposalResponse,
+    description: 'Envuelto. No se deshace nada',
+  })
+  @ApiBadRequestResponse({ description: 'Falta el motivo (VALIDATION_ERROR)' })
+  @ApiUnauthorizedResponse({ description: 'Sin token del personal o token inválido' })
+  @ApiForbiddenResponse({ description: 'FORBIDDEN o APPROVAL_SELF_DECISION' })
+  @ApiNotFoundResponse({ description: 'APPROVAL_NOT_FOUND' })
+  @ApiConflictResponse({ description: 'APPROVAL_NOT_PENDING' })
+  async rejectExpulsionReversal(
+    @Param('approvalId') approvalId: string,
+    @Body() body: RejectExpulsionReversalRequest,
+    @Req() request: AppRequest,
+  ): Promise<ExpulsionReversalProposalResponse> {
+    return ExpulsionReversalProposalResponse.from(
+      await this.decideReversal.execute({
         id: approvalId,
         decision: 'rejected',
         reason: body.reason,

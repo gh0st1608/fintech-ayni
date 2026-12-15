@@ -1,6 +1,7 @@
 import { ConflictError, ForbiddenError } from '../../../shared/errors/app-error';
 import { type DebtWriteOffProposal } from './services/debt-writeoff';
 import { type LateFeeWaiverProposal } from './services/late-fee-waiver';
+import { type ExpulsionReversalProposal } from './services/expulsion-reversal';
 import { type RefundReleaseProposal } from './services/refund-release';
 
 /**
@@ -22,6 +23,8 @@ export const APPROVAL_ACTIONS = [
   'delinquency.debt_writeoff',
   /** Liberar una devolución retenida sin haber cobrado la deuda (COPAYNI-145). */
   'delinquency.refund_release',
+  /** Revertir una expulsión causada por un fallo de cobro ajeno al miembro (COPAYNI-146). */
+  'delinquency.expulsion_reversal',
 ] as const;
 export type ApprovalAction = (typeof APPROVAL_ACTIONS)[number];
 
@@ -56,7 +59,8 @@ export type ApprovalPayload =
   | ParameterVersionProposal
   | LateFeeWaiverProposal
   | DebtWriteOffProposal
-  | RefundReleaseProposal;
+  | RefundReleaseProposal
+  | ExpulsionReversalProposal;
 
 export interface StaffActor {
   staffId: string;
@@ -105,6 +109,11 @@ export const isRefundRelease = (
   approval: StaffApproval,
 ): approval is StaffApproval & { payload: RefundReleaseProposal } =>
   approval.action === 'delinquency.refund_release';
+
+export const isExpulsionReversal = (
+  approval: StaffApproval,
+): approval is StaffApproval & { payload: ExpulsionReversalProposal } =>
+  approval.action === 'delinquency.expulsion_reversal';
 
 /** Una pendiente vencida se informa como `expired` aunque nadie la haya cerrado todavía. */
 export function effectiveStatus(approval: StaffApproval, now: Date): ApprovalStatus {

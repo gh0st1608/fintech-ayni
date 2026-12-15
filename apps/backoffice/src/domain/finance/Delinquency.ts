@@ -38,6 +38,11 @@ export interface DelinquencyItem {
    * en curso: las dos salen sin `settledAt` y no significan lo mismo.
    */
   refundFrozenAt: Date | null;
+  /**
+   * La expulsión se revirtió (COPAYNI-146); `null` si sigue en pie. La fila no desaparece —ocurrió,
+   * y su rastro importa— pero ya no hay nada que cobrar ni que devolver, y por eso no suma.
+   */
+  revertedAt: Date | null;
   /** Deuda saldada o devolución pagada; `null` si sigue pendiente. */
   settledAt: Date | null;
   graceEndsOn: string | null;
@@ -121,6 +126,15 @@ export interface DebtDetail {
   frozenRefund: Money | null;
   /** Las liberaciones manuales de esa devolución (COPAYNI-145). Como mucho hay una. */
   refundReleases: RefundRelease[];
+  /** Cuándo se revirtió la expulsión (COPAYNI-146); `null` si sigue en pie. */
+  revertedAt: Date | null;
+  /**
+   * Si la expulsión se puede revertir y, si no, qué lo impide. Lo decide el backend con las mismas
+   * condiciones que comprueba al proponer, para que la pantalla no las duplique ni las adivine.
+   */
+  reversible: { can: boolean; blockedBy: ReversalBlocker | null };
+  /** La reversión, si se aplicó. Como mucho hay una. */
+  expulsionReversals: ExpulsionReversal[];
 }
 
 /** Por qué se excepciona la regla (COPAYNI-143). Catálogo cerrado: la nota es aparte. */
@@ -340,5 +354,96 @@ export interface RefundReleaseProposalsPage {
 export interface RefundReleaseInput {
   expulsionId: string;
   reasonCode: ReleaseReason;
+  note: string | null;
+}
+
+/**
+ * Por qué la expulsión no debió ocurrir (COPAYNI-146). Catálogo propio: aquí no se excepciona una
+ * regla de dinero, se reconoce que el cobro falló por algo ajeno al miembro.
+ */
+export const REVERSAL_REASONS = [
+  'gateway_outage',
+  'payment_in_transit',
+  'grace_on_holiday',
+  'ayni_error',
+  'legal_resolution',
+] as const;
+export type ReversalReason = (typeof REVERSAL_REASONS)[number];
+
+export const REVERSAL_REASON_LABELS: Record<ReversalReason, string> = {
+  gateway_outage: 'Caída de la pasarela',
+  payment_in_transit: 'El pago estaba en camino',
+  grace_on_holiday: 'La gracia venció en feriado',
+  ayni_error: 'Error de Ayni',
+  legal_resolution: 'Resolución o acuerdo',
+};
+
+/** Lo que impide revertir, en el orden en que el backend lo comprueba. */
+export const REVERSAL_BLOCKERS = [
+  'already_reverted',
+  'turn_taken',
+  'circle_finished',
+  'debt_settled',
+  'debt_written_off',
+  'no_defaulted_installment',
+] as const;
+export type ReversalBlocker = (typeof REVERSAL_BLOCKERS)[number];
+
+export const REVERSAL_BLOCKER_LABELS: Record<ReversalBlocker, string> = {
+  already_reverted: 'Esta expulsión ya se revirtió',
+  turn_taken: 'Otro miembro ya tomó ese turno',
+  circle_finished: 'La junta ya cerró y se liquidó',
+  debt_settled: 'La deuda ya se cobró',
+  debt_written_off: 'La deuda ya se cerró por quita',
+  no_defaulted_installment: 'No queda cuota impaga que devolver a cobrable',
+};
+
+/** Una reversión ya aplicada: lo que un revisor tiene que poder leer. */
+export interface ExpulsionReversal {
+  id: string;
+  /** La propuesta que la autorizó. */
+  approvalId: string;
+  /** La cuota que volvió a ser cobrable. */
+  installmentId: string;
+  reasonCode: ReversalReason;
+  note: string | null;
+  /** La retención que volvió del fondo; `null` si no había cobrado su pozo. */
+  retentionReturned: Money | null;
+  createdAt: Date;
+  /** Quién la aprobó. */
+  approvedBy: string | null;
+}
+
+/** Una propuesta de reversión esperando decisión, o ya decidida. */
+export interface ExpulsionReversalProposal {
+  id: string;
+  /** Nulo solo si el riel devolviera otra clase de propuesta; el listado filtra por acción. */
+  reversal: {
+    expulsionId: string;
+    installmentId: string;
+    reasonCode: ReversalReason;
+    note: string | null;
+  } | null;
+  status: ApprovalStatus;
+  proposedBy: StaffRef;
+  proposedAt: Date;
+  expiresAt: Date;
+  decidedBy: StaffRef | null;
+  decidedAt: Date | null;
+  decisionReason: string | null;
+}
+
+export interface ExpulsionReversalProposalsPage {
+  items: ExpulsionReversalProposal[];
+  nextCursor: string | null;
+}
+
+/**
+ * Lo que se envía al proponer una reversión: **solo el porqué**. No hay importes ni efectos que
+ * elegir, porque lo que se deshace lo determina la expulsión.
+ */
+export interface ExpulsionReversalInput {
+  expulsionId: string;
+  reasonCode: ReversalReason;
   note: string | null;
 }

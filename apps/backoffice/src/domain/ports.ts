@@ -34,6 +34,9 @@ import type {
   DebtWriteOffInput,
   DebtWriteOffProposal,
   DebtWriteOffProposalsPage,
+  ExpulsionReversalInput,
+  ExpulsionReversalProposal,
+  ExpulsionReversalProposalsPage,
   RefundReleaseInput,
   RefundReleaseProposal,
   RefundReleaseProposalsPage,
@@ -189,6 +192,17 @@ export interface FinanceRepositoryPort {
   proposeRefundRelease(input: RefundReleaseInput): Promise<RefundReleaseProposal>;
   approveRefundRelease(proposalId: string): Promise<RefundReleaseProposal>;
   rejectRefundRelease(proposalId: string, reason: string): Promise<RefundReleaseProposal>;
+  /**
+   * Revertir la expulsión (COPAYNI-146). Mismo riel, y la única operación de mora que también
+   * decide operaciones: lo que se deshace no es una regla de dinero sino un error de cobro.
+   */
+  expulsionReversalProposals(
+    filter: ExpulsionReversalProposalsFilter,
+    signal?: AbortSignal,
+  ): Promise<ExpulsionReversalProposalsPage>;
+  proposeExpulsionReversal(input: ExpulsionReversalInput): Promise<ExpulsionReversalProposal>;
+  approveExpulsionReversal(proposalId: string): Promise<ExpulsionReversalProposal>;
+  rejectExpulsionReversal(proposalId: string, reason: string): Promise<ExpulsionReversalProposal>;
 }
 
 export interface LateFeeWaiverProposalsFilter extends PageFilter {
@@ -200,6 +214,10 @@ export interface DebtWriteOffProposalsFilter extends PageFilter {
 }
 
 export interface RefundReleaseProposalsFilter extends PageFilter {
+  status?: ApprovalStatus;
+}
+
+export interface ExpulsionReversalProposalsFilter extends PageFilter {
   status?: ApprovalStatus;
 }
 

@@ -29,6 +29,7 @@ import type {
   HomeContentRepositoryPort,
   DelinquencyFilter,
   DebtWriteOffProposalsFilter,
+  ExpulsionReversalProposalsFilter,
   RefundReleaseProposalsFilter,
   LateFeeWaiverProposalsFilter,
   CycleRunsRepositoryPort,
@@ -53,6 +54,9 @@ import type {
   DebtWriteOffInput,
   DebtWriteOffProposal,
   DebtWriteOffProposalsPage,
+  ExpulsionReversalInput,
+  ExpulsionReversalProposal,
+  ExpulsionReversalProposalsPage,
   RefundReleaseInput,
   RefundReleaseProposal,
   RefundReleaseProposalsPage,
@@ -973,6 +977,91 @@ export class InMemoryFinance implements FinanceRepositoryPort {
   rejectRefundRelease(proposalId: string, reason: string): Promise<RefundReleaseProposal> {
     this.releaseDecisions.push({ proposalId, action: 'reject', reason });
     return this.settleRelease(proposalId, 'rejected', reason);
+  }
+
+  reversalItems: ExpulsionReversalProposal[] = [];
+  readonly reversalInputs: ExpulsionReversalInput[] = [];
+  readonly reversalDecisions: { proposalId: string; action: string; reason?: string }[] = [];
+
+  expulsionReversalProposals(
+    filter: ExpulsionReversalProposalsFilter,
+  ): Promise<ExpulsionReversalProposalsPage> {
+    return Promise.resolve(
+      structuredClone({
+        items: this.reversalItems.filter((item) => !filter.status || item.status === filter.status),
+        nextCursor: null,
+      }),
+    );
+  }
+
+  /** Quien propone no elige qué se deshace: lo determina la expulsión. */
+  proposeExpulsionReversal(input: ExpulsionReversalInput): Promise<ExpulsionReversalProposal> {
+    this.reversalInputs.push(input);
+    const debt = this.debts[input.expulsionId];
+    if (!debt?.reversible.can) {
+      return Promise.reject(
+        new AppError('conflict', 'Esa expulsión no se puede revertir', 'TURN_ALREADY_TAKEN'),
+      );
+    }
+    const proposal: ExpulsionReversalProposal = {
+      id: `00000000-0000-4000-f000-${String(this.reversalItems.length + 1).padStart(12, '0')}`,
+      reversal: {
+        expulsionId: input.expulsionId,
+        installmentId: '00000000-0000-4000-a000-000000000001',
+        reasonCode: input.reasonCode,
+        note: input.note,
+      },
+      status: 'pending',
+      proposedBy: this.proposer,
+      proposedAt: NOW,
+      expiresAt: new Date(NOW.getTime() + 72 * 3_600_000),
+      decidedBy: null,
+      decidedAt: null,
+      decisionReason: null,
+    };
+    this.reversalItems = [proposal, ...this.reversalItems];
+    return Promise.resolve(structuredClone(proposal));
+  }
+
+  private settleReversal(id: string, status: 'approved' | 'rejected', reason: string | null) {
+    const found = this.reversalItems.find((item) => item.id === id);
+    if (!found) return Promise.reject(new AppError('not_found', 'No existe', 'APPROVAL_NOT_FOUND'));
+    Object.assign(found, {
+      status,
+      decidedBy: { staffId: 'dev:luis@ayni.local', email: 'luis@ayni.local' },
+      decidedAt: NOW,
+      decisionReason: reason,
+    });
+    // Aprobar deshace: la deuda deja de existir y la expulsión queda marcada.
+    const detail = found.reversal && this.debts[found.reversal.expulsionId];
+    if (status === 'approved' && found.reversal && detail) {
+      detail.revertedAt = NOW;
+      detail.reversible = { can: false, blockedBy: 'already_reverted' };
+      detail.expulsionReversals = [
+        {
+          id: `r-${String(detail.expulsionReversals.length + 1)}`,
+          approvalId: found.id,
+          installmentId: found.reversal.installmentId,
+          reasonCode: found.reversal.reasonCode,
+          note: found.reversal.note,
+          retentionReturned: detail.breakdown?.retention ?? null,
+          createdAt: NOW,
+          approvedBy: 'luis@ayni.local',
+        },
+        ...detail.expulsionReversals,
+      ];
+    }
+    return Promise.resolve(structuredClone(found));
+  }
+
+  approveExpulsionReversal(proposalId: string): Promise<ExpulsionReversalProposal> {
+    this.reversalDecisions.push({ proposalId, action: 'approve' });
+    return this.settleReversal(proposalId, 'approved', null);
+  }
+
+  rejectExpulsionReversal(proposalId: string, reason: string): Promise<ExpulsionReversalProposal> {
+    this.reversalDecisions.push({ proposalId, action: 'reject', reason });
+    return this.settleReversal(proposalId, 'rejected', reason);
   }
 }
 

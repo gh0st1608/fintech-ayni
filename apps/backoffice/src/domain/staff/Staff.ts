@@ -36,6 +36,12 @@ export const PERMISSIONS = {
    * más razón: esta excepción no mueve un saldo, **transfiere dinero** fuera de Ayni.
    */
   'delinquency.release_refund': ['finance', 'super_admin'],
+  /**
+   * Revertir una expulsión (COPAYNI-146). **Aquí sí entra operaciones**, y es el único caso: quien
+   * atiende el reclamo de una expulsión indebida es operaciones, y lo que se deshace no es una
+   * regla de dinero sino un error de cobro. Sigue sin poder decidir quien propuso.
+   */
+  'delinquency.revert_expulsion': ['finance', 'operations', 'super_admin'],
   'users.support': ['support', 'operations', 'super_admin'],
   'users.reveal': ['operations', 'super_admin'],
   'payouts.read': ['support', 'operations', 'finance', 'super_admin'],

@@ -34,6 +34,7 @@ import type {
   DelinquencyFilter,
   DebtWriteOffProposalsFilter,
   RefundReleaseProposalsFilter,
+  ExpulsionReversalProposalsFilter,
   LateFeeWaiverProposalsFilter,
   HomeContentRepositoryPort,
 } from '@/domain/ports';
@@ -46,6 +47,9 @@ import type {
   RefundReleaseInput,
   RefundReleaseProposal,
   RefundReleaseProposalsPage,
+  ExpulsionReversalInput,
+  ExpulsionReversalProposal,
+  ExpulsionReversalProposalsPage,
   LateFeeWaiverInput,
   LateFeeWaiverProposal,
   LateFeeWaiverProposalsPage,
@@ -115,6 +119,8 @@ import {
   debtWriteOffProposalsPageSchema,
   refundReleaseProposalSchema,
   refundReleaseProposalsPageSchema,
+  expulsionReversalProposalSchema,
+  expulsionReversalProposalsPageSchema,
   lateFeeWaiverProposalSchema,
   lateFeeWaiverProposalsPageSchema,
 } from './schemas';
@@ -476,6 +482,42 @@ export class FinanceApiRepository implements FinanceRepositoryPort {
     const id = encodeURIComponent(proposalId);
     return this.http.post(`/admin/v1/delinquency/refund-releases/${id}/reject`, {
       schema: refundReleaseProposalSchema,
+      body: { reason },
+    });
+  }
+
+  expulsionReversalProposals(
+    filter: ExpulsionReversalProposalsFilter,
+    signal?: AbortSignal,
+  ): Promise<ExpulsionReversalProposalsPage> {
+    const query = pageQuery(filter, { status: filter.status });
+    return this.http.get(`/admin/v1/delinquency/expulsion-reversals${query}`, {
+      schema: expulsionReversalProposalsPageSchema,
+      signal,
+    });
+  }
+
+  /** Solo el motivo: lo que se deshace lo determina la expulsión (COPAYNI-146). */
+  proposeExpulsionReversal({
+    expulsionId,
+    ...body
+  }: ExpulsionReversalInput): Promise<ExpulsionReversalProposal> {
+    const path = `/admin/v1/delinquency/expulsions/${encodeURIComponent(expulsionId)}/reversal`;
+    return this.http.post(path, { schema: expulsionReversalProposalSchema, body });
+  }
+
+  approveExpulsionReversal(proposalId: string): Promise<ExpulsionReversalProposal> {
+    const id = encodeURIComponent(proposalId);
+    return this.http.post(`/admin/v1/delinquency/expulsion-reversals/${id}/approve`, {
+      schema: expulsionReversalProposalSchema,
+      body: {},
+    });
+  }
+
+  rejectExpulsionReversal(proposalId: string, reason: string): Promise<ExpulsionReversalProposal> {
+    const id = encodeURIComponent(proposalId);
+    return this.http.post(`/admin/v1/delinquency/expulsion-reversals/${id}/reject`, {
+      schema: expulsionReversalProposalSchema,
       body: { reason },
     });
   }

@@ -218,6 +218,43 @@ describe('CircleCycle', () => {
       expect(subject.defaultedInstallments(day('2027-01-03'))).toHaveLength(1);
     });
 
+    it('una cuota que una reversión devolvió a cobrable no vuelve a expulsar (COPAYNI-146)', () => {
+      // Su gracia ya venció, así que sin la inmunidad el ciclo repetiría la expulsión a la mañana
+      // siguiente, en bucle, por la misma cuota que se acaba de perdonar. La inmunidad es de la
+      // cuota: la de otro miembro del mismo turno sigue expulsando.
+      const { subject, unpaid } = failInDecember('caro');
+      const [otherFailed] = subject
+        .dueInstallments(day('2026-12-05'))
+        .filter(({ userId }) => userId === 'beto');
+      if (otherFailed) subject.recordCollection(otherFailed.id, 'failed');
+      const stored = {
+        circleId: subject.circleId,
+        terms: subject.terms,
+        dueDay: 5,
+        delinquency: TEST_DELINQUENCY,
+        fund: { balance: Money.zero('PEN'), feeShareBps: TEST_FUND_SHARE_BPS },
+        state: subject.state,
+        currentPeriod: subject.currentPeriod,
+        members: subject.members,
+        installments: subject.installments,
+      };
+
+      const reinstated = CircleCycle.restore({ ...stored, reinstatedInstallments: [unpaid.id] });
+
+      expect(reinstated.defaultedInstallments(day('2026-12-09')).map(({ id }) => id)).not.toContain(
+        unpaid.id,
+      );
+      expect(() => reinstated.expel(unpaid.id, day('2026-12-09'))).toThrow(
+        expect.objectContaining({ code: 'INVALID_CYCLE_TRANSITION' }),
+      );
+      // Y sin la inmunidad, la misma cuota sí expulsa: lo que cambia es solo eso.
+      expect(
+        CircleCycle.restore(stored)
+          .defaultedInstallments(day('2026-12-09'))
+          .map(({ id }) => id),
+      ).toContain(unpaid.id);
+    });
+
     it('una cuota que nunca se intentó cobrar no expulsa', () => {
       const subject = cycle();
       subject.start(newId);

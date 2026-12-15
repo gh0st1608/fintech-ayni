@@ -26,6 +26,7 @@ import type {
   DelinquencyFilter,
   DebtWriteOffProposalsFilter,
   RefundReleaseProposalsFilter,
+  ExpulsionReversalProposalsFilter,
   LateFeeWaiverProposalsFilter,
 } from '@/domain/ports';
 import type {
@@ -46,6 +47,9 @@ import type {
   WaiverReason,
   WriteOffReason,
   ReleaseReason,
+  ExpulsionReversalProposal,
+  ExpulsionReversalProposalsPage,
+  ReversalReason,
 } from '@/domain/finance/Delinquency';
 import {
   type HelpContent,
@@ -348,6 +352,7 @@ function assertCan(
     | 'delinquency.waive'
     | 'delinquency.write_off'
     | 'delinquency.release_refund'
+    | 'delinquency.revert_expulsion'
     | 'help.edit',
 ): void {
   if (!can(staff, permission)) throw new AppError('forbidden', 'Tu rol no permite esta acción');
@@ -714,6 +719,61 @@ export class DecideRefundReleaseUseCase {
     return decision.action === 'approve'
       ? this.finance.approveRefundRelease(proposalId)
       : this.finance.rejectRefundRelease(proposalId, cleanReason(decision.reason));
+  }
+}
+
+/** Las propuestas de reversión de expulsiones (COPAYNI-146). */
+export class ListExpulsionReversalProposalsUseCase {
+  constructor(private readonly finance: FinanceRepositoryPort) {}
+
+  execute(
+    filter: ExpulsionReversalProposalsFilter,
+    signal?: AbortSignal,
+  ): Promise<ExpulsionReversalProposalsPage> {
+    return this.finance.expulsionReversalProposals(filter, signal);
+  }
+}
+
+/**
+ * Propone revertir la expulsión (COPAYNI-146). No deshace nada: deja una propuesta.
+ *
+ * **No se pide nada más que el porqué.** Lo que se deshace —el turno, la cuota, la deuda y la
+ * retención— lo determina la expulsión, y si todavía se puede deshacer lo decide el backend: el
+ * detalle lo adelanta en `reversible` para no ofrecer un botón que va a fallar.
+ */
+export class ProposeExpulsionReversalUseCase {
+  constructor(private readonly finance: FinanceRepositoryPort) {}
+
+  execute(
+    staff: StaffMember,
+    input: { expulsionId: string; reasonCode: ReversalReason; note: string },
+  ): Promise<ExpulsionReversalProposal> {
+    assertCan(staff, 'delinquency.revert_expulsion');
+    const note = input.note.trim();
+    if (note.length > MAX_REASON_LENGTH) {
+      throw new AppError('validation', `La nota admite hasta ${MAX_REASON_LENGTH} caracteres`);
+    }
+    return this.finance.proposeExpulsionReversal({
+      expulsionId: input.expulsionId,
+      reasonCode: input.reasonCode,
+      note: note || null,
+    });
+  }
+}
+
+/** Aprueba o rechaza una reversión propuesta por otra persona. Rechazar exige motivo. */
+export class DecideExpulsionReversalUseCase {
+  constructor(private readonly finance: FinanceRepositoryPort) {}
+
+  execute(
+    staff: StaffMember,
+    proposalId: string,
+    decision: { action: 'approve' } | { action: 'reject'; reason: string },
+  ): Promise<ExpulsionReversalProposal> {
+    assertCan(staff, 'delinquency.revert_expulsion');
+    return decision.action === 'approve'
+      ? this.finance.approveExpulsionReversal(proposalId)
+      : this.finance.rejectExpulsionReversal(proposalId, cleanReason(decision.reason));
   }
 }
 

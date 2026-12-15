@@ -4,11 +4,13 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import type { ApprovalStatus, FundMovementKind } from '@/domain/finance/Approval';
 import type {
   DebtWriteOffProposal,
+  ExpulsionReversalProposal,
   RefundReleaseProposal,
   LateFeeWaiverProposal,
   WaiverReason,
   WriteOffReason,
   ReleaseReason,
+  ReversalReason,
 } from '@/domain/finance/Delinquency';
 import type { InstallmentStatus } from '@/domain/finance/Finance';
 
@@ -222,6 +224,43 @@ export function useDecideRefundRelease(proposalId: string) {
   return useMutation({
     mutationFn: (decision: { action: 'approve' } | { action: 'reject'; reason: string }) =>
       finance.decideRelease.execute(staff, proposalId, decision),
+    onSuccess: refresh,
+  });
+}
+
+/**
+ * Las reversiones pendientes de esa expulsión (COPAYNI-146). Igual que las demás: una sola
+ * consulta de la bandeja, filtrada aquí.
+ */
+export function usePendingExpulsionReversals(expulsionId: string) {
+  const { finance } = useContainer();
+  return useQuery({
+    queryKey: ['finance', 'delinquency', 'expulsion-reversals', 'pending'],
+    queryFn: ({ signal }) =>
+      finance.reversalProposals.execute({ status: 'pending', limit: 100 }, signal),
+    select: (page): ExpulsionReversalProposal[] =>
+      page.items.filter((item) => item.reversal?.expulsionId === expulsionId),
+  });
+}
+
+export function useProposeExpulsionReversal(expulsionId: string) {
+  const { finance } = useContainer();
+  const staff = useStaff();
+  const refresh = useRefreshDelinquency();
+  return useMutation({
+    mutationFn: (input: { reasonCode: ReversalReason; note: string }) =>
+      finance.proposeReversal.execute(staff, { expulsionId, ...input }),
+    onSuccess: refresh,
+  });
+}
+
+export function useDecideExpulsionReversal(proposalId: string) {
+  const { finance } = useContainer();
+  const staff = useStaff();
+  const refresh = useRefreshDelinquency();
+  return useMutation({
+    mutationFn: (decision: { action: 'approve' } | { action: 'reject'; reason: string }) =>
+      finance.decideReversal.execute(staff, proposalId, decision),
     onSuccess: refresh,
   });
 }

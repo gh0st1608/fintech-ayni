@@ -52,6 +52,8 @@ export const LEDGER_KINDS = [
   'retention_applied',
   /** Expulsado después de cobrar: su retención va al fondo y reduce su deuda. */
   'retention_to_fund',
+  /** Revertida esa expulsión (COPAYNI-146): la retención vuelve del fondo al miembro. */
+  'retention_returned',
   /** La cuota de quien cobra se descontó de su payout: fees y Admin Fees a `operator`. */
   'payin_deducted',
   /** La cooperativa paga el descuento de referidos de una cuota (COPAYNI-53). */
