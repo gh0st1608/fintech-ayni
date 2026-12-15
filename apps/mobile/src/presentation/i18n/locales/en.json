@@ -232,7 +232,18 @@
         "memberBlockedNoAmount": "You were removed from a circle for missing an installment. Pay the overdue amount plus the late fee to join another one.",
         "slotNotAllowed": "You can't take this type of slot yet. Choose another one.",
         "termsOutdated": "The circle terms changed. Review and accept them again to join.",
-        "monthlyLimitExceededDetail": "In {{month}} your installments exceed your monthly limit by {{amount}}."
+        "monthlyLimitExceededDetail": "In {{month}} your installments exceed your monthly limit by {{amount}}.",
+        "originateNotAllowed": {
+          "generic": "You can't open a new circle yet. You can still join a circle that is already open.",
+          "clean_record_required": "You can't open a circle because you were removed from one for missing payments. You can still join a circle that is already open.",
+          "payment_history_required": "To open a circle you need a few consecutive installments paid on time. In the meantime you can join a circle that is already open.",
+          "payment_history_requiredDetail": "To open a circle you need {{required}} consecutive installments paid on time, and you have {{current}}. In the meantime you can join a circle that is already open.",
+          "completed_circle_required": "To open a public circle you need to have completed a circle without being removed. In the meantime you can join a circle that is already open.",
+          "completed_circle_requiredDetail": "To open a public circle you need to have completed {{required}} circles without being removed, and you have {{current}}. In the meantime you can join a circle that is already open."
+        },
+        "openCircleLimit": "You already have an open circle with these same terms. Wait for it to start, or choose another amount, duration or frequency.",
+        "openCircleLimitDetail_one": "You already have {{count}} open circle with these same terms. Wait for it to start, or choose another amount, duration or frequency.",
+        "openCircleLimitDetail_other": "You already have {{count}} open circles with these same terms. Wait for them to start, or choose another amount, duration or frequency."
       },
       "actions": {
         "verifyIdentity": "Verify my National ID",
