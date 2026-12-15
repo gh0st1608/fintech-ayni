@@ -347,6 +347,64 @@ Comportamiento de la app:
 
 Errores: los mismos que `installment-options`, más `VALIDATION_ERROR` si `months` no es una duración ofrecida para ese payout. Con `circleId`: `VALIDATION_ERROR` (`circleId: terms_mismatch`), `CIRCLE_NOT_FOUND`, `ALREADY_MEMBER` y `CIRCLE_ALREADY_STARTED` (empezó y no está en curso).
 
+## `GET /v1/circles/alternatives?payoutAmount=<entero>&months=<entero>[&currency=<ISO>][&cadence=<id>]`
+
+Juntas abiertas **del mismo monto en otra duración**, para quien pidió una combinación que todavía no existe (COPAYNI-155).
+
+Se pide cuando `slots` respondió `match: "new"`, es decir cuando no había ninguna junta con lo pedido y el flujo iba a abrir una nueva. Dirigir a quien pide condiciones inexistentes hacia una junta que ya está a medio llenar es lo que hace que las juntas arranquen: con 81 cestas y cien usuarios, limitar cuántas juntas se abren no junta gente, y el tope por cesta (COPAYNI-156) solo evita que una persona fragmente la suya mientras tanto.
+
+Va en su propio endpoint y no dentro de `slots` a propósito: los turnos se piden en cada paso del flujo y son baratos, mientras que esto lee páginas de juntas y el compromiso mensual de la persona. Pedirlo siempre encarecería el camino de quien sí encontró su junta, que es la mayoría.
+
+Qué cuenta como alternativa:
+
+| Dimensión | ¿Se mueve? | Por qué                                                                                                                                                |
+| --------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Duración  | Sí         | Es lo único que esta oferta cambia, y lo que la persona acepta viendo la cuota nueva                                                                   |
+| Pozo      | No         | Estirar el monto es el margen de emparejamiento, que se decide aparte; mover los dos a la vez daría ofertas que nadie puede explicar                   |
+| Cadencia  | No         | El criterio es «otra duración», y los textos de la app hablan en meses: ofrecer una semanal la describiría mal (riesgo de copy abierto en COPAYNI-128) |
+| Moneda    | No         | Dos pozos en monedas distintas no son comparables                                                                                                      |
+
+Y qué se descarta además:
+
+- **La duración que se pidió.** No es una alternativa: es la junta que el emparejamiento ya habría encontrado.
+- **Las duraciones que su `JoinConfig` no ofrece**, aunque exista la junta. No se le puede proponer algo que no podría elegir.
+- **Las juntas cuya cuota base pasa su límite mensual de pay-in** (COPAYNI-110), contando lo que ya paga en sus otras juntas. Ofrecerla y rechazarla después con `MONTHLY_LIMIT_EXCEEDED` es peor que no ofrecerla. Se mide con la cuota base, que es la que la tarjeta muestra; el fee o el descuento del turno concreto se siguen comprobando al confirmar.
+
+El orden es **por integrantes que faltan, de menos a más**, y entre iguales la más antigua primero, que es la que antes arranca. Se ordenan **todas** las candidatas encontradas y se recorta después, nunca al revés: recortar al llenar el cupo daría las primeras por antigüedad y no aquellas a las que menos les falta. Se devuelven como mucho **5**.
+
+Una lista vacía significa que no hay ninguna junta abierta de ese monto en otra duración, y entonces el flujo sigue como hasta ahora: abrir una nueva si el perfil lo permite (COPAYNI-153) o esperar en la cola (COPAYNI-157).
+
+**200**:
+
+```json
+{
+  "success": true,
+  "data": {
+    "alternatives": [
+      {
+        "circleId": "9c0b2e38-5f6a-4f2f-8f1f-2c9d1f6a7b11",
+        "payout": { "amount": 5400000, "currency": "PEN" },
+        "months": 12,
+        "turns": 12,
+        "baseInstallment": { "amount": 450000, "currency": "PEN" },
+        "cadence": "monthly",
+        "unit": "Mes",
+        "startsOn": "2027-01",
+        "startsOnDate": "2027-01-01",
+        "missingMembers": 2
+      }
+    ]
+  },
+  "traceId": "..."
+}
+```
+
+`baseInstallment` es la cuota de **esa** junta (pozo ÷ sus turnos), no la de la duración pedida: cambiar de duración cambia la cuota, y mostrar la original sería ofrecer algo distinto de lo que se va a pagar. Aceptar una alternativa es `POST /v1/circles/join` con su `circleId` y los términos de esa junta; no se crea ninguna.
+
+**Errores**: `VALIDATION_ERROR` (400) si falta `payoutAmount` o `months`, o la moneda no está habilitada; `PAYOUT_NOT_ALLOWED` (422) si el pozo está fuera del rango o del salto; `UNAUTHORIZED` (401) sin token.
+
+**Pendiente de diseño:** la pantalla de alternativas. No hay referencia de Figma, y el copy actual habla en meses, así que la tarjeta de una alternativa tiene que usar `unit` y no un texto fijo.
+
 ## `POST /v1/circles/join`
 
 **Estado:** implementado en el backend (COPAYNI-31), con **reglas de elegibilidad provisionales y configurables**: el KYC (COPAYNI-47) y el límite mensual (R5) todavía no existen. La confirmación sigue el diseño D2 aprobado, con la aceptación de los términos (COPAYNI-86).
