@@ -60,7 +60,7 @@ export function ListItem({
       <View style={styles.text}>
         <AppText weight="semibold">{title}</AppText>
         {description && (
-          <AppText variant="caption" color={colors.neutral500}>
+          <AppText variant="caption" color={colors.neutral600}>
             {description}
           </AppText>
         )}

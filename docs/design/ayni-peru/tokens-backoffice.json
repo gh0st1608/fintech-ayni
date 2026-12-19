@@ -1,0 +1,96 @@
+{
+  "$description": "Tokens del back-office generados desde apps/backoffice/src/index.css, para la colección «Back-office» del archivo de Figma «Ayni · Perú». No editar a mano: se regenera con UPDATE_BACKOFFICE_TOKENS=1 npx jest tokens.",
+  "fileKey": "5t4foJFcsN4l61zqHNfuOE",
+  "collection": "Back-office",
+  "modes": {
+    "light": "Claro",
+    "dark": "Oscuro"
+  },
+  "color": {
+    "canvas": {
+      "$type": "color",
+      "light": "#f6f7f9",
+      "dark": "#12161c"
+    },
+    "surface": {
+      "$type": "color",
+      "light": "#ffffff",
+      "dark": "#1a2028"
+    },
+    "muted": {
+      "$type": "color",
+      "light": "#eef0f3",
+      "dark": "#252c36"
+    },
+    "line": {
+      "$type": "color",
+      "light": "#d5d9e0",
+      "dark": "#343d49"
+    },
+    "ink": {
+      "$type": "color",
+      "light": "#1b2430",
+      "dark": "#e8ebef"
+    },
+    "ink-soft": {
+      "$type": "color",
+      "light": "#55606e",
+      "dark": "#a4adb9"
+    },
+    "brand": {
+      "$type": "color",
+      "light": "#0b6b5d",
+      "dark": "#4fc3ad"
+    },
+    "brand-strong": {
+      "$type": "color",
+      "light": "#08544a",
+      "dark": "#7fd6c5"
+    },
+    "danger": {
+      "$type": "color",
+      "light": "#b3261e",
+      "dark": "#cf7671"
+    },
+    "warning": {
+      "$type": "color",
+      "light": "#9c5c00",
+      "dark": "#be8229"
+    },
+    "success": {
+      "$type": "color",
+      "light": "#1e7d3a",
+      "dark": "#569e6b"
+    },
+    "ok-surface": {
+      "$type": "color",
+      "light": "#edf7f0",
+      "dark": "#1b312b"
+    },
+    "ok-border": {
+      "$type": "color",
+      "light": "#b6ddc3",
+      "dark": "#1e7d3a"
+    },
+    "warn-surface": {
+      "$type": "color",
+      "light": "#fdf6e8",
+      "dark": "#352d21"
+    },
+    "warn-border": {
+      "$type": "color",
+      "light": "#e8d2a8",
+      "dark": "#9c5c00"
+    },
+    "bad-surface": {
+      "$type": "color",
+      "light": "#fbeceb",
+      "dark": "#362126"
+    },
+    "bad-border": {
+      "$type": "color",
+      "light": "#eec4c1",
+      "dark": "#bb3e37"
+    }
+  }
+}

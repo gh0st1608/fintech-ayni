@@ -86,7 +86,7 @@ function DueSummary({ due }: { due: DuePayment }) {
   return (
     <Card testID="pay-summary">
       <View style={styles.summary}>
-        <AppText variant="caption" color={colors.neutral500}>
+        <AppText variant="caption" color={colors.neutral600}>
           {/* La cuota no se nombra por su mes: la cadencia de la junta no viaja aquí y
               el vencimiento y «Turno X de Y» ya la sitúan (COPAYNI-120). */}
           {t('payment.pay.summary', { payout: formatMoney(due.payout) })}
@@ -249,7 +249,7 @@ function PayForm({
               error={touched && !otpValid ? t('payment.pay.invalidOtp') : undefined}
               testID="yape-otp"
             />
-            <AppText variant="caption" color={colors.neutral500}>
+            <AppText variant="caption" color={colors.neutral600}>
               {t('payment.pay.yapeHelp')}
             </AppText>
           </>

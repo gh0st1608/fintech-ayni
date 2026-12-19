@@ -80,7 +80,7 @@ export function AgreementsScreen({ onOpen }: AgreementsScreenProps) {
           />
         }
       >
-        <AppText color={colors.neutral500}>{t('agreements.list.intro')}</AppText>
+        <AppText color={colors.neutral600}>{t('agreements.list.intro')}</AppText>
         {agreements.data.map((agreement) => (
           <Card
             key={agreement.id}

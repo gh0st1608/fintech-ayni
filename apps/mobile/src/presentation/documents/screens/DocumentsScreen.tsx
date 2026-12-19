@@ -32,7 +32,7 @@ const STATUS_COLOR = {
   approved: colors.success,
   inReview: colors.primary,
   rejected: colors.error,
-  notSubmitted: colors.neutral500,
+  notSubmitted: colors.neutral600,
 } as const satisfies Record<DocumentSummaryStatus, string>;
 
 const ICONS = {
@@ -89,7 +89,7 @@ export function DocumentsScreen({
           />
         }
       >
-        <AppText color={colors.neutral500}>{t('documents.list.intro')}</AppText>
+        <AppText color={colors.neutral600}>{t('documents.list.intro')}</AppText>
         {onVerifyIdentity && identity.data && (
           <ListItem
             title={t('identity.listTitle')}

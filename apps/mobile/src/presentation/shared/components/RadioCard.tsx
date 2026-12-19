@@ -70,7 +70,7 @@ export function RadioCard({
           <AppText weight="semibold">{title}</AppText>
         </View>
         {description && (
-          <AppText variant="caption" color={colors.neutral500}>
+          <AppText variant="caption" color={colors.neutral600}>
             {description}
           </AppText>
         )}

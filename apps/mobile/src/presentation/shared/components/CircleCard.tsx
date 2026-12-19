@@ -67,7 +67,7 @@ export function CircleCard({
           <AppText variant="highlight" weight="semibold">
             {totalAmount}
           </AppText>
-          <AppText variant="caption" color={colors.neutral500}>
+          <AppText variant="caption" color={colors.neutral600}>
             <AppText variant="caption" weight="semibold" color={colors.primary}>
               {installmentAmount}
             </AppText>
@@ -103,19 +103,19 @@ export function CircleCard({
           ))}
         </View>
         <View style={styles.labels}>
-          <AppText variant="caption" color={colors.neutral500}>
+          <AppText variant="caption" color={colors.neutral600}>
             {startLabel}
           </AppText>
           <AppText variant="caption" weight="semibold">
             {durationLabel}
           </AppText>
-          <AppText variant="caption" color={colors.neutral500}>
+          <AppText variant="caption" color={colors.neutral600}>
             {endLabel}
           </AppText>
         </View>
       </View>
 
-      <AppText variant="caption" color={colors.neutral500}>
+      <AppText variant="caption" color={colors.neutral600}>
         {feesLabel}{' '}
         <AppText variant="caption" weight="semibold">
           {feesAmount}

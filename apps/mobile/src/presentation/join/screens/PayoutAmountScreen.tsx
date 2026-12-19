@@ -137,7 +137,7 @@ function CurrencySelector({
   const current = options.find((option) => option.code === selected);
   return (
     <View style={styles.currency}>
-      <AppText variant="caption" color={colors.neutral500}>
+      <AppText variant="caption" color={colors.neutral600}>
         {t('join.currency.label')}
       </AppText>
       <SegmentedTabs
@@ -192,7 +192,7 @@ function PayoutPicker({
       <ScrollView contentContainerStyle={styles.content}>
         {header}
         <View style={styles.amount}>
-          <AppText variant="caption" color={colors.neutral500} accessibilityRole="header">
+          <AppText variant="caption" color={colors.neutral600} accessibilityRole="header">
             {t('join.payout.title')}
           </AppText>
           <AppText variant="display" weight="semibold" testID="payout-amount">
@@ -211,10 +211,10 @@ function PayoutPicker({
             testID="payout-slider"
           />
           <View style={styles.limits}>
-            <AppText variant="caption" color={colors.neutral500}>
+            <AppText variant="caption" color={colors.neutral600}>
               {format(range.min.amount)}
             </AppText>
-            <AppText variant="caption" color={colors.neutral500}>
+            <AppText variant="caption" color={colors.neutral600}>
               {format(range.max.amount)}
             </AppText>
           </View>

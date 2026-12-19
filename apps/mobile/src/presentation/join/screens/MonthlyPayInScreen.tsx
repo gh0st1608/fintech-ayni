@@ -219,7 +219,7 @@ function InstallmentPicker({
                 testID={`installment-option-${option.turns}`}
               >
                 <View style={styles.optionText}>
-                  <AppText color={colors.neutral500} variant="caption">
+                  <AppText color={colors.neutral600} variant="caption">
                     <AppText weight="semibold" color={colors.primary}>
                       {amount}
                     </AppText>

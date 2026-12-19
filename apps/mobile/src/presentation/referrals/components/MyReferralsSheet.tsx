@@ -47,7 +47,7 @@ export function MyReferralsSheet({ visible, reward, onClose }: MyReferralsSheetP
       onClose={onClose}
       testID="my-referrals-sheet"
     >
-      <AppText color={colors.neutral500}>
+      <AppText color={colors.neutral600}>
         {t('referrals.mine.description', {
           amount: formatMoney(reward, { trimZeroDecimals: true }),
         })}
@@ -141,7 +141,7 @@ function SummaryRow({ summary }: { summary: ReferralSummary }) {
           style={[styles.summaryItem, index < items.length - 1 && styles.summaryDivider]}
           testID={`referrals-${key}`}
         >
-          <AppText variant="caption" color={colors.neutral500} style={styles.summaryLabel}>
+          <AppText variant="caption" color={colors.neutral600} style={styles.summaryLabel}>
             {t(`referrals.mine.${key}`)}
           </AppText>
           <AppText weight="semibold" color={key === 'balance' ? colors.success : colors.black}>
@@ -161,7 +161,7 @@ function InviteeRow({ invitee }: { invitee: Invitee }) {
     <View style={styles.invitee} testID="invitee">
       <View style={styles.inviteeText}>
         <AppText weight="semibold">{invitee.displayName}</AppText>
-        <AppText variant="caption" color={colors.neutral500}>
+        <AppText variant="caption" color={colors.neutral600}>
           {claimedOn}
         </AppText>
       </View>

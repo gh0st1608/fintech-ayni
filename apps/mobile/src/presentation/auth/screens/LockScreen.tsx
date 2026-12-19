@@ -77,7 +77,7 @@ export function LockScreen() {
         <AppText variant="title" weight="semibold" accessibilityRole="header">
           {t('auth.locked.title')}
         </AppText>
-        <AppText color={colors.neutral500}>
+        <AppText color={colors.neutral600}>
           {t(fallback ? 'auth.locked.fallback' : 'auth.locked.subtitle')}
         </AppText>
         {failed && !fallback && (

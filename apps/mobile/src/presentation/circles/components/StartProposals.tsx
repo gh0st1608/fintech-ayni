@@ -95,7 +95,7 @@ function StartProposalCard({ proposal }: { proposal: StartProposal }) {
       <AppText weight="semibold" accessibilityRole="header">
         {t('circles.startProposal.title')}
       </AppText>
-      <AppText variant="caption" color={colors.neutral500}>
+      <AppText variant="caption" color={colors.neutral600}>
         {t('circles.startProposal.description', {
           pot: formatMoney(current.payout, { trimZeroDecimals: true }),
           count: current.months,
@@ -107,7 +107,7 @@ function StartProposalCard({ proposal }: { proposal: StartProposal }) {
           <AppText weight="semibold">{value}</AppText>
         </View>
       ))}
-      <AppText variant="caption" color={colors.neutral500}>
+      <AppText variant="caption" color={colors.neutral600}>
         {t('circles.startProposal.respondBy', {
           // Al mediodía local: `YYYY-MM-DD` solo se leería en UTC, un día antes en Lima.
           date: formatDate(`${proposal.respondBy}T12:00:00`, 'date'),

@@ -33,7 +33,7 @@ export function FileSlot({
       <AppText weight="semibold">{title}</AppText>
       {file ? (
         file.mimeType === 'application/pdf' ? (
-          <AppText color={colors.neutral500}>{t('documents.capture.pdfSelected')}</AppText>
+          <AppText color={colors.neutral600}>{t('documents.capture.pdfSelected')}</AppText>
         ) : (
           <Image
             source={{ uri: file.uri }}
@@ -43,7 +43,7 @@ export function FileSlot({
           />
         )
       ) : (
-        <AppText variant="caption" color={colors.neutral500}>
+        <AppText variant="caption" color={colors.neutral600}>
           {t('documents.capture.empty')}
         </AppText>
       )}

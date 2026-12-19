@@ -11,8 +11,18 @@
   --color-brand: #0b6b5d;
   --color-brand-strong: #08544a;
   --color-danger: #b3261e;
-  --color-warning: #b26a00;
+  /* Era #b26a00 y daba 4,24:1 sobre blanco: no llegaba al AA, y un back-office acaba poniendo
+     el ámbar en texto («en gracia», «vencida»). Éste da 5,32:1 sobre surface y 4,97:1 sobre canvas. */
+  --color-warning: #9c5c00;
   --color-success: #1e7d3a;
+  /* Cajas de aviso de la maqueta D13/BO7, aprobada el 18/12/2026. El estado lo lleva la barra
+     izquierda en el color base; el borde fino es decorativo. Texto encima: --color-ink. */
+  --color-ok-surface: #edf7f0;
+  --color-ok-border: #b6ddc3;
+  --color-warn-surface: #fdf6e8;
+  --color-warn-border: #e8d2a8;
+  --color-bad-surface: #fbeceb;
+  --color-bad-border: #eec4c1;
   --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
 }
 
@@ -26,6 +36,20 @@
     --color-ink-soft: #a4adb9;
     --color-brand: #4fc3ad;
     --color-brand-strong: #7fd6c5;
+    /* Los tres colores de estado se quedaban con su valor claro sobre superficie oscura: danger
+       daba 2,51:1, success 3,16:1 y warning 3,87:1, y danger es el color de los mensajes de error
+       de formulario. Estos pasan el AA con margen sobre surface y sobre canvas (>= 5:1). */
+    --color-danger: #cf7671;
+    --color-warning: #be8229;
+    --color-success: #569e6b;
+    /* Los avisos, en oscuro: fondo con el tinte del estado al 18 % sobre surface, y borde al 3:1
+       que pide el contraste no textual. */
+    --color-ok-surface: #1b312b;
+    --color-ok-border: #1e7d3a;
+    --color-warn-surface: #352d21;
+    --color-warn-border: #9c5c00;
+    --color-bad-surface: #362126;
+    --color-bad-border: #bb3e37;
   }
 }
 

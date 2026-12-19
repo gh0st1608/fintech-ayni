@@ -226,7 +226,7 @@ function SlotPicker({
                     </AppText>
                   )}
                 </View>
-                <AppText variant="caption" color={colors.neutral500}>
+                <AppText variant="caption" color={colors.neutral600}>
                   {range}
                 </AppText>
               </View>
