@@ -152,17 +152,19 @@ Que no vuelva a pasar lo fija una prueba,
 texto/fondo del sistema contra el AA y tiene dos listas, la de los que cumplen y la de la deuda
 conocida. Si alguien arregla uno de la segunda, la prueba falla hasta que lo mueva a la primera,
 porque una lista de deuda que no se mantiene miente. Escribirla destapó un tercer caso que nadie
-había medido: el `Badge` sólido `success` (A1 en §6).
+había medido: el `Badge` sólido `success` (A1, cerrado el 19/12/2026 · §6).
 
 ## 6 · Lo que sigue abierto
 
-Al 18/12/2026 quedan **dos**, y las dos son operaciones en la cuenta de Figma, no trabajo de
-archivo ni de código. A2, T1 y T2 se cerraron ese día; abajo, lo que se hizo.
+Al 19/12/2026 quedan **dos**, y las dos son operaciones en la cuenta de Figma, no trabajo de
+archivo ni de código. A2, T1 y T2 se cerraron el 18/12 y A1 el 19/12; abajo, lo que se hizo. Los
+números F6-* son los del registro de preguntas de
+[figma-correcciones §5](../figma-correcciones.md), que es donde se llevan.
 
 | #    | Qué                                                                                                                                                                                                 | Para |
 | ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- |
-| F6-5 | **Publicar la biblioteca.** Los 27 componentes están construidos y el plan es Professional, que sí publica bibliotecas. Dentro del archivo no hace falta; para que otro archivo los consuma, sí          | UX   |
 | F6-6 | **Congelar el heredado:** renombrar `wu18eeCY4284Te2ITa8W5X` y pasarlo a solo lectura. **Las tres partes son manuales.** El 18/12/2026 se intentó renombrarlo desde el plugin API y Figma lo rechaza: `Setting the document name is currently not supported`. Mover y permisos tampoco están en el plugin API ni en la REST API | UX   |
+| F6-7 | **Publicar la biblioteca.** Los 27 componentes están construidos y el plan es Professional, que sí publica bibliotecas. Dentro del archivo no hace falta; para que otro archivo los consuma, sí          | UX   |
 
 ### Lo cerrado el 18 de diciembre de 2026
 
@@ -212,3 +214,48 @@ valores cada uno, **ámbitos específicos** en lugar de `ALL_SCOPES` en las 17, 
 en una lectura aparte: cero diferencias. Lo genera
 [`tokens.test.ts`](../../../apps/backoffice/src/presentation/tokens.test.ts) en
 [tokens-backoffice.json](tokens-backoffice.json).
+
+### Lo cerrado el 19 de diciembre de 2026
+
+**A1 · el `Badge` sólido `success` ya pasa el AA.** Pintaba blanco sobre `success` (`#15B097`):
+**2,73:1**, cuando el AA pide 4,5:1. Las dos salidas posibles cambiaban un color a la vista, así
+que era decisión de UX y no de quien toca el código; por eso quedó fuera de A2. UX eligió el
+**fondo `#0B6B5D` con el texto blanco, 6,41:1**, y no `textPrimary` sobre el verde actual (7,06:1),
+porque ese hex **ya estaba en la paleta** como `onSuccess100`: la corrección no añade color y los
+31 siguen siendo 31. La descartada conserva el verde de marca, pero un distintivo con el texto casi
+negro se lee distinto del resto de la familia.
+
+Queda una rareza de nombre que conviene saber: `onSuccess100` significa «tinta sobre `success100`»
+y aquí hace de fondo. Es el mismo hex, y la alternativa era un token nuevo con el mismo valor —una
+variable más en Figma y dos JSON que regenerar— para no añadir ningún color.
+
+**Y el archivo recibió A2, que nunca le había llegado.** Al abrir el `Badge` en Figma se vio que
+sus variantes `subtle` y `successSubtle` seguían pintando el color de la familia como texto sobre
+su propia superficie suave: justo el **2,45:1** que §5 da por corregido desde el 9/12, porque se
+corrigió en el código y nadie lo bajó al archivo. El barrido de las 24 páginas con contenido,
+buscando textos ligados a `success`, `streak` o `neutral500`, encontró **36 sitios** que el código
+ya no tiene:
+
+| Qué había                                            | Dónde                                                                 | A qué pasó                       |
+| ---------------------------------------------------- | --------------------------------------------------------------------- | -------------------------------- |
+| `neutral500` como color de texto                     | 28 textos en Unirse, Pagos, Perfil y documentos, Acuerdos y Avisos     | `neutral600`, como los 45 del código el 18/12 |
+| `success` como texto sobre `success100`              | 2 etiquetas de D4 y la variante `successSubtle` del componente        | `onSuccess100`                   |
+| `streak` como texto sobre `streak100`                | 3 etiquetas de D4                                                      | `onStreak100`                    |
+| `primary` como texto sobre `primary100`              | la variante `subtle` del componente — pasaba el AA, pero no es lo que hace la app | `onPrimary100`       |
+| `success` como fondo del distintivo sólido           | la variante `success` del componente                                   | `onSuccess100` (A1)              |
+
+Lo que **no** se tocó son los cinco textos en los que el archivo acierta por seguir a la app:
+`success` y `streak` haciendo de texto sobre blanco, que son las dos filas que siguen abiertas en
+`KNOWN_DEBT`. Arreglarlos en el archivo sin arreglarlos en la app rompe F6-4, y además nadie ha
+tomado esa decisión. Los cuatro de la página D13 son de la colección Back-office, que mide su
+propia prueba.
+
+La descripción del componente también documentaba los colores viejos —decía «successSubtle:
+success100 con texto success», que es el fallo con todas las letras— y ahora nombra los cuatro
+pares reales y lo que mide cada uno.
+
+**Esta deriva es la que ninguna prueba ve.** T1 ata `tokens.ts` con `tokens.json` y con el hash del
+último empuje, pero nada ata **dónde** se usa cada variable dentro del archivo: un token puede
+estar bien definido y mal aplicado, que es exactamente lo que pasaba. Mientras la API de variables
+siga siendo de plan Enterprise, esta comprobación es manual y hay que repetirla cada vez que cambie
+un color de texto del sistema.

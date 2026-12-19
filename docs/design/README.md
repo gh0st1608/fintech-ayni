@@ -78,9 +78,11 @@ significa, propuesta por propuesta:
 | D13 / BO7  | Marco, plantilla de página, mora (R20-1), doble aprobación y KYC. Con la aprobación, **BO10 queda en sí**: la pantalla «Hoy» se construye | BO11 (i18n del back-office) y BO12 (export CSV), que no son de maqueta |
 
 Con esto, **ninguna propuesta de diseño queda sin aprobar**. Los pendientes de diseño que siguen
-vivos son de archivo y de sistema, no de maqueta: F6-6, F6-7, A1, A2, T1 y T2 ([ayni-peru §6](ayni-peru/README.md#6--lo-que-sigue-abierto)).
+vivos son de archivo, no de maqueta: **F6-6 y F6-7** —congelar el heredado y publicar la
+biblioteca—, las dos en la cuenta de Figma. A2, T1 y T2 se cerraron ese mismo día, y A1 el
+19/12/2026 ([ayni-peru §6](ayni-peru/README.md#6--lo-que-sigue-abierto)).
 
-## Un hallazgo que se repite — **resuelto el 18 de diciembre de 2026**
+## Un hallazgo que se repite — **resuelto entre el 18 y el 19 de diciembre de 2026**
 
 El texto secundario del sistema de diseño, `neutral500` (`#898384`), daba 3,72:1 sobre tarjeta y
 3,57:1 sobre fondo: **no alcanzaba el AA** de 4,5:1, y era justo el color del texto pequeño. Estas
@@ -98,10 +100,19 @@ Desde entonces el contraste no es una opinión:
 texto/fondo del sistema contra el AA, separa los que cumplen de la deuda conocida y falla si alguien
 arregla uno de la segunda lista sin moverlo a la primera. Además **guarda el uso**: recorre
 `presentation/` y falla si `neutral500` reaparece como color de texto. Escribirla destapó un caso que
-ningún documento tenía: el `Badge` sólido `success` pinta blanco sobre `#15B097`, **2,73:1** (A1,
-sigue abierto; la salida más barata es el fondo `#0B6B5D`, que ya existe como `onSuccess100`).
+ningún documento tenía: el `Badge` sólido `success` pintaba blanco sobre `#15B097`, **2,73:1**.
+Era A1, y UX lo decidió el 19/12/2026: el fondo baja a `#0B6B5D`, el hex que la paleta ya tenía
+como `onSuccess100`, y el par sube a **6,41:1** sin añadir ningún color.
 
 El back-office tenía el mismo problema sin que nadie lo hubiera medido, y resultó peor: su modo
 oscuro no sobrescribía los colores de estado, así que `--color-danger` —el color de los mensajes de
 error de formulario— daba **2,51:1**. Corregido el 18/12/2026 junto con T2, y medido desde entonces
 por [`tokens.test.ts`](../../apps/backoffice/src/presentation/tokens.test.ts).
+
+Y el archivo de Figma tenía la tercera cara del mismo problema: las correcciones se hacían en el
+código y nadie las bajaba al archivo. Al aplicar A1 allí, el 19/12/2026, aparecieron **36 sitios**
+con los colores de antes —28 textos en `neutral500`, cinco etiquetas pintando el color de la
+familia sobre su propia superficie suave y las variantes del propio `Badge`—, incluido el 2,45:1
+que el código había corregido el 9 de diciembre. Está contado en
+[ayni-peru §6](ayni-peru/README.md#6--lo-que-sigue-abierto). Es la deriva que ninguna prueba cubre:
+miden cuánto vale cada token, no dónde se usa dentro del archivo.
