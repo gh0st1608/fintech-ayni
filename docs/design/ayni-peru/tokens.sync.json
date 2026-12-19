@@ -1,0 +1,11 @@
+{
+  "$description": "Marca de sincronía entre docs/design/ayni-peru/tokens.json y las variables del archivo de Figma «Ayni · Perú». Se regenera con UPDATE_FIGMA_SYNC=1 npx jest figmaTokens, y solo después de haber empujado los tokens al archivo.",
+  "fileKey": "5t4foJFcsN4l61zqHNfuOE",
+  "tokensSha256": "d3e3cf2e4cc7a45209539472fedfad75e9dd321ff258f0b42a0bfbc788372dd7",
+  "syncedOn": "2026-12-19",
+  "mapeo": {
+    "color": "1:1 por nombre",
+    "dimension": "mismo valor; en Figma el '-' del grupo es '/'",
+    "font": "no se empuja: Figma guarda familia + estilo, el código el identificador de RN"
+  }
+}
