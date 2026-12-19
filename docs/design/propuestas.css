@@ -12,7 +12,9 @@
   --secondary-200: #dae1e7;
   --secondary-300: #ced7de;
   --neutral-100: #e3e3e3;
+  /* Solo iconos y bordes (3:1). Como texto da 3,72:1 y no llega al AA: use --neutral-600. */
   --neutral-500: #898384;
+  /* Texto secundario del sistema: 5,15:1 sobre blanco. */
   --neutral-600: #726c6c;
   --neutral-700: #5a5555;
   --border-normal: #a1a1aa;
@@ -37,8 +39,14 @@
   --bo-brand: #0b6b5d;
   --bo-brand-strong: #08544a;
   --bo-danger: #b3261e;
-  --bo-warning: #b26a00;
+  --bo-warning: #9c5c00;
   --bo-success: #1e7d3a;
+  --bo-ok-surface: #edf7f0;
+  --bo-ok-border: #b6ddc3;
+  --bo-warn-surface: #fdf6e8;
+  --bo-warn-border: #e8d2a8;
+  --bo-bad-surface: #fbeceb;
+  --bo-bad-border: #eec4c1;
 }
 
 * {
@@ -162,7 +170,7 @@ code {
 }
 .flag.ok {
   border-left-color: var(--bo-success);
-  background: #edf7f0;
+  background: var(--bo-ok-surface);
 }
 
 /* ---------- Maqueta: teléfono ---------- */
@@ -573,18 +581,18 @@ code {
   border: 1px solid var(--bo-line);
 }
 .bo .tag.ok {
-  border-color: #b6ddc3;
-  background: #edf7f0;
+  border-color: var(--bo-ok-border);
+  background: var(--bo-ok-surface);
   color: var(--bo-success);
 }
 .bo .tag.warn {
-  border-color: #e8d2a8;
-  background: #fdf6e8;
+  border-color: var(--bo-warn-border);
+  background: var(--bo-warn-surface);
   color: var(--bo-warning);
 }
 .bo .tag.bad {
-  border-color: #eec4c1;
-  background: #fbeceb;
+  border-color: var(--bo-bad-border);
+  background: var(--bo-bad-surface);
   color: var(--bo-danger);
 }
 .bo .btn {
