@@ -8,7 +8,10 @@ type Tone = 'primary' | 'success' | 'subtle' | 'successSubtle';
 
 const TONES: Record<Tone, { background: string; text: string }> = {
   primary: { background: colors.primary, text: colors.onPrimary },
-  success: { background: colors.success, text: colors.onPrimary },
+  // A1 · el verde de marca es demasiado claro para llevar texto blanco encima: 2,73:1. UX
+  // eligió el verde profundo que la paleta ya tenía, que sube el par a 6,41:1 sin añadir un
+  // color nuevo. El nombre dice «tinta sobre success100» y aquí hace de fondo: es el mismo hex.
+  success: { background: colors.onSuccess100, text: colors.onPrimary },
   subtle: { background: colors.primary100, text: colors.onPrimary100 },
   successSubtle: { background: colors.success100, text: colors.onSuccess100 },
 };

@@ -21,6 +21,10 @@ import { colors } from './tokens';
  * en 45 sitios. Esos 45 pasaron a `neutral600` (5,15:1), que ya existía y ya cumplía, y
  * `neutral500` se quedó **solo** en los siete usos que no son texto. Que no vuelva a usarse como
  * texto no lo garantiza un color, sino la guarda de uso del final de este archivo.
+ *
+ * A1 se cerró el 19/12/2026, y es el caso que destapó esta prueba: el `Badge` sólido pintaba
+ * `onPrimary` sobre `success`, 2,73:1. UX eligió bajar el fondo a `onSuccess100` (`#0B6B5D`),
+ * 6,41:1 —un hex que ya estaba en la paleta, así que la corrección no añadió ningún color.
  */
 
 /** Luminancia relativa de WCAG 2.1, con la corrección sRGB. */
@@ -41,6 +45,8 @@ const AA = 4.5;
 /** Pares que la app pinta hoy y que cumplen. Cada uno dice dónde, para poder comprobarlo. */
 const PASSING: readonly { where: string; text: string; background: string }[] = [
   { where: 'Badge · primary', text: colors.onPrimary, background: colors.primary },
+  // A1, resuelto el 19/12/2026: el fondo bajó de `success` (2,73:1) a `onSuccess100`.
+  { where: 'Badge · success', text: colors.onPrimary, background: colors.onSuccess100 },
   { where: 'Badge · subtle', text: colors.onPrimary100, background: colors.primary100 },
   { where: 'Badge · successSubtle', text: colors.onSuccess100, background: colors.success100 },
   { where: 'MonthChip · al día', text: colors.onStreak100, background: colors.streak100 },
@@ -54,14 +60,12 @@ const PASSING: readonly { where: string; text: string; background: string }[] = 
 ];
 
 /**
- * Deuda medida. Arreglarla cambia un color visible, así que no se hace de paso: está en
- * `docs/design/ayni-peru/README.md` §6 (A1 y A2).
+ * Deuda medida. Arreglarla cambia un color visible, así que no se hace de paso: es decisión de
+ * UX, y está en `docs/design/ayni-peru/README.md` §6.
  */
 const KNOWN_DEBT: readonly { where: string; text: string; background: string }[] = [
-  // A1 · el verde de marca es demasiado claro para texto blanco. Dos salidas, las dos pasan:
-  // texto `textPrimary` encima (7,06:1) o un verde más oscuro de fondo (#0B6B5D, 6,41:1).
-  { where: 'Badge · success', text: colors.onPrimary, background: colors.success },
-  // Mismo caso en los colores de estado cuando hacen de texto sobre blanco.
+  // Los colores de estado cuando hacen de texto sobre blanco. A1 era el tercero de la lista y
+  // se cerró el 19/12/2026: el `Badge` sólido ya está arriba, entre los que cumplen.
   { where: 'success como texto', text: colors.success, background: colors.surface },
   { where: 'streak como texto', text: colors.streak, background: colors.surface },
 ];
