@@ -27,7 +27,7 @@ export function Toggle({
       <View style={styles.text} importantForAccessibility="no-hide-descendants">
         <AppText weight="semibold">{label}</AppText>
         {description && (
-          <AppText variant="caption" color={colors.neutral500}>
+          <AppText variant="caption" color={colors.neutral600}>
             {description}
           </AppText>
         )}

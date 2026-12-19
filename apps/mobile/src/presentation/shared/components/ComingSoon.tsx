@@ -18,7 +18,7 @@ export function ComingSoon({ title }: { title: string }) {
         <AppText variant="highlight" weight="semibold">
           {t('common.comingSoon')}
         </AppText>
-        <AppText color={colors.neutral500}>{t('common.comingSoonDescription')}</AppText>
+        <AppText color={colors.neutral600}>{t('common.comingSoonDescription')}</AppText>
       </View>
     </Screen>
   );

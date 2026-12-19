@@ -97,7 +97,7 @@ export function ChangeContactScreen({ type, onChanged }: ChangeContactScreenProp
               testID="contact-value"
             />
           )}
-          <AppText variant="caption" color={colors.neutral500}>
+          <AppText variant="caption" color={colors.neutral600}>
             {t('profile.contact.explain')}
           </AppText>
         </ScrollView>

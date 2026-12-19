@@ -126,7 +126,7 @@ export function NotificationSettingsScreen() {
             {errorMessage(t, save.error)}
           </AppText>
         )}
-        <AppText variant="caption" color={colors.neutral500}>
+        <AppText variant="caption" color={colors.neutral600}>
           {t('notifications.settings.inboxNote')}
         </AppText>
       </ScrollView>

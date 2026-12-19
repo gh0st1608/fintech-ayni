@@ -59,7 +59,7 @@ export function PasscodeScreen({ onDone }: PasscodeScreenProps) {
   return (
     <Screen edges={['bottom']}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <AppText color={colors.neutral500}>{t('profile.passcode.hint')}</AppText>
+        <AppText color={colors.neutral600}>{t('profile.passcode.hint')}</AppText>
         {configured && (
           <TextField
             {...field}

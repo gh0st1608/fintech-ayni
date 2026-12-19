@@ -13,7 +13,13 @@ export const colors = {
   secondary200: '#DAE1E7',
   secondary300: '#CED7DE',
   neutral100: '#E3E3E3',
+  /**
+   * **No sirve como texto:** 3,72:1 sobre `surface` y 3,57:1 sobre `background`, por debajo del AA
+   * de 4,5:1 (A2). Queda para iconos y bordes, que se miden contra 3:1 y sí cumplen. El texto
+   * secundario es `neutral600`, y `contrast.test.ts` comprueba que nadie lo vuelva a usar como tal.
+   */
   neutral500: '#898384',
+  /** Texto secundario del sistema: 5,15:1 sobre `surface` y 4,93:1 sobre `background`. */
   neutral600: '#726C6C',
   neutral700: '#5A5555',
   borderNormal: '#A1A1AA',

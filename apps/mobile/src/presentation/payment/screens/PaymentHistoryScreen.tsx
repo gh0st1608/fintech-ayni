@@ -186,11 +186,11 @@ function TransactionRow({
         <View style={styles.rowHeader}>
           <Ionicons name={icon.name} size={20} color={icon.color} />
           <AppText weight="semibold">{formatMoney(transaction.amount)}</AppText>
-          <AppText variant="caption" color={colors.neutral500} style={styles.small}>
+          <AppText variant="caption" color={colors.neutral600} style={styles.small}>
             {occurredAt}
           </AppText>
         </View>
-        <AppText variant="caption" color={colors.neutral500}>
+        <AppText variant="caption" color={colors.neutral600}>
           {transaction.period ? (
             <Trans
               i18nKey={`payment.history.description.${transaction.kind}`}

@@ -91,7 +91,7 @@ function ServiceCard({ illustration, title, description, onPress, testID }: Serv
       <View style={styles.cardText}>
         <View style={styles.illustration}>{illustration}</View>
         <AppText variant="highlight">{title}</AppText>
-        <AppText variant="caption" color={colors.neutral500}>
+        <AppText variant="caption" color={colors.neutral600}>
           {description}
         </AppText>
       </View>

@@ -146,7 +146,7 @@ function DuePayments({
     <View style={styles.due} testID="payment-due">
       {summary.totalDue && (
         <Card>
-          <AppText variant="caption" color={colors.neutral500}>
+          <AppText variant="caption" color={colors.neutral600}>
             {t('payment.due.total')}
           </AppText>
           <AppText variant="title" weight="semibold">
@@ -171,7 +171,7 @@ function DuePayments({
         <Card key={`${due.circleId}-${due.period}`} style={styles.dueRow}>
           <View style={styles.dueText}>
             <AppText weight="semibold">{formatMoney(due.amount)}</AppText>
-            <AppText variant="caption" color={colors.neutral500}>
+            <AppText variant="caption" color={colors.neutral600}>
               {t('payment.due.dueOn', { date: formatDate(localDate(due.dueOn), 'date') })}
             </AppText>
           </View>

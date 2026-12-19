@@ -29,7 +29,7 @@ export function EmptyState({ title, description, illustration, action, testID }:
         {title}
       </AppText>
       {description && (
-        <AppText variant="caption" color={colors.neutral500} style={styles.center}>
+        <AppText variant="caption" color={colors.neutral600} style={styles.center}>
           {description}
         </AppText>
       )}

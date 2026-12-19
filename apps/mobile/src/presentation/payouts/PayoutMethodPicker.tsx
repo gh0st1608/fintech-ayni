@@ -69,7 +69,7 @@ export function PayoutMethodPicker({
   return (
     <>
       <ScrollView contentContainerStyle={styles.content}>
-        <AppText variant="highlight" color={colors.neutral500} accessibilityRole="header">
+        <AppText variant="highlight" color={colors.neutral600} accessibilityRole="header">
           {t('join.payoutMethod.question')}
         </AppText>
         <RadioGroup label={t('join.payoutMethod.optionsLabel')}>

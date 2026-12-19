@@ -132,7 +132,7 @@ export function ProofOfIncomeScreen({
           <AppText variant="highlight" weight="semibold" accessibilityRole="header">
             {t('documents.income.incomeTitle')}
           </AppText>
-          <AppText color={colors.neutral500}>{t('documents.income.incomeIntro')}</AppText>
+          <AppText color={colors.neutral600}>{t('documents.income.incomeIntro')}</AppText>
           <View style={styles.amountBox}>
             <TextInput
               accessibilityLabel={t('documents.income.amount')}
@@ -178,7 +178,7 @@ export function ProofOfIncomeScreen({
         </AppText>
         <View style={styles.tips}>
           {UPLOAD_TIPS.map((tip) => (
-            <AppText key={tip} variant="caption" color={colors.neutral500}>
+            <AppText key={tip} variant="caption" color={colors.neutral600}>
               {`•  ${t(`documents.income.uploadTips.${tip}`)}`}
             </AppText>
           ))}

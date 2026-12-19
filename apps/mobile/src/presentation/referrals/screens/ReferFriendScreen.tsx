@@ -129,7 +129,7 @@ function InviteContent({ invite, offline, onTrack }: InviteContentProps) {
                     title: t(`referrals.steps.${key}.title`),
                   })}
                 </AppText>
-                <AppText variant="caption" color={colors.neutral500}>
+                <AppText variant="caption" color={colors.neutral600}>
                   {t(`referrals.steps.${key}.description`, { amount })}
                 </AppText>
               </View>

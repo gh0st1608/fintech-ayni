@@ -253,7 +253,7 @@ function ResendCode({
         <AppText
           variant="footnote"
           weight="semibold"
-          color={locked ? colors.neutral500 : colors.primary}
+          color={locked ? colors.neutral600 : colors.primary}
         >
           {t('agreements.sign.resend')}
         </AppText>

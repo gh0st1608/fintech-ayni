@@ -123,7 +123,7 @@ export function VerifyOtpScreen({ challenge: initialChallenge }: VerifyOtpScreen
             <AppText
               variant="footnote"
               weight="semibold"
-              color={resendLocked ? colors.neutral500 : colors.primary}
+              color={resendLocked ? colors.neutral600 : colors.primary}
             >
               {t('auth.verifyOtp.resend')}
             </AppText>

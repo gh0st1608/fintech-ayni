@@ -139,7 +139,7 @@ export function AddCardScreen({ onAdded }: { onAdded: () => void }) {
           error={fieldError('documentNumber')}
           testID="card-document"
         />
-        <AppText variant="caption" color={colors.neutral500}>
+        <AppText variant="caption" color={colors.neutral600}>
           {t('payment.addCard.secure')}
         </AppText>
         {add.isError && (

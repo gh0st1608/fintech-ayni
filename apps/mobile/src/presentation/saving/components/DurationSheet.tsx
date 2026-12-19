@@ -178,7 +178,7 @@ function QuoteDetails({ quote }: { quote: SavingQuote }) {
           style={[styles.column, index < columns.length - 1 && styles.columnDivider]}
           testID={`quote-${key}`}
         >
-          <AppText variant="caption" color={colors.neutral500} style={styles.label}>
+          <AppText variant="caption" color={colors.neutral600} style={styles.label}>
             {t(`saving.duration.details.${key}`)}
           </AppText>
           <AppText weight="semibold">{value}</AppText>

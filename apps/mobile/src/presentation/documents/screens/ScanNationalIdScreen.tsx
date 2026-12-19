@@ -74,7 +74,7 @@ export function ScanNationalIdScreen({ onDone }: { onDone: () => void }) {
   return (
     <Screen edges={['bottom']}>
       <ScrollView contentContainerStyle={styles.content}>
-        <AppText color={colors.neutral500}>{t('documents.nationalId.intro')}</AppText>
+        <AppText color={colors.neutral600}>{t('documents.nationalId.intro')}</AppText>
         <FileSlot
           title={t('documents.nationalId.front')}
           file={front}
