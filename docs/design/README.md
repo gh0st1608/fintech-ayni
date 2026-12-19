@@ -8,11 +8,11 @@ La hoja común es [propuestas.css](propuestas.css). Si los tokens cambian en el 
 
 | Propuesta                                                                  | Cubre                                                  | Tickets                          | Estado                   |
 | -------------------------------------------------------------------------- | ------------------------------------------------------ | -------------------------------- | ------------------------ |
-| [Cadencias](cadencias-propuestas.html)                                     | Elegir frecuencia, cuotas y avisos por cadencia        | COPAYNI-116, 117, 118, 120       | Propuesta                |
+| [Cadencias](cadencias-propuestas.html)                                     | Elegir frecuencia, cuotas y avisos por cadencia        | COPAYNI-116, 117, 118, 120       | **Aprobada** (PO, 18/12/2026) |
 | [D9 · Passcode y biometría](d9-passcode-biometria.html)                    | Bloqueo, crear y cambiar la clave de acceso, y **recuperarla** | COPAYNI-22, 23            | Propuesta · M4-2 aplicada |
-| [D10 · Estados](d10-estados.html)                                          | Carga, error, vacío, sin conexión, sesión expirada     | —                                | Propuesta · dibujada en Figma |
+| [D10 · Estados](d10-estados.html)                                          | Carga, error, vacío, sin conexión, sesión expirada     | —                                | **Aprobada** (PO, 18/12/2026) · dibujada en Figma |
 | [D4 · Cuenta de cobro](https://www.figma.com/design/5t4foJFcsN4l61zqHNfuOE/Ayni-%C2%B7-Per%C3%BA?node-id=89-2) | Alta y cambio de la cuenta donde se recibe el pozo | COPAYNI-81 | Propuesta · **solo en Figma** |
-| [D13 / BO7 · Back-office](d13-bo7-backoffice.html)                         | Marco, plantilla de página, mora (R20-1), 4 ojos, KYC  | COPAYNI-65 a 94                  | Propuesta · **BO3 confirmada** |
+| [D13 / BO7 · Back-office](d13-bo7-backoffice.html)                         | Marco, plantilla de página, mora (R20-1), 4 ojos, KYC  | COPAYNI-65 a 94                  | **Aprobada** (PO, 18/12/2026) · **BO3 confirmada** |
 | [D14 · Selector de país](d14-selector-pais.html)                           | Prefijo en el ingreso y en el Perfil; lista de países  | COPAYNI-19                       | **D14-1 decidida: solo Perú** |
 | [D15 · Marca](d15-marca.html)                                              | Wordmark, símbolo, icono, splash y paquete de entrega  | COPAYNI-18, 90                   | Especificación           |
 | [D16 · Servicio, carrusel e ilustraciones](d16-servicio-carrusel-ilustraciones.html) | Sistema de ilustración, paso 1 y textos finales | COPAYNI-27, 28, 87      | **D16-1 aprobada** |
@@ -65,10 +65,43 @@ Lo que queda abierto —publicar la biblioteca, congelar el archivo heredado y l
 - **Los enlaces profundos no existen.** `app.json` declara el esquema `ayni://` y nada más: sin `associatedDomains`, sin `intentFilters`, sin los dos ficheros de asociación, y sin ningún manejo de enlace entrante en la app —`CapturePendingReferralUseCase` existe y nadie lo llama—. «Abrir la invitación con la app instalada o no» (COPAYNI-162) se construye de cero y depende de un dominio servido, o sea de COPAYNI-12.
 - **No hay límite técnico para juntas de 3, 4 o 5 turnos.** 4 y 5 admiten los 235 montos del catálogo —más que 6 y 12, que admiten 79— y la retención cubre *más* deuda cuanto más corta es la junta. Acotar la lista protege la densidad del pool público, un motivo que en una privada no existe.
 
-## Un hallazgo que se repite
+## Aprobadas el 18 de diciembre de 2026
 
-El texto secundario del sistema de diseño, `neutral500` (`#898384`), da ≈ 3,6:1 sobre blanco y **no alcanza el AA** de 4,5:1 para texto pequeño, que es justo donde más se usa. Todas estas propuestas usan `neutral600` (`#726C6C`, ≈ 4,8:1) en su lugar. Cambiarlo en `tokens.ts` es una decisión transversal que merece su propio ticket.
+El PO aprueba **las tres propuestas que seguían sin aprobar**: [Cadencias](cadencias-propuestas.html),
+[D10 · Estados](d10-estados.html) y [D13/BO7 · Back-office](d13-bo7-backoffice.html). Lo que aprobar
+significa, propuesta por propuesta:
 
-El mismo problema, en otra forma, es el que resolvieron los tres tokens `on*100` del 9 de diciembre, ya aplicados en [`Badge.tsx`](../../apps/mobile/src/presentation/shared/components/Badge.tsx) y en el chip de racha.
+| Propuesta  | Qué queda fijado                                                                                                                       | Qué **no** cierra                                                  |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| Cadencias  | Las pantallas de elegir frecuencia y turnos, los turnos con fecha real, los avisos por cadencia y el filtro del back-office               | Encender `CIRCLE_CADENCES_ENABLED`, que depende de CM1–CM4 (L6)      |
+| D10        | Carga, error, vacío, sin conexión y sesión expirada, con los tokens reales                                                               | Q12 (iconos o ilustración de marca), Q13 (antigüedad del dato) y Q14 (a dónde vuelve una sesión expirada en mitad de un pago) |
+| D13 / BO7  | Marco, plantilla de página, mora (R20-1), doble aprobación y KYC. Con la aprobación, **BO10 queda en sí**: la pantalla «Hoy» se construye | BO11 (i18n del back-office) y BO12 (export CSV), que no son de maqueta |
 
-Desde entonces el contraste no es una opinión: [`contrast.test.ts`](../../apps/mobile/src/presentation/theme/contrast.test.ts) mide cada par texto/fondo del sistema contra el AA, separa los que cumplen de la deuda conocida y falla si alguien arregla uno de la segunda lista sin moverlo a la primera. Escribirla destapó un caso que ningún documento tenía: el `Badge` sólido `success` pinta blanco sobre `#15B097`, **2,73:1**.
+Con esto, **ninguna propuesta de diseño queda sin aprobar**. Los pendientes de diseño que siguen
+vivos son de archivo y de sistema, no de maqueta: F6-6, F6-7, A1, A2, T1 y T2 ([ayni-peru §6](ayni-peru/README.md#6--lo-que-sigue-abierto)).
+
+## Un hallazgo que se repite — **resuelto el 18 de diciembre de 2026**
+
+El texto secundario del sistema de diseño, `neutral500` (`#898384`), daba 3,72:1 sobre tarjeta y
+3,57:1 sobre fondo: **no alcanzaba el AA** de 4,5:1, y era justo el color del texto pequeño. Estas
+propuestas ya usaban `neutral600` (`#726C6C`, 5,15:1) en su lugar; el 18/12/2026 lo hizo también la
+app, en los **45 usos de texto** que tenía repartidos por 30 archivos. `neutral500` se queda en los
+**7 usos que no son texto** —iconos de estado, el borde de un radio y el avatar por defecto—, que se
+miden contra 3:1 y lo pasan.
+
+El mismo problema, en otra forma, es el que resolvieron los tres tokens `on*100` del 9 de diciembre,
+ya aplicados en [`Badge.tsx`](../../apps/mobile/src/presentation/shared/components/Badge.tsx) y en
+el chip de racha.
+
+Desde entonces el contraste no es una opinión:
+[`contrast.test.ts`](../../apps/mobile/src/presentation/theme/contrast.test.ts) mide cada par
+texto/fondo del sistema contra el AA, separa los que cumplen de la deuda conocida y falla si alguien
+arregla uno de la segunda lista sin moverlo a la primera. Además **guarda el uso**: recorre
+`presentation/` y falla si `neutral500` reaparece como color de texto. Escribirla destapó un caso que
+ningún documento tenía: el `Badge` sólido `success` pinta blanco sobre `#15B097`, **2,73:1** (A1,
+sigue abierto; la salida más barata es el fondo `#0B6B5D`, que ya existe como `onSuccess100`).
+
+El back-office tenía el mismo problema sin que nadie lo hubiera medido, y resultó peor: su modo
+oscuro no sobrescribía los colores de estado, así que `--color-danger` —el color de los mensajes de
+error de formulario— daba **2,51:1**. Corregido el 18/12/2026 junto con T2, y medido desde entonces
+por [`tokens.test.ts`](../../apps/backoffice/src/presentation/tokens.test.ts).

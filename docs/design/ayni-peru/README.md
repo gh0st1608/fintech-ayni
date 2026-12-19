@@ -156,11 +156,59 @@ había medido: el `Badge` sólido `success` (A1 en §6).
 
 ## 6 · Lo que sigue abierto
 
-| #    | Qué                                                                                                                                                                      | Para |
-| ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- |
-| F6-5 | **Publicar la biblioteca.** Los 27 componentes están construidos, pero el archivo no publica biblioteca. Dentro del archivo no hace falta; para que otro archivo los consuma, sí | UX   |
-| F6-6 | **Congelar el heredado:** renombrar `wu18eeCY4284Te2ITa8W5X` y pasarlo a solo lectura. No se puede hacer ni comprobar desde el repositorio                                    | UX   |
-| A1   | **El `Badge` sólido `success` no pasa AA:** blanco sobre `#15B097` da **2,73:1**. Lo encontró la prueba de contraste al escribirla, y no se arregló porque las dos salidas cambian un color a la vista: texto `textPrimary` encima (7,06:1) o un verde más oscuro de fondo, `#0B6B5D` (6,41:1) | UX   |
-| A2   | **`neutral500` (`#898384`, 3,72:1 sobre tarjeta) no pasa AA** y es el texto secundario del sistema: 35 sitios. Decisión transversal, con su propio ticket. Lo mismo le pasa a `success` (2,73:1) y `streak` (3,39:1) cuando hacen de texto sobre blanco | UX   |
-| T1   | **Nada ata `tokens.json` con Figma.** La prueba cubre `tokens.ts` → `tokens.json`; de ahí a las variables del archivo, el paso es manual                                      | TL   |
-| T2   | **La colección «Back-office» del archivo no sale de ninguna prueba.** Son 17 variables: 11 coinciden con `apps/backoffice/src/index.css` y 6 —los pares borde/fondo de aviso— solo existen en Figma. El modo oscuro del CSS no está | TL |
+Al 18/12/2026 quedan **dos**, y las dos son operaciones en la cuenta de Figma, no trabajo de
+archivo ni de código. A2, T1 y T2 se cerraron ese día; abajo, lo que se hizo.
+
+| #    | Qué                                                                                                                                                                                                 | Para |
+| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- |
+| F6-5 | **Publicar la biblioteca.** Los 27 componentes están construidos y el plan es Professional, que sí publica bibliotecas. Dentro del archivo no hace falta; para que otro archivo los consuma, sí          | UX   |
+| F6-6 | **Congelar el heredado:** renombrar `wu18eeCY4284Te2ITa8W5X` y pasarlo a solo lectura. **Las tres partes son manuales.** El 18/12/2026 se intentó renombrarlo desde el plugin API y Figma lo rechaza: `Setting the document name is currently not supported`. Mover y permisos tampoco están en el plugin API ni en la REST API | UX   |
+
+### Lo cerrado el 18 de diciembre de 2026
+
+**A2 · `neutral500` ya no pinta texto.** Eran 52 usos en 35 archivos, y al leerlos uno a uno
+resultaron **45 de texto y 7 que no lo son** (cinco mapas de iconos de estado, el borde del radio
+de «Tarjetas guardadas» y el avatar por defecto del perfil). Los 45 pasaron a `neutral600`
+(5,15:1 sobre tarjeta, 4,93:1 sobre fondo), que ya existía y ya estaba en la lista de los que
+cumplen. El token **no se retira**: se acota a iconos y bordes, que se miden contra 3:1 y pasan.
+Lo que impide que vuelva es una **guarda de uso** en
+[`contrast.test.ts`](../../../apps/mobile/src/presentation/theme/contrast.test.ts): recorre
+`presentation/` y falla si `colors.neutral500` aparece en más sitios que los siete declarados. Una
+regla que no se comprueba dura un PR.
+
+**T1 · la deriva entre código y archivo ya se ve desde el repositorio.** Comprobado token a token
+contra las variables del archivo: los **31 colores coinciden uno a uno** y las **16 dimensiones
+coinciden en valor**, así que no había deriva que arreglar. Lo que sí apareció son dos reglas de
+mapeo que nadie había escrito, y que son la razón por la que un volcado 1:1 habría roto cosas:
+
+- En Figma las dimensiones **se agrupan con barra** (`spacing/xxs`), y en el código con guion.
+- La colección **Font no guarda lo mismo** que el código, y hace bien: ahí van familia y estilo
+  («Outfit» + «Light»), que es lo que Figma necesita para componer texto, mientras el código guarda
+  el identificador de la fuente cargada en React Native (`Outfit_300Light`). Son 4 variables frente
+  a 3 tokens: la cuarta es `family`.
+
+Eso queda anotado en [tokens.sync.json](tokens.sync.json), con el hash del JSON en el último
+empuje. Si alguien cambia un token y no empuja, `figmaTokens.test.ts` falla y dice qué hacer. La
+API de variables de Figma, que permitiría comprobarlo desde CI, es de plan Enterprise; este es
+Professional, así que la marca en el repositorio es el control que sí se puede tener.
+
+**T2 · la colección «Back-office» sale de una prueba, y el modo oscuro era un fallo real.** Los
+seis pares de aviso no eran una invención del archivo: estaban en
+[propuestas.css](../propuestas.css), a pelo, y la maqueta D13/BO7 —aprobada ese mismo día— los usa.
+Así que no se quitaron de Figma: **se promovieron a tokens** en
+[`index.css`](../../../apps/backoffice/src/index.css). Al escribir la prueba que los mide
+aparecieron tres fallos que nadie había visto porque nada los medía:
+
+| Fallo                                                                                                      | Antes                 | Ahora                              |
+| ---------------------------------------------------------------------------------------------------------- | --------------------- | ---------------------------------- |
+| El modo oscuro no sobrescribía los tres colores de estado. `--color-danger` es el color de los **mensajes de error de formulario** | 2,51:1 sobre superficie | `#cf7671`, 5,06:1                  |
+| Lo mismo con `success` y `warning` en oscuro                                                                 | 3,16:1 y 3,87:1       | `#569e6b` y `#be8229`, > 5:1       |
+| `--color-warning` tampoco pasaba en **claro**, y un back-office acaba poniendo el ámbar en texto            | 4,24:1 sobre blanco   | `#9c5c00`, 5,32:1                  |
+
+La colección del archivo quedó reconciliada con el CSS: **17 variables con el nombre del CSS**
+(`ink-soft`, `ok-border`… en vez de `inkSoft`, `okBorde`), **dos modos** —Claro y Oscuro— con sus 17
+valores cada uno, **ámbitos específicos** en lugar de `ALL_SCOPES` en las 17, y **sintaxis de código
+`var(--color-*)`**, que es lo que ata cada variable a su token sin tabla de traducción. Comprobado
+en una lectura aparte: cero diferencias. Lo genera
+[`tokens.test.ts`](../../../apps/backoffice/src/presentation/tokens.test.ts) en
+[tokens-backoffice.json](tokens-backoffice.json).
