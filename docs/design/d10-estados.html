@@ -288,12 +288,7 @@
           <div class="phone short">
             <div class="nav"><span class="title">Mis juntas</span></div>
             <div class="body" style="justify-content: center; align-items: center; text-align: center; gap: 10px">
-              <div style="width: 120px; height: 120px; border-radius: 24px; background: var(--primary-100); display: grid; place-items: center">
-                <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="#3051BB" stroke-width="1.4" stroke-linecap="round" aria-hidden="true">
-                  <circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="3" />
-                  <path d="M12 4v2" /><path d="M12 18v2" /><path d="M4 12h2" /><path d="M18 12h2" />
-                </svg>
-              </div>
+              <img src="ayni-peru/ilustraciones/vacio-juntas.svg" width="128" height="128" alt="" />
               <h5 class="t-high sb" style="margin: 10px 0 0">Todavía no estás en ninguna junta</h5>
               <span class="t-cap muted" style="max-width: 260px">
                 Elige cuánto quieres recibir y en qué turno cobrarlo.
@@ -313,9 +308,7 @@
                 <span class="chip free" style="padding: 8px 14px">Cobros</span>
               </div>
               <div style="flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; gap: 8px">
-                <div style="width: 96px; height: 96px; border-radius: 999px; background: var(--success-100); display: grid; place-items: center">
-                  <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#15B097" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
-                </div>
+                <img src="ayni-peru/ilustraciones/vacio-pagos.svg" width="128" height="128" alt="" />
                 <h5 class="t-high sb" style="margin: 8px 0 0">No tienes cuotas pendientes</h5>
                 <span class="t-cap muted" style="max-width: 250px">
                   Tu próxima cuota vence el 1 de enero.
@@ -493,14 +486,25 @@
         <thead><tr><th>#</th><th>Pregunta</th><th>Para</th></tr></thead>
         <tbody>
           <tr>
-            <td>Q12</td>
+            <td><s>Q12</s></td>
             <td>
-              ¿Las ilustraciones de los estados vacíos son <strong>iconos del sistema</strong>
-              (como en estas maquetas) o ilustraciones de marca? Hoy conviven las dos cosas:
-              <code>empty-sign.png</code> y <code>rocket.png</code> son clipart heredado del Figma
-              de Marruecos. Se decide junto con D16.
+              <strong>Decidida (UX, 2026-12-19): ilustraciones de marca.</strong> Son las ocho piezas
+              de D16-1, aprobadas el 8/12 y dibujadas el 9/12. Las maquetas 4a y 4b dibujaban un icono
+              del sistema —justo lo que la pregunta ponía en duda— y ahora muestran
+              la pieza que monta la app, a 128, que es el tamaño del código; la tabla de
+              D16 dice 160 para el estado vacío, y esa contradicción sigue abierta
+              allí.
+              <br /><br />
+              <strong>Lo que la decisión deja pendiente:</strong> el clipart heredado no ha
+              desaparecido. Solo se retiró <code>gameya.png</code> (COPAYNI-87).
+              <code>rocket.png</code> se sigue montando en ocho sitios y casi siempre como
+              ilustración de <code>InfoBanner</code> —comprobante de ingresos, escaneo del DNI,
+              pay-in mensual, monto de payout, turno y la hoja de «Mis invitados»—, y
+              <code>empty-sign.png</code> en el estado vacío de esa misma hoja: nueve usos en seis
+              archivos. El juego de D16 <strong>no tiene pieza para el banner informativo</strong>,
+              así que aplicar la decisión hasta el final exige encargarla o decidir qué se reutiliza.
             </td>
-            <td>UX</td>
+            <td>UX ✓</td>
           </tr>
           <tr>
             <td>Q13</td>

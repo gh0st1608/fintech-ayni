@@ -74,7 +74,7 @@ significa, propuesta por propuesta:
 | Propuesta  | Qué queda fijado                                                                                                                       | Qué **no** cierra                                                  |
 | ---------- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
 | Cadencias  | Las pantallas de elegir frecuencia y turnos, los turnos con fecha real, los avisos por cadencia y el filtro del back-office               | Encender `CIRCLE_CADENCES_ENABLED`, que depende de CM1–CM4 (L6)      |
-| D10        | Carga, error, vacío, sin conexión y sesión expirada, con los tokens reales                                                               | Q12 (iconos o ilustración de marca), Q13 (antigüedad del dato) y Q14 (a dónde vuelve una sesión expirada en mitad de un pago) |
+| D10        | Carga, error, vacío, sin conexión y sesión expirada, con los tokens reales                                                               | Q13 (antigüedad del dato) y Q14 (a dónde vuelve una sesión expirada en mitad de un pago). **Q12 se decidió el 19/12/2026**: ilustraciones de marca |
 | D13 / BO7  | Marco, plantilla de página, mora (R20-1), doble aprobación y KYC. Con la aprobación, **BO10 queda en sí**: la pantalla «Hoy» se construye | BO11 (i18n del back-office) y BO12 (export CSV), que no son de maqueta |
 
 Con esto, **ninguna propuesta de diseño queda sin aprobar**. Los pendientes de diseño que siguen
