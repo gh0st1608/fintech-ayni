@@ -312,13 +312,13 @@ Exposición resultante con las mitigaciones, en el círculo de 6.000 PEN en 10 m
 
 | Hueco  | Mitigación propuesta                                                                                                                                                      | Costo |
 | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
-| P6     | Estructural: la devolución solo existe antes del cobro, así que la opción X no cubre al que ya cobró. Se contiene manteniendo bajo el tope de payout mientras falte P3    | —     |
-| P7, P8 | **Bloquear la apertura de círculos** cuando el fondo no cubra el mínimo de los activos más el nuevo; y fijar un tope mensual de `member_payable` que la cooperativa asume | Medio |
-| P11    | Cargo por mora proporcional a la **deuda total**, no a una cuota (sujeto al tope legal del BCRP, L1)                                                                      | Bajo  |
+| P6     | **COPAYNI-181.** Estructural: la devolución solo existe antes del cobro, así que la opción X no cubre al que ya cobró. Se contiene manteniendo bajo el tope de payout mientras falte P3    | —     |
+| P7, P8 | **COPAYNI-180.** **Bloquear la apertura de círculos** cuando el fondo no cubra el mínimo de los activos más el nuevo; y fijar un tope mensual de `member_payable` que la cooperativa asume | Medio |
+| P11    | **COPAYNI-102.** Cargo por mora proporcional a la **deuda total**, no a una cuota (sujeto al tope legal del BCRP, L1)                                                                      | Bajo  |
 | P12    | Gracia en **días hábiles** y no expulsar sin confirmar con la pasarela que no hay un pago en tránsito. **Paliativo hecho el 14/12/2026:** revertir la expulsión indebida con motivo y doble aprobación (COPAYNI-146, [detalle](api/admin.md#revertir-la-expulsión-copayni-146)). No previene la expulsión: la deshace, mientras nadie haya tomado el turno | Medio |
-| P13    | Mantener USD deshabilitado hasta tener subfondo propio en USD con su capital semilla                                                                                      | Nulo  |
-| P14    | Si se bajan las Admin Fees, recalcular `GUARANTEE_FUND_FEE_SHARE_BPS` para mantener el aporte absoluto al fondo                                                           | Bajo  |
-| P15    | Definir quién absorbe la comisión de cobranza antes de contratar una agencia                                                                                              | —     |
+| P13    | **COPAYNI-182.** Mantener USD deshabilitado hasta tener subfondo propio en USD con su capital semilla                                                                                      | Nulo  |
+| P14    | **COPAYNI-183.** Si se bajan las Admin Fees, recalcular `GUARANTEE_FUND_FEE_SHARE_BPS` para mantener el aporte absoluto al fondo                                                           | Bajo  |
+| P15    | **COPAYNI-184.** Definir quién absorbe la comisión de cobranza antes de contratar una agencia                                                                                              | —     |
 
 #### Niveles de verificación de identidad por exposición (propuesta para P4)
 
@@ -423,10 +423,10 @@ La igualación por cadencia **solo se sostiene en la última columna**. Medido s
 | T2  | Base de datos (relacional recomendada por la naturaleza transaccional). **Propuesto: RDS for PostgreSQL** ([architecture.md](architecture.md)). **Construido así** en Terraform (COPAYNI-12), a falta de la aprobación formal | T1.4 (spike) |
 | T3  | Pasarela de pago y tokenización (PCI-DSS). **Decidido: Mercado Pago, con tarjetas y Yape** ([architecture.md](architecture.md#10-pasarela-de-pago-mercado-pago)). **Implementado:** Yape con Checkout API con Orders en el backend y la tokenización real en la app (`EXPO_PUBLIC_PAYMENT_TOKENIZER=mercadopago`, [dev-environment.md](dev-environment.md#con-el-sandbox-de-mercado-pago)). **Pendiente:** probar en el sandbox (si Mercado Pago exige el DNI en la orden, el cuerpo del 402 y la paginación de órdenes), activar los eventos de órdenes en los webhooks, habilitar Automatic Payments (débito automático con tarjeta), las comisiones, si se cobra en USD (M2) y el cuestionario PCI que aplica al formulario nativo de tarjeta | T5.1 (spike)      |
 | T4  | Proveedor de verificación de identidad. **Decidido (2026-11-11): VerificaID**, con Consulta (documental) y CheckMatch (biometría facial y prueba de vida). Integrado detrás de puertos ([documents.md](api/documents.md#verificación-de-identidad-en-línea-verificaid-copayni-42)). Faltan el token, el sandbox y las respuestas de VerificaID a las preguntas abiertas                                                                                                                                                                                                                                                                                                                                                                          | T6.1 (spike)      |
-| T5  | Proveedores de payout: bancos, wallets locales (p. ej. Yape/Plin si es Perú), prepago. Mercado Pago no documenta transferencias a cuentas bancarias en Perú: **sigue abierto**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | H5.3, D4          |
+| T5  | Proveedores de payout: bancos, wallets locales (p. ej. Yape/Plin si es Perú), prepago. Mercado Pago no documenta transferencias a cuentas bancarias en Perú: **sigue abierto**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | COPAYNI-187       |
 | T6  | Proveedor de envío de OTP (SMS y email). **Decidido: Amazon SES (email) y AWS End User Messaging SMS (SMS)**, implementado con `OTP_DELIVERY=aws`. **Pendiente:** dominio remitente, registro de la identidad de SMS para Perú y salir de los sandbox ([modules/otp-messaging](../infra/terraform/modules/otp-messaging/README.md))                                                                                                                                                                                                                                                                                                                                                                                                              | H2.2              |
 | T7  | Proveedor de push notifications. **Propuesto e implementado detrás de un puerto: Expo Push Service** (`PUSH_PROVIDER=expo`; `fake` en desarrollo), con los dispositivos, las preferencias y el envío de la tarea diaria en el backend ([notifications.md](api/notifications.md#aviso-en-el-celular-push-copayni-85)). **Pendiente:** aprobarlo, el proyecto de Expo con su token de acceso, un development build de la app para registrar el token y los recibos de entrega                                                                                                                                                                                                                                                                      | D6                |
-| T8  | Crash reporting y telemetría mobile                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | T1.6              |
+| T8  | Crash reporting y telemetría mobile                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | COPAYNI-192       |
 | T9  | Firma electrónica de contrato y pagaré                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | D3                |
 | T10 | **Dominio y ficheros de asociación de los enlaces profundos.** Hoy el backend reparte enlaces `ayni://invite` y la app no maneja ningún enlace entrante, así que la invitación a una junta privada y el referido solo funcionan tecleando el código. Con esquema propio basta con manejar el enlace; con *universal links* hace falta un dominio servido por HTTPS, sus dos ficheros y una página de respaldo. La decisión es **D17-4** | COPAYNI-178 |
 
@@ -434,11 +434,11 @@ La igualación por cadencia **solo se sostiene en la última columna**. Medido s
 
 | #   | Pendiente                                                                                                                                                                                                                  | Responsable  |
 | --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
-| L1  | Regulador aplicable (el diseño cita "Central Bank"; en Perú, SBS/UIF) y si la cooperativa requiere licencia para esta operativa                                                                                            | Legal        |
-| L2  | Requisitos KYC/AML (prevención de lavado de activos): documentos, listas restrictivas, monitoreo                                                                                                                           | Legal / TL   |
-| L3  | Protección de datos personales (Ley 29733 en Perú): consentimiento, retención y derechos ARCO                                                                                                                              | Legal        |
-| L4  | Textos de Términos de Uso y Política de Privacidad                                                                                                                                                                         | Legal        |
-| L5  | Retención y eliminación de documentos KYC (hoy no se borran)                                                                                                                                                               | Legal / TL   |
+| L1  | **COPAYNI-185.** Regulador aplicable (el diseño cita "Central Bank"; en Perú, SBS/UIF) y si la cooperativa requiere licencia para esta operativa                                                                                            | Legal        |
+| L2  | **COPAYNI-185.** Requisitos KYC/AML (prevención de lavado de activos): documentos, listas restrictivas, monitoreo                                                                                                                           | Legal / TL   |
+| L3  | **COPAYNI-185.** Protección de datos personales (Ley 29733 en Perú): consentimiento, retención y derechos ARCO                                                                                                                              | Legal        |
+| L4  | **COPAYNI-185.** Textos de Términos de Uso y Política de Privacidad                                                                                                                                                                         | Legal        |
+| L5  | **COPAYNI-186**, bloqueada por COPAYNI-185. Retención y eliminación de documentos KYC (hoy no se borran)                                                                                                                                                               | Legal / TL   |
 | L6  | **Tope legal del cargo por mora** por cadencia: lo exige R18 desde el 14/11/2026 y es criterio de finalización de COPAYNI-102. Preguntas y cifras en [3.4](#34-cargo-por-mora-por-cadencia-preguntas-para-cumplimiento-l1) | Cumplimiento |
 
 ## 6. Correcciones al Figma
@@ -464,7 +464,11 @@ De las seis de abajo, lo que queda vivo es solo el punto 2:
 
 ## 7. Siguiente paso recomendado
 
-Reescrito el 20/12/2026. Los tres pasos anteriores —cerrar M1–M3 y R1–R5, diseñar D1–D4 y D13, y generar el backlog
+Reescrito el 20/12/2026 y actualizado el 21/12/2026, cuando **todo lo que seguía sin issue pasó a tenerlo**
+(COPAYNI-180 a COPAYNI-196). La lista completa de lo que falta decidir, con una propuesta para cada cosa, está en
+[decisiones-pendientes.md](decisiones-pendientes.md).
+
+Los tres pasos anteriores —cerrar M1–M3 y R1–R5, diseñar D1–D4 y D13, y generar el backlog
 de esas pantallas— **están hechos en lo esencial**: M1–M6 se decidieron, de las R solo quedan sin decisión escrita
 **R8** (cuándo se cambia el método de cobro), **R10** (política de OTP y «Remember Me») y **R15** (salto del slider de
 payout, hoy 500 provisional), D1–D4 y D13 se diseñaron y se construyeron, y los issues salieron de
@@ -473,21 +477,25 @@ botella ya no es el diseño ni el backlog.
 
 1. **Legal, que es el único bloqueo con fecha.** PG1–PG6 (pagaré ejecutable, P3) y CM1–CM4 (tope del cargo por mora,
    L6) bloquean COPAYNI-99, COPAYNI-102 y COPAYNI-119, y con ellos encender `CIRCLE_CADENCES_ENABLED`: las tres
-   cadencias están construidas y probadas, y no se pueden activar sin saber qué se puede cobrar. Siguen pendientes
-   **L1–L5**.
+   cadencias están construidas y probadas, y no se pueden activar sin saber qué se puede cobrar. **L1–L4** son
+   **COPAYNI-185** y **L5** es **COPAYNI-186**, que aquel bloquea: el plazo de retención sale de L3.
 2. **Cerrar BO2 y aplicar el stack en prd.** Es lo que separa «construido» de «operable»: hoy el back-office solo
    funciona en local y en la cuenta de prd solo están aplicados `bootstrap` e `identity`
    ([backoffice-plan.md](backoffice-plan.md) §12).
 3. **Decidir COPAYNI-166** (si `JOIN_IDENTITY_CHECK` es editable). Publicarla permitiría apagar el KYC desde el
    back-office, y es lo último que le falta al grupo C de COPAYNI-133.
-4. **Resolver las mitigaciones de riesgo que siguen vivas** del §3.2. **P11** —cargo por mora proporcional a la deuda
-   total— vive en COPAYNI-102 y depende de L1. **P12** tiene el paliativo del 14/12/2026, pero no la gracia en días
-   hábiles. **P6, P13, P14 y P15 no tienen ticket**: se contienen con el tope bajo de payout, con USD deshabilitado y
-   con decisiones que nadie ha tomado todavía (quién absorbe la comisión de cobranza, qué pasa con el fondo si bajan
-   las Admin Fees).
+4. **Resolver las mitigaciones de riesgo que siguen vivas** del §3.2. Desde el 21/12/2026 **todas tienen issue**:
+   **P6** es COPAYNI-181, **P13** COPAYNI-182, **P14** COPAYNI-183 y **P15** COPAYNI-184. **P11** —cargo por mora
+   proporcional a la deuda total— sigue dentro de COPAYNI-102 y depende de L1, y **P12** tiene el paliativo del
+   14/12/2026 pero no la gracia en días hábiles.
+
+   Lo que este inventario destapó: **P7 y P8, los dos de severidad Alta, llevaban desde el 15/11/2026 sin ticket y
+   esta lista no los nombraba.** Son los que convierten crecer más rápido que el fondo en pérdida corporativa:
+   `GUARANTEE_FUND_MIN_INSTALLMENTS_PER_CIRCLE` es un umbral de alerta y no un bloqueo, y `member_payable` no tiene
+   tope. Su mitigación, ya acotada, es **COPAYNI-180**.
 5. **Responder las preguntas de UX que quedan**, que ya no bloquean nada construido pero sí lo que falta: Q8–Q11
    (passcode), Q13 y Q14 (estados), D15-1 a D15-3 (marca), D16-2 a D16-4 y R6 (carrusel y cashback), y D17-2 a D17-7
    (juntas privadas y enlaces).
-6. **Cerrar F6-6 y F6-7 en la cuenta de Figma:** congelar el archivo heredado y publicar la biblioteca. Son las dos
-   únicas tareas de diseño que quedan, y las dos son manuales
-   ([design/README.md](design/README.md)).
+6. **Cerrar F6-6 y F6-7 en la cuenta de Figma** (**COPAYNI-193**): congelar el archivo heredado y publicar la
+   biblioteca. Son las dos únicas tareas de diseño que quedan, las dos son manuales
+   ([design/README.md](design/README.md)), y lo único que les falta es decidir quién las hace (F6-5).
