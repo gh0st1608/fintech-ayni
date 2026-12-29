@@ -31,6 +31,25 @@ variable "sms" {
   }
 }
 
+variable "infobip" {
+  description = "Envío del OTP por SMS con la SMS API de Infobip (COPAYNI-200). null: sin Infobip. No crea nada en AWS, solo variables de entorno: Infobip no necesita identidad de origen ni trámite de short code. La API Key es un secreto y se inyecta aparte, por la variable secrets del stack."
+  type = object({
+    base_url = string
+    sender   = string
+  })
+  default = null
+
+  validation {
+    condition     = var.infobip == null || can(regex("^https://[a-z0-9]+\\.api\\.infobip\\.com$", var.infobip.base_url))
+    error_message = "base_url tiene que ser la de la cuenta en el portal de Infobip: https://<algo>.api.infobip.com, sin barra final. No hay una URL genérica."
+  }
+
+  validation {
+    condition     = var.infobip == null || var.sms == null
+    error_message = "sms e infobip son dos proveedores del mismo canal: configure uno, no los dos."
+  }
+}
+
 variable "tags" {
   description = "Etiquetas adicionales."
   type        = map(string)

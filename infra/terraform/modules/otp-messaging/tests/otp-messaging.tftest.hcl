@@ -100,6 +100,73 @@ run "sms_transaccional" {
   }
 }
 
+run "infobip_no_crea_nada_en_aws" {
+  command = plan
+
+  variables {
+    infobip = { base_url = "https://abc123.api.infobip.com", sender = "Ayni" }
+  }
+
+  assert {
+    condition = (
+      length(aws_pinpointsmsvoicev2_configuration_set.otp) == 0 &&
+      length(aws_sesv2_email_identity.domain) == 0 &&
+      output.send_policy_json == null
+    )
+    error_message = "Infobip envía por HTTPS con una API Key: ni recursos ni permisos en AWS."
+  }
+
+  assert {
+    condition = (
+      output.app_environment["OTP_DELIVERY"] == "aws" &&
+      output.app_environment["OTP_SMS_PROVIDER"] == "infobip" &&
+      output.app_environment["OTP_INFOBIP_BASE_URL"] == "https://abc123.api.infobip.com" &&
+      output.app_environment["OTP_INFOBIP_SENDER"] == "Ayni" &&
+      !contains(keys(output.app_environment), "OTP_SMS_ORIGINATION_IDENTITY")
+    )
+    error_message = "Con Infobip solo, el canal de SMS tiene que quedar encendido igual."
+  }
+}
+
+run "infobip_con_email_conserva_ses" {
+  command = plan
+
+  variables {
+    email   = { domain = "mail.ayni.pe", from_address = "no-reply@mail.ayni.pe" }
+    infobip = { base_url = "https://abc123.api.infobip.com", sender = "Ayni" }
+  }
+
+  assert {
+    condition = (
+      length(aws_sesv2_email_identity.domain) == 1 &&
+      output.app_environment["OTP_EMAIL_FROM"] == "no-reply@mail.ayni.pe" &&
+      output.app_environment["OTP_SMS_PROVIDER"] == "infobip"
+    )
+    error_message = "El email sigue por SES, con su política, mientras el SMS va por Infobip."
+  }
+}
+
+run "base_url_generica_de_infobip_falla" {
+  command = plan
+
+  variables {
+    infobip = { base_url = "https://api.infobip.com", sender = "Ayni" }
+  }
+
+  expect_failures = [var.infobip]
+}
+
+run "dos_proveedores_del_mismo_canal_fallan" {
+  command = plan
+
+  variables {
+    sms     = { origination_identity_arn = "arn:aws:sms-voice:us-east-1:111122223333:phone-number/phone-abc123" }
+    infobip = { base_url = "https://abc123.api.infobip.com", sender = "Ayni" }
+  }
+
+  expect_failures = [var.infobip]
+}
+
 run "remitente_de_otro_dominio_falla" {
   command = plan
 

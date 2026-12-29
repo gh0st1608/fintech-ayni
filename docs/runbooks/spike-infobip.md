@@ -92,10 +92,10 @@ El objetivo es solo ver si llega, así que use el camino más corto que tenga do
 
 > **Sobre qué API usar.** La documentación que aportó el PO describe la **API de 2FA**
 > (`/2fa/2/...`), y para esta prueba sirve: lo que se mide es la entrega al teléfono, no quién genera
-> el código. **La integración definitiva NO usará 2FA**, sino la **SMS API**, porque nuestro backend
-> ya es dueño del ciclo del OTP —`AuthChallenge`, el hasheado, los intentos, los reenvíos y la
-> política R10— y 2FA lo duplicaría. La ruta exacta de la SMS API **léala en la documentación de su
-> cuenta**; no la dé por sabida ni la copie de aquí.
+> el código. **La integración NO usa 2FA**, sino la **SMS API v3** (`POST /sms/3/messages`), porque
+> nuestro backend ya es dueño del ciclo del OTP —`AuthChallenge`, el hasheado, los intentos, los
+> reenvíos y la política R10— y 2FA lo duplicaría, generando su propio PIN y su propio contador. Ese
+> adaptador ya está construido y probado (§10); lo que este spike decide es si se enciende.
 
 > **Las dos llamadas que siguen también están como colección de Postman**, en
 > `spike-infobip.postman_collection.json` y `spike-infobip.postman_environment.json`, en esta misma
@@ -252,8 +252,13 @@ No hace falta construir nada de esto: existe y está probado.
 | El aviso a la app de qué canales hay | `GET /v1/auth/channels`, ya consumido por la app |
 | El ciclo del OTP: desafío, intentos, reenvíos, caducidad, hasheado | `apps/backend/src/modules/auth/domain/entities/auth-challenge.ts` |
 | La política R10 | `apps/backend/src/config/env.validation.ts` (`OTP_*`) |
+| **El adaptador de Infobip**, con la SMS API v3, el número sin `+` y el rechazo de un 200 con el mensaje rechazado | `.../infrastructure/messaging/infobip-otp-sender.ts` |
+| **Su configuración**, con las tres variables o ninguna | `env.validation.ts` (`OTP_SMS_PROVIDER`, `OTP_INFOBIP_*`) |
+| **Su Terraform**, que no crea nada en AWS | `infra/terraform/modules/otp-messaging` (variable `infobip`) |
 
-Lo único que añade la integración es un adaptador más y su configuración.
+Lo único que añadía la integración era un adaptador más y su configuración, y **ya está añadido**
+(29/12/2026). El canal queda apagado: lo que falta no es código, es la evidencia que produce este
+guion.
 
 **Y una cosa que sí hay que construir antes de encender el canal:** el tope de envíos por número de
 destino (COPAYNI-201). Hoy el límite se cuenta por usuario y el usuario se crea antes de comprobarlo,

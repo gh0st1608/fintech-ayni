@@ -1,4 +1,4 @@
-# Arquitectura de los canales del OTP: antes, hoy y lo propuesto
+# Arquitectura de los canales del OTP: antes, hoy y lo construido
 
 **Fecha:** 29 de diciembre de 2026.
 **Tickets:** COPAYNI-190, COPAYNI-198, COPAYNI-199, COPAYNI-200, COPAYNI-201 y COPAYNI-89.
@@ -267,10 +267,17 @@ una limitación técnica nuestra, es lo que dejó al producto sin canal de SMS.
 
 ---
 
-## 4. Estado C — lo propuesto: el SMS vuelve, por Infobip
+## 4. Estado C — construido y apagado: el SMS vuelve, por Infobip
 
-**Nada de esto existe todavía.** Depende de que el spike COPAYNI-200 responda que Infobip entrega a un
-celular peruano sin short code.
+**El código existe desde el 29/12/2026 y el canal está apagado.** El adaptador, su configuración y su
+Terraform están escritos y probados; lo que falta no es construcción, es evidencia: que el spike
+COPAYNI-200 responda que Infobip **entrega de verdad** a un celular peruano, con qué remitente y a qué
+precio. Hasta entonces, `OTP_SMS_PROVIDER` se queda en `aws` sin identidad de origen, que es como
+decir «sin SMS», y `GET /auth/channels` sigue ofreciendo solo el correo.
+
+Antes de encenderlo hace falta además el tope de envíos por número de destino (COPAYNI-201): hoy el
+contador va por usuario y el usuario se crea antes de comprobarlo, así que cada número nuevo arranca
+en cero.
 
 ```mermaid
 flowchart TB
@@ -356,13 +363,13 @@ Hace falta con cualquier proveedor, así que no depende del spike y se puede con
 
 ## 5. Resumen: qué cambió en cada capa
 
-| Capa | A → B (hecho) | B → C (propuesto) |
+| Capa | A → B (hecho) | B → C (construido, apagado) |
 | --- | --- | --- |
 | Dominio (`AuthChallenge`, política R10) | Sin cambios | Sin cambios |
 | Puerto `OtpSenderPort` | Sin cambios | Sin cambios |
 | Adaptadores | Ninguno nuevo; el de SMS deja de instanciarse | **Uno nuevo**: `InfobipSmsOtpSender` |
 | Preferencia de canal de la firma | **`sms ?? email` → `email ?? sms`** (una línea) | Se queda como está |
-| Configuración | Desaparece `OTP_SMS_ORIGINATION_IDENTITY` | Entran `INFOBIP_BASE_URL`, `INFOBIP_API_KEY` y la plantilla |
+| Configuración | Desaparece `OTP_SMS_ORIGINATION_IDENTITY` | Entran `OTP_SMS_PROVIDER`, `OTP_INFOBIP_BASE_URL`, `OTP_INFOBIP_API_KEY` y `OTP_INFOBIP_SENDER`. **Sin plantilla**: la SMS API no la usa |
 | Terraform | El bloque `sms` sale del `tfvars` | Un secreto más; **ningún recurso nuevo de AWS** |
 | DKIM y DMARC | Sin cambios; pendientes de aplicar | Sin cambios |
 | App móvil | Nada: `GET /auth/channels` ya la adapta | Nada, por lo mismo |

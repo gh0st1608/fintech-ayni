@@ -1,9 +1,15 @@
 # Envío del código de verificación (OTP) de la API (pending-scope T6): email con SES v2 y SMS con
-# AWS End User Messaging SMS. La API elige el canal según el identificador del usuario.
+# AWS End User Messaging SMS o con la SMS API de Infobip. La API elige el canal según el
+# identificador del usuario, y el proveedor de SMS según OTP_SMS_PROVIDER.
+#
+# El camino de Infobip no crea ningún recurso aquí: no hay identidad de origen que registrar ni
+# permiso de IAM que conceder, porque el envío sale por HTTPS con una API Key. Por eso solo aparece
+# en app_environment (COPAYNI-200).
 
 locals {
-  email_enabled = var.email != null
-  sms_enabled   = var.sms != null
+  email_enabled   = var.email != null
+  sms_enabled     = var.sms != null
+  infobip_enabled = var.infobip != null
 }
 
 # --- Email (SES) --------------------------------------------------------------------------------

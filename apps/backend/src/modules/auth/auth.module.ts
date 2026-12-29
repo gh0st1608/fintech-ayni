@@ -357,8 +357,20 @@ function authPolicy(config: AppConfigService): AuthPolicy {
           sesEndpoint: config.get('OTP_SES_ENDPOINT', { infer: true }),
           smsOriginationIdentity: config.get('OTP_SMS_ORIGINATION_IDENTITY', { infer: true }),
           smsConfigurationSet: config.get('OTP_SMS_CONFIGURATION_SET', { infer: true }),
+          smsProvider: config.get('OTP_SMS_PROVIDER', { infer: true }),
+          infobipBaseUrl: config.get('OTP_INFOBIP_BASE_URL', { infer: true }),
+          infobipApiKey: config.get('OTP_INFOBIP_API_KEY', { infer: true }),
+          infobipSender: config.get('OTP_INFOBIP_SENDER', { infer: true }),
         });
-        logger.log({ event: 'auth.otp_delivery', channels: activeChannels });
+        // El proveedor de SMS se registra al arrancar: con dos posibles, saber cuál quedó activo
+        // no debería exigir leer la configuración de la tarea.
+        logger.log({
+          event: 'auth.otp_delivery',
+          channels: activeChannels,
+          ...(activeChannels.includes('sms') && {
+            smsProvider: config.get('OTP_SMS_PROVIDER', { infer: true }),
+          }),
+        });
         // Con el código fijo de desarrollo no se envía nada, pero los dos canales valen: la app
         // debe seguir ofreciendo correo y teléfono.
         return { sender, channels: devCode ? [...OTP_CHANNELS_VALUES] : activeChannels };

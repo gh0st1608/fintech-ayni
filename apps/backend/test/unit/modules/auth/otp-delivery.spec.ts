@@ -21,6 +21,7 @@ import {
   SmsOtpSender,
 } from '@src/modules/auth/infrastructure/messaging/aws-otp-senders';
 import { resolveOtpLanguage } from '@src/modules/auth/application/ports/auth.ports';
+import { InfobipSmsOtpSender } from '@src/modules/auth/infrastructure/messaging/infobip-otp-sender';
 import {
   otpEmail,
   otpSmsText,
@@ -251,6 +252,131 @@ describe('ChannelOtpSender', () => {
   });
 });
 
+describe('InfobipSmsOtpSender', () => {
+  const options = {
+    baseUrl: 'https://ejemplo.api.infobip.com',
+    apiKey: 'clave-de-prueba-con-mas-de-32-caracteres',
+    sender: 'Ayni',
+    ttlSeconds: 300,
+    timeoutMs: 5_000,
+  };
+
+  /** Respuesta de `POST /sms/3/messages` con la forma que documenta Infobip. */
+  function respuesta(groupName: string, httpStatus = 200): Response {
+    return {
+      ok: httpStatus < 400,
+      status: httpStatus,
+      json: () =>
+        Promise.resolve({
+          bulkId: '2034072219640523072',
+          messages: [
+            {
+              messageId: '2250be2d4219-3af1-78856-aabe-1362af1edfd2',
+              destination: '51987654321',
+              status: { groupId: 1, groupName, id: 26, name: `${groupName}_ACCEPTED` },
+              details: { messageCount: 1 },
+            },
+          ],
+        }),
+    } as unknown as Response;
+  }
+
+  it('manda el texto a /sms/3/messages con el número sin el «+»', async () => {
+    const http = jest.fn<Promise<Response>, Parameters<typeof fetch>>(() =>
+      Promise.resolve(respuesta('PENDING')),
+    );
+    const sender = new InfobipSmsOtpSender(options, http);
+
+    await sender.send({ channel: 'sms', destination: PHONE, code: CODE, language: 'es' });
+
+    const [url, init] = http.mock.calls[0] ?? [];
+    expect(url).toBe('https://ejemplo.api.infobip.com/sms/3/messages');
+    expect(init?.method).toBe('POST');
+    expect(init?.headers).toMatchObject({
+      Authorization: `App ${options.apiKey}`,
+      'Content-Type': 'application/json',
+    });
+    // La forma del cuerpo es la de la SMS API v3: sender, destinations[].to y content.text.
+    expect(JSON.parse(init?.body as string)).toEqual({
+      messages: [
+        {
+          sender: 'Ayni',
+          destinations: [{ to: '51987654321' }],
+          content: { text: otpSmsText({ code: CODE, ttlSeconds: 300, language: 'es' }) },
+        },
+      ],
+    });
+  });
+
+  it('no registra el código, el destino ni la API Key', async () => {
+    const logs = captureLogs();
+    const http = jest.fn(() => Promise.resolve(respuesta('PENDING')));
+    const sender = new InfobipSmsOtpSender(options, http);
+
+    await sender.send({ channel: 'sms', destination: PHONE, code: CODE, language: 'es' });
+
+    expect(logs.text()).toContain('auth.otp_sent');
+    expect(logs.text()).not.toContain(CODE);
+    expect(logs.text()).not.toContain(PHONE);
+    expect(logs.text()).not.toContain('51987654321');
+    expect(logs.text()).not.toContain(options.apiKey);
+  });
+
+  it('un 200 con el mensaje rechazado no se da por enviado', async () => {
+    // Infobip responde 200 aunque rechace el mensaje: quedarse en el código HTTP dejaría a la
+    // persona esperando un SMS que no va a llegar.
+    const logs = captureLogs();
+    const http = jest.fn(() => Promise.resolve(respuesta('REJECTED')));
+    const sender = new InfobipSmsOtpSender(options, http);
+
+    await expect(
+      sender.send({ channel: 'sms', destination: PHONE, code: CODE, language: 'es' }),
+    ).rejects.toBeInstanceOf(InfrastructureError);
+    expect(logs.text()).toContain('REJECTED');
+    expect(logs.text()).not.toContain(PHONE);
+  });
+
+  it('una respuesta sin la forma documentada tampoco se da por enviada', async () => {
+    const http = jest.fn(
+      () =>
+        Promise.resolve({
+          ok: true,
+          status: 200,
+          json: () => Promise.resolve({}),
+        }) as unknown as Promise<Response>,
+    );
+    const sender = new InfobipSmsOtpSender(options, http);
+
+    await expect(
+      sender.send({ channel: 'sms', destination: PHONE, code: CODE, language: 'es' }),
+    ).rejects.toThrow('sin estado');
+  });
+
+  it('un error HTTP falla sin filtrar el cuerpo', async () => {
+    const logs = captureLogs();
+    const http = jest.fn(() => Promise.resolve(respuesta('REJECTED', 401)));
+    const sender = new InfobipSmsOtpSender(options, http);
+
+    await expect(
+      sender.send({ channel: 'sms', destination: PHONE, code: CODE, language: 'es' }),
+    ).rejects.toThrow('HTTP 401');
+    expect(logs.text()).not.toContain(options.apiKey);
+  });
+
+  it('un vencimiento no se reintenta: un segundo intento sería un segundo SMS cobrado', async () => {
+    const timeout = Object.assign(new Error(`timeout de ${options.baseUrl}`), {
+      name: 'TimeoutError',
+    });
+    const http = jest.fn(() => Promise.reject(timeout));
+    const sender = new InfobipSmsOtpSender(options, http);
+
+    await expect(
+      sender.send({ channel: 'sms', destination: PHONE, code: CODE, language: 'es' }),
+    ).rejects.toThrow('TimeoutError');
+    expect(http).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('selectOtpSender', () => {
   const base = { region: 'us-east-1', codeTtlSeconds: 300 };
 
@@ -290,6 +416,41 @@ describe('selectOtpSender', () => {
     });
     expect(both.activeChannels).toEqual(['email', 'sms']);
     expect(both.sender).toBeInstanceOf(ChannelOtpSender);
+  });
+
+  it('con infobip el SMS va por Infobip y el email se queda en SES', () => {
+    const selection = selectOtpSender({
+      ...base,
+      delivery: 'aws',
+      emailFrom: 'no-reply@ayni.pe',
+      smsProvider: 'infobip',
+      infobipBaseUrl: 'https://ejemplo.api.infobip.com',
+      infobipApiKey: 'clave-de-prueba-con-mas-de-32-caracteres',
+      infobipSender: 'Ayni',
+      // La identidad de AWS sigue puesta y no se usa: manda el proveedor, no lo que sobra.
+      smsOriginationIdentity: 'pool-abc',
+    });
+
+    expect(selection.activeChannels).toEqual(['email', 'sms']);
+    const senders = (selection.sender as unknown as { senders: Record<string, unknown> }).senders;
+    expect(senders.sms).toBeInstanceOf(InfobipSmsOtpSender);
+    expect(senders.email).toBeInstanceOf(SesEmailOtpSender);
+  });
+
+  it('con un dato de Infobip a medias el SMS queda apagado, no a medio configurar', async () => {
+    const selection = selectOtpSender({
+      ...base,
+      delivery: 'aws',
+      emailFrom: 'no-reply@ayni.pe',
+      smsProvider: 'infobip',
+      infobipBaseUrl: 'https://ejemplo.api.infobip.com',
+      infobipSender: 'Ayni',
+    });
+
+    expect(selection.activeChannels).toEqual(['email']);
+    await expect(
+      selection.sender.send({ channel: 'sms', destination: PHONE, code: CODE, language: 'es' }),
+    ).rejects.toThrow('No hay proveedor de envío de OTP configurado');
   });
 });
 

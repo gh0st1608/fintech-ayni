@@ -39,12 +39,22 @@ alert_emails = []
 # indeterminado. Si alguna vez se recrea la zona, el nuevo id se obtiene con:
 #   terraform apply -target=aws_route53_zone.api && terraform output route53_zone_id
 # CAMBIAR el buzon que recibira los informes de DMARC (null: politica sin informes).
+# El SMS no esta configurado: AWS exige para Peru un short code que el PO no autorizo
+# (COPAYNI-198). El camino abierto es Infobip, que no crea nada en AWS; se enciende descomentando
+# infobip y cargando la API Key en el secreto de la API, bajo la clave otp_infobip_api_key.
+# NO ENCENDERLO todavia: falta el resultado del spike COPAYNI-200 (si entrega de verdad en Peru y a
+# que precio) y el tope de envios por numero de destino (COPAYNI-201). Sin ese tope, una sola IP
+# puede gastar unos US$ 19.90 por minuto.
 otp_messaging = {
   email = {
     domain          = "backend-ayni.solutionserj.com"
     from_address    = "Ayni <no-reply@backend-ayni.solutionserj.com>"
     route53_zone_id = "Z0628311B0DF39706VFE"
   }
+  # infobip = {
+  #   base_url = "https://REEMPLACE.api.infobip.com" # la de la cuenta, del portal
+  #   sender   = "Ayni"                              # lo que el spike confirme que Peru admite
+  # }
 }
 dmarc_report_email = null
 
