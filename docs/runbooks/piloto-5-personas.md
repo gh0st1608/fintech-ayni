@@ -87,6 +87,10 @@ mantiene válida la firma de S3.
 - Inspector de ngrok: <http://localhost:4040>
 - El gateway sin túnel: <http://localhost:8080/health/live>
 
+**La base de datos del piloto es la que levanta `npm run db:up`, no RDS.** Es `postgres:17.6-alpine`, la misma
+versión mayor que la de producción (ADR 2), así que las migraciones se comportan igual. El
+piloto no necesita ninguna base de datos en AWS.
+
 Si el 5432 está ocupado, `DB_PORT=55433 npm run db:up`, y el mismo valor en el `.env`.
 
 ---
@@ -106,9 +110,18 @@ WAF. El coste es prácticamente cero.
 
 ```bash
 cd infra/terraform/live/prd/us-east-1/api
-terraform plan -target=module.otp_messaging -target=aws_route53_record.dmarc
-# Revisar el plan ANTES de aplicar: tiene que crear solo SES, sus registros y el configuration set.
+terraform plan -var image_tag=$(git rev-parse --short HEAD) \
+  -target=module.otp_messaging -target=aws_route53_record.dmarc
 ```
+
+`image_tag` es obligatoria aunque el target no la use, y exige un SHA de commit. El plan, ejecutado
+el 29/12/2026, da `5 to add, 0 to change, 0 to destroy`: la identidad de SES, los tres CNAME de
+DKIM y el TXT de `_dmarc` (`v=DMARC1; p=none`, sin `rua` porque `dmarc_report_email` es `null`). El
+configuration set ya está aplicado de antes.
+
+> **El `-target` no es opcional.** El estado del stack guarda una base de datos RDS que fue borrada
+> fuera de Terraform, así que **un apply sin `-target` recrearía un `db.t4g.small` Multi-AZ**. Con
+> `-target`, Terraform también acota el refresco y ni siquiera la mira.
 
 Con eso el remitente es `no-reply@backend-ayni.solutionserj.com` de verdad.
 
