@@ -47,7 +47,8 @@ function rejectionMessage(t: TFunction, error: SignatureRejectedError): string {
 
 /**
  * D3 · Firma de documentos (Figma 2051:2304, COPAYNI-89): el contrato y el pagaré con su estado
- * de lectura y la firma con un código al celular. Hasta firmar, el turno está **reservado, no
+ * de lectura y la firma con un código al contacto que diga `maskedDestination` —el correo desde el
+ * 29/12/2026, el celular si no hay correo—. Hasta firmar, el turno está **reservado, no
  * firme**: si vence el plazo, se libera y vuelve a ofrecerse.
  */
 export function SignAgreementsScreen({

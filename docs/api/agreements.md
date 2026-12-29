@@ -1,6 +1,6 @@
 # Contrato de API: firma del contrato y del pagaré
 
-**Estado:** implementado en el backend (`apps/backend/src/modules/agreements`, COPAYNI-89), con **firma electrónica simple** por código al celular. Corresponde al pendiente **D3** de [pending-scope.md](../pending-scope.md).
+**Estado:** implementado en el backend (`apps/backend/src/modules/agreements`, COPAYNI-89), con **firma electrónica simple** por código al correo, o al celular si la persona no tiene correo. Corresponde al pendiente **D3** de [pending-scope.md](../pending-scope.md).
 
 Usa el contrato común de respuestas descrito en [auth.md](auth.md). Requiere `Authorization: Bearer <accessToken>`.
 
@@ -10,10 +10,10 @@ Usa el contrato común de respuestas descrito en [auth.md](auth.md). Requiere `A
 
 | Tema             | Supuesto                                                                                               | Variable                         |
 | ---------------- | ------------------------------------------------------------------------------------------------------ | -------------------------------- |
-| Nivel de firma   | Electrónica **simple**: código al celular y evidencia. Sin mérito ejecutivo (PG1)                      | —                                |
+| Nivel de firma   | Electrónica **simple**: código al contacto y evidencia. Sin mérito ejecutivo (PG1)                     | —                                |
 | Plazo            | 48 h desde la unión; vencido, el turno se libera y vuelve a ofrecerse                                  | `AGREEMENT_SIGNATURE_TTL_HOURS`  |
 | Código           | Mismos plazos, intentos y reenvíos que el OTP del login (R10)                                          | `OTP_*`                          |
-| Destino          | El celular; sin teléfono, el email                                                                     | —                                |
+| Destino          | El email; sin email, el celular. Invertido el 29/12/2026 por coste                                     | —                                |
 | Artefacto        | Texto canónico renderizado al unirse, guardado con su versión y su SHA-256. **No se genera PDF** (PG2) | —                                |
 | Lectura previa   | Hay que abrir los dos documentos antes de pedir el código                                              | —                                |
 
@@ -64,7 +64,13 @@ Errores: `AGREEMENT_NOT_FOUND` (404), `VALIDATION_ERROR` si el documento no es u
 
 ## `POST /v1/me/agreements/{id}/signature-code`
 
-Sin cuerpo. Envía el código al celular; un segundo pedido lo reenvía con la ventana del OTP.
+Sin cuerpo. Envía el código **al correo**, y solo al celular si la persona no tiene correo; un
+segundo pedido lo reenvía con la ventana del OTP.
+
+> **La preferencia de canal se invirtió el 29/12/2026.** Hasta entonces el código iba al celular
+> (COPAYNI-89). El PO la cambió al ponerle precio al SMS: la firma ocurre en cada junta, no una vez
+> por persona, así que era el mayor consumidor de SMS del producto. `maskedDestination` dice a dónde
+> fue, y el cliente no debe suponer el canal.
 
 ```json
 {
