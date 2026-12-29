@@ -92,10 +92,17 @@ El objetivo es solo ver si llega, así que use el camino más corto que tenga do
 
 > **Sobre qué API usar.** La documentación que aportó el PO describe la **API de 2FA**
 > (`/2fa/2/...`), y para esta prueba sirve: lo que se mide es la entrega al teléfono, no quién genera
-> el código. **La integración definitiva NO usará 2FA**, sino la **SMS API**, porque nuestro backend
-> ya es dueño del ciclo del OTP —`AuthChallenge`, el hasheado, los intentos, los reenvíos y la
-> política R10— y 2FA lo duplicaría. La ruta exacta de la SMS API **léala en la documentación de su
-> cuenta**; no la dé por sabida ni la copie de aquí.
+> el código. **La integración NO usa 2FA**, sino la **SMS API v3** (`POST /sms/3/messages`), porque
+> nuestro backend ya es dueño del ciclo del OTP —`AuthChallenge`, el hasheado, los intentos, los
+> reenvíos y la política R10— y 2FA lo duplicaría, generando su propio PIN y su propio contador. Ese
+> adaptador ya está construido y probado (§10); lo que este spike decide es si se enciende.
+
+> **Las dos llamadas que siguen también están como colección de Postman**, en
+> `spike-infobip.postman_collection.json` y `spike-infobip.postman_environment.json`, en esta misma
+> carpeta. Guardan los dos identificadores solas, comprueban que el marcador `{{pin}}` no se
+> pierda y vigilan que el texto siga sin tildes. El environment se versiona con la clave
+> **vacía**: se rellena en Postman y no se exporta con ella dentro. Ninguna de sus llamadas
+> envía un SMS.
 
 Con la API de 2FA, siguiendo los pasos de la documentación del PO:
 
@@ -129,7 +136,7 @@ curl -sS -X POST "$INFOBIP_BASE_URL/2fa/2/applications/APPLICATION_ID/messages" 
   -d '{
         "pinType": "NUMERIC",
         "messageText": "Tu codigo de verificacion es {{pin}}",
-        "pinLength": 6,
+        "pinLength": 4,
         "senderId": "Ayni"
       }'
 ```
@@ -138,6 +145,12 @@ curl -sS -X POST "$INFOBIP_BASE_URL/2fa/2/applications/APPLICATION_ID/messages" 
 caracteres en GSM-7, pero **un solo acento o una «ñ» bajan el límite a 70** y el mismo mensaje pasa a
 facturar doble. Escribir «código» en lugar de «codigo» duplica la factura del canal entero. Si
 alguien lo «corrige» más adelante, eso es lo que pasa.
+
+**`pinLength` es 4 porque el producto genera códigos de cuatro dígitos**, no de seis: lo fija
+`randomInt(0, 10_000).toString().padStart(4, '0')` en
+`apps/backend/src/modules/auth/infrastructure/crypto/otp.adapters.ts:17`. La longitud es lo único de
+esta configuración que la persona llega a ver en el teléfono, así que conviene que la prueba se
+parezca al producto también en eso.
 
 `senderId: "Ayni"` es lo que pone a prueba la pregunta 2. Si Infobip lo rechaza o lo sustituye, es un
 hallazgo, no un error: anótelo y siga.
@@ -239,8 +252,13 @@ No hace falta construir nada de esto: existe y está probado.
 | El aviso a la app de qué canales hay | `GET /v1/auth/channels`, ya consumido por la app |
 | El ciclo del OTP: desafío, intentos, reenvíos, caducidad, hasheado | `apps/backend/src/modules/auth/domain/entities/auth-challenge.ts` |
 | La política R10 | `apps/backend/src/config/env.validation.ts` (`OTP_*`) |
+| **El adaptador de Infobip**, con la SMS API v3, el número sin `+` y el rechazo de un 200 con el mensaje rechazado | `.../infrastructure/messaging/infobip-otp-sender.ts` |
+| **Su configuración**, con las tres variables o ninguna | `env.validation.ts` (`OTP_SMS_PROVIDER`, `OTP_INFOBIP_*`) |
+| **Su Terraform**, que no crea nada en AWS | `infra/terraform/modules/otp-messaging` (variable `infobip`) |
 
-Lo único que añade la integración es un adaptador más y su configuración.
+Lo único que añadía la integración era un adaptador más y su configuración, y **ya está añadido**
+(29/12/2026). El canal queda apagado: lo que falta no es código, es la evidencia que produce este
+guion.
 
 **Y una cosa que sí hay que construir antes de encender el canal:** el tope de envíos por número de
 destino (COPAYNI-201). Hoy el límite se cuenta por usuario y el usuario se crea antes de comprobarlo,

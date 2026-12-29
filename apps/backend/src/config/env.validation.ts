@@ -52,6 +52,8 @@ export const PAYOUT_MAX_WITHOUT_BIOMETRIC_KYC = 600_000;
 
 /** Envío del OTP (pending-scope T6): ninguno o AWS (SES y End User Messaging SMS). */
 export const OTP_DELIVERIES = ['none', 'aws'] as const;
+/** Quién entrega el SMS del OTP: End User Messaging SMS de AWS, o la SMS API de Infobip. */
+export const OTP_SMS_PROVIDERS = ['aws', 'infobip'] as const;
 
 /** Pasarelas de pago admitidas (COPAYNI-34). */
 export const PAYMENT_GATEWAYS = ['fake', 'mercadopago'] as const;
@@ -1334,6 +1336,38 @@ export class EnvironmentVariables {
   @IsOptional()
   @Matches(/^[A-Za-z0-9_-]{1,64}$/, { message: 'OTP_SMS_CONFIGURATION_SET no es válido' })
   OTP_SMS_CONFIGURATION_SET?: string;
+
+  /**
+   * Quién entrega el SMS (COPAYNI-200): `aws` (End User Messaging SMS, exige el short code que el
+   * PO no autorizó) o `infobip` (SMS API, no exige trámite). El email no cambia: sigue siendo SES.
+   */
+  @IsIn(OTP_SMS_PROVIDERS)
+  OTP_SMS_PROVIDER: (typeof OTP_SMS_PROVIDERS)[number] = 'aws';
+
+  /**
+   * Base URL de la cuenta de Infobip, del portal: `https://<algo>.api.infobip.com`. Infobip no
+   * tiene una URL genérica, así que la de un ejemplo no sirve.
+   */
+  @IsOptional()
+  @IsUrl({ require_tld: true, require_protocol: true, protocols: ['https'] })
+  OTP_INFOBIP_BASE_URL?: string;
+
+  /**
+   * API Key de Infobip, con el permiso `sms:message:send`. Es un secreto de Secrets Manager: nunca
+   * se pone a mano ni se versiona.
+   */
+  @IsOptional()
+  @IsString()
+  @MinLength(32)
+  OTP_INFOBIP_API_KEY?: string;
+
+  /**
+   * Remitente que ve quien recibe el SMS. Si Perú no admite remitente alfanumérico, aquí va el
+   * número compartido que lo sustituya; durante la prueba gratuita, `ServiceSMS`.
+   */
+  @IsOptional()
+  @Matches(/^[A-Za-z0-9 .-]{3,16}$/, { message: 'OTP_INFOBIP_SENDER no es válido' })
+  OTP_INFOBIP_SENDER?: string;
 }
 
 /** Si se exporta alguna señal de telemetría (y por tanto se necesita el endpoint OTLP). */
@@ -1542,13 +1576,39 @@ export function validateEnvironment(config: Record<string, unknown>): Environmen
   if (env.OTP_DELIVERY === 'aws' && env.OTP_DEV_CODE !== undefined) {
     throw new Error('Configuración inválida:\n- OTP_DEV_CODE: no se admite con OTP_DELIVERY=aws');
   }
-  if (
-    env.OTP_DELIVERY === 'aws' &&
-    env.OTP_EMAIL_FROM === undefined &&
-    env.OTP_SMS_ORIGINATION_IDENTITY === undefined
-  ) {
+  // El canal de SMS está configurado si lo está el proveedor elegido; el del otro no cuenta.
+  const smsConfigured =
+    env.OTP_SMS_PROVIDER === 'infobip'
+      ? env.OTP_INFOBIP_BASE_URL !== undefined
+      : env.OTP_SMS_ORIGINATION_IDENTITY !== undefined;
+  if (env.OTP_DELIVERY === 'aws' && env.OTP_EMAIL_FROM === undefined && !smsConfigured) {
     throw new Error(
-      'Configuración inválida:\n- OTP_DELIVERY: aws requiere OTP_EMAIL_FROM, OTP_SMS_ORIGINATION_IDENTITY o ambos',
+      'Configuración inválida:\n- OTP_DELIVERY: aws requiere OTP_EMAIL_FROM, el canal de SMS de OTP_SMS_PROVIDER, o ambos',
+    );
+  }
+  // Los tres datos de Infobip o ninguno: con dos, el canal arrancaría apagado y la persona vería
+  // un 503 sin que nada en el arranque lo explique.
+  if (env.OTP_DELIVERY === 'aws' && env.OTP_SMS_PROVIDER === 'infobip') {
+    const faltan = (
+      [
+        ['OTP_INFOBIP_BASE_URL', env.OTP_INFOBIP_BASE_URL],
+        ['OTP_INFOBIP_API_KEY', env.OTP_INFOBIP_API_KEY],
+        ['OTP_INFOBIP_SENDER', env.OTP_INFOBIP_SENDER],
+      ] as const
+    )
+      .filter(([, value]) => value === undefined)
+      .map(([name]) => name);
+    if (faltan.length > 0 && faltan.length < 3) {
+      throw new Error(
+        `Configuración inválida:\n- OTP_SMS_PROVIDER: infobip requiere ${faltan.join(', ')}`,
+      );
+    }
+  }
+  // Configurar Infobip y dejar el proveedor en aws deja el SMS yendo por otro sitio, o apagado,
+  // sin que nadie lo note. Es el error de despliegue más fácil de cometer aquí.
+  if (env.OTP_SMS_PROVIDER !== 'infobip' && env.OTP_INFOBIP_BASE_URL !== undefined) {
+    throw new Error(
+      'Configuración inválida:\n- OTP_INFOBIP_BASE_URL: sobra sin OTP_SMS_PROVIDER=infobip',
     );
   }
   if (errors.length === 0 && !env.CIRCLE_CADENCES_ENABLED.includes('monthly')) {

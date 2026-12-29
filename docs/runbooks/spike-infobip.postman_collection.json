@@ -1,0 +1,265 @@
+{
+  "info": {
+    "_postman_id": "b7a1c3d2-5e48-4f10-9c6b-2a8d4e7f1b03",
+    "name": "Infobip · Spike COPAYNI-200",
+    "description": "Las llamadas que devuelven `INFOBIP_2FA_APPLICATION_ID` y `INFOBIP_2FA_MESSAGE_ID`. Esos dos valores **no se piden en el portal de Infobip: los devuelve la API**, y por eso están aquí. Son los pasos 3.1 y 3.2 de `docs/runbooks/spike-infobip.md`.\n\n- **Ninguna credencial vive en este fichero.** La Base URL y la API Key se leen del environment `spike-infobip.postman_environment.json`, que se versiona con la clave **vacía**. Rellénela en Postman y no exporte el environment con la clave dentro.\n- **Ninguna de estas tres llamadas envía un SMS**, así que no gastan nada de los 15 mensajes de la cuenta de prueba.\n- **El envío (paso 3.3) se deja fuera a propósito.** Cada ejecución cuesta uno de los 15 mensajes, y la evidencia que decide el spike es la pantalla del teléfono —qué remitente aparece, cuánto tardó—, no la respuesta de la API. Eso se hace con el `curl` del runbook, mirando el reloj y el teléfono.\n- **La integración definitiva no usará 2FA**, sino la SMS API: el backend ya es dueño del ciclo del OTP (`AuthChallenge`, hasheado, intentos, reenvíos, política R10) y 2FA lo duplicaría. Esta colección sirve al spike, no al producto.\n\nCuando el spike cierre, **borre la aplicación 2FA creada aquí y la API Key del portal**. Una clave de prueba olvidada es una credencial viva.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "apikey",
+    "apikey": [
+      {
+        "key": "key",
+        "value": "Authorization",
+        "type": "string"
+      },
+      {
+        "key": "value",
+        "value": "App {{infobipApiKey}}",
+        "type": "string"
+      },
+      {
+        "key": "in",
+        "value": "header",
+        "type": "string"
+      }
+    ]
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// La Base URL y la API Key viven en el environment, nunca en este fichero ni en el repositorio.",
+          "const baseUrl = pm.environment.get('infobipBaseUrl');",
+          "const apiKey = pm.environment.get('infobipApiKey');",
+          "",
+          "if (!apiKey) {",
+          "  console.error('Falta infobipApiKey en el environment. Péguela en Postman (tipo secret) y no exporte el environment con la clave dentro.');",
+          "  pm.execution.skipRequest();",
+          "}",
+          "if (!baseUrl || baseUrl.indexOf('REEMPLACE') !== -1) {",
+          "  console.error('Falta infobipBaseUrl. Es la de su cuenta, del portal, con la forma https://<algo>.api.infobip.com. No existe una URL genérica.');",
+          "  pm.execution.skipRequest();",
+          "}",
+          "",
+          "// Infobip marca el código con {{pin}} y Postman usa esa misma sintaxis para sus variables. Si",
+          "// alguien definiera una variable llamada `pin`, Postman la sustituiría y la plantilla quedaría",
+          "// con un código fijo en lugar del marcador. Se borra antes de cada llamada.",
+          "pm.collectionVariables.unset('pin');",
+          "pm.environment.unset('pin');"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "3.0 · Comprobar credenciales — no envía ningún SMS",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{infobipBaseUrl}}/2fa/2/applications",
+          "host": [
+            "{{infobipBaseUrl}}"
+          ],
+          "path": [
+            "2fa",
+            "2",
+            "applications"
+          ]
+        },
+        "description": "Confirma que la Base URL y la API Key son correctas **antes** de crear nada, y recupera el `applicationId` si la aplicación del spike ya existía (por ejemplo, si 3.1 se corrió dos veces).\n\n**Aviso de honestidad:** la documentación que aportó el PO no describe esta ruta —cubre los cuatro `POST` de 2FA—, así que la forma exacta de la respuesta hay que confirmarla contra la documentación de su cuenta. El script la trata con cautela y no da por sabida su estructura: si no la reconoce, avisa en la consola en vez de fallar."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Las credenciales funcionan (no 401)', function () {",
+              "  pm.expect(pm.response.code, 'un 401 es API Key mal copiada; un 404 suele ser Base URL equivocada').to.not.eql(401);",
+              "});",
+              "",
+              "pm.test('Responde 200', function () {",
+              "  pm.response.to.have.status(200);",
+              "});",
+              "",
+              "// La forma de la respuesta no está en la documentación del PO: se tolera lista o envoltorio.",
+              "let body = null;",
+              "try { body = pm.response.json(); } catch (e) { body = null; }",
+              "const apps = Array.isArray(body)",
+              "  ? body",
+              "  : body && Array.isArray(body.applications)",
+              "    ? body.applications",
+              "    : null;",
+              "",
+              "if (!apps) {",
+              "  console.warn('La respuesta no es una lista de aplicaciones reconocible. Mírela y ajuste este script a la documentación de su cuenta:');",
+              "  console.warn(pm.response.text().slice(0, 500));",
+              "} else {",
+              "  console.log('Aplicaciones 2FA en la cuenta: ' + apps.length);",
+              "  const spike = apps.find(function (a) { return a && a.name === 'Ayni spike COPAYNI-200'; });",
+              "  if (spike && spike.applicationId) {",
+              "    pm.environment.set('infobip2faApplicationId', spike.applicationId);",
+              "    console.log('La aplicación del spike ya existía, no hace falta correr 3.1.');",
+              "    console.log('INFOBIP_2FA_APPLICATION_ID=' + spike.applicationId);",
+              "  }",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "3.1 · Crear la aplicación 2FA → applicationId",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Ayni spike COPAYNI-200\",\n  \"configuration\": {\n    \"pinAttempts\": 5,\n    \"allowMultiplePinVerifications\": false,\n    \"pinTimeToLive\": \"5m\",\n    \"verifyPinLimit\": \"1/3s\",\n    \"sendPinPerApplicationLimit\": \"100/1d\",\n    \"sendPinPerPhoneNumberLimit\": \"5/1d\"\n  }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{infobipBaseUrl}}/2fa/2/applications",
+          "host": [
+            "{{infobipBaseUrl}}"
+          ],
+          "path": [
+            "2fa",
+            "2",
+            "applications"
+          ]
+        },
+        "description": "Devuelve el `applicationId`, que es la mitad de lo que busca esta colección. **No se pide en el portal: lo devuelve esta llamada.**\n\nLos valores de `configuration` copian a propósito la política R10 del producto (`apps/backend/src/config/env.validation.ts`): `pinTimeToLive` refleja `OTP_CODE_TTL_SECONDS=300` y `pinAttempts` refleja `OTP_MAX_ATTEMPTS=5`, para que la prueba se parezca a lo que haría el producto.\n\n`sendPinPerApplicationLimit` va bajo adrede: la cuenta de prueba da 15 mensajes y así un error de guion no los quema.\n\n**Es idempotente solo en apariencia.** Correrla dos veces crea dos aplicaciones con el mismo nombre; si sospecha que ya existe, corra antes 3.0, que la encuentra y guarda su id."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('La aplicación se creó', function () {",
+              "  pm.expect(pm.response.code).to.be.oneOf([200, 201]);",
+              "});",
+              "",
+              "let body = null;",
+              "try { body = pm.response.json(); } catch (e) { body = null; }",
+              "",
+              "pm.test('Devuelve applicationId', function () {",
+              "  pm.expect(body, 'cuerpo de la respuesta').to.be.an('object');",
+              "  pm.expect(body.applicationId, 'applicationId').to.be.a('string').and.to.have.length.above(0);",
+              "});",
+              "",
+              "if (body && body.applicationId) {",
+              "  pm.environment.set('infobip2faApplicationId', body.applicationId);",
+              "  // En forma de variable de entorno, para copiarlo tal cual a la terminal del paso 3.3.",
+              "  console.log('INFOBIP_2FA_APPLICATION_ID=' + body.applicationId);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "3.2 · Crear la plantilla del mensaje → messageId",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"pinType\": \"NUMERIC\",\n  \"messageText\": \"Tu codigo de verificacion es {{pin}}\",\n  \"pinLength\": 4,\n  \"senderId\": \"Ayni\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{infobipBaseUrl}}/2fa/2/applications/{{infobip2faApplicationId}}/messages",
+          "host": [
+            "{{infobipBaseUrl}}"
+          ],
+          "path": [
+            "2fa",
+            "2",
+            "applications",
+            "{{infobip2faApplicationId}}",
+            "messages"
+          ]
+        },
+        "description": "Devuelve el `messageId`, la otra mitad. Necesita el `applicationId` de 3.1 ya guardado en el environment.\n\n**`pinLength` es 4, no 6.** El producto genera códigos de cuatro dígitos (`apps/backend/src/modules/auth/infrastructure/crypto/otp.adapters.ts:17`), y la longitud del código es lo único de esta configuración que la persona ve en el teléfono. El runbook dice 6: ese es un error del runbook, no de aquí.\n\n**El texto va sin tildes a propósito, y no es un descuido.** Un SMS se factura por segmento de 160 caracteres en GSM-7, pero un solo acento o una «ñ» bajan el límite a 70 y el mismo mensaje pasa a facturar doble. Hay una prueba que lo vigila: si alguien «corrige» «codigo» por «código», falla.\n\n**`senderId: \"Ayni\"` es lo que pone a prueba la pregunta 2 del spike.** Si Infobip lo rechaza o lo sustituye por un número, eso es un hallazgo que va al cierre del ticket, no un error que haya que arreglar."
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (!pm.environment.get('infobip2faApplicationId')) {",
+              "  console.error('Falta infobip2faApplicationId. Corra antes 3.1, o 3.0 si la aplicación ya existía.');",
+              "  pm.execution.skipRequest();",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('La plantilla se creó', function () {",
+              "  pm.expect(pm.response.code).to.be.oneOf([200, 201]);",
+              "});",
+              "",
+              "let body = null;",
+              "try { body = pm.response.json(); } catch (e) { body = null; }",
+              "",
+              "pm.test('Devuelve messageId', function () {",
+              "  pm.expect(body, 'cuerpo de la respuesta').to.be.an('object');",
+              "  pm.expect(body.messageId, 'messageId').to.be.a('string').and.to.have.length.above(0);",
+              "});",
+              "",
+              "if (body && body.messageId) {",
+              "  pm.environment.set('infobip2faMessageId', body.messageId);",
+              "  console.log('INFOBIP_2FA_MESSAGE_ID=' + body.messageId);",
+              "}",
+              "",
+              "// El texto de la plantilla es lo único de esta colección que acaba en el teléfono de alguien,",
+              "// así que se comprueba sobre lo que respondió el servidor, no sobre lo que creemos haber enviado.",
+              "const texto = body && typeof body.messageText === 'string' ? body.messageText : null;",
+              "",
+              "if (texto === null) {",
+              "  console.warn('La respuesta no devolvió messageText: mire la plantilla en el portal antes de enviar nada.');",
+              "} else {",
+              "  pm.test('El marcador {{pin}} sobrevivió a Postman', function () {",
+              "    pm.expect(texto, 'si falta el marcador, Postman lo sustituyó y el SMS saldría con un código fijo').to.include('{{pin}}');",
+              "  });",
+              "",
+              "  pm.test('Sin tildes ni ñ: un acento baja el segmento GSM-7 de 160 a 70 y duplica la factura', function () {",
+              "    pm.expect(texto, texto).to.not.match(/[áéíóúüÁÉÍÓÚÜñÑ¿¡]/);",
+              "  });",
+              "}"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

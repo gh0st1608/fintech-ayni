@@ -484,6 +484,68 @@ describe('validateEnvironment', () => {
       ).toThrow(/OTP_SMS_ORIGINATION_IDENTITY/);
     });
 
+    it('el SMS por Infobip exige sus tres datos y el proveedor declarado (COPAYNI-200)', () => {
+      const BASE_URL = 'https://ejemplo.api.infobip.com';
+      const API_KEY = 'clave-de-prueba-con-mas-de-32-caracteres';
+      const infobip = {
+        OTP_DELIVERY: 'aws',
+        OTP_SMS_PROVIDER: 'infobip',
+        OTP_INFOBIP_BASE_URL: BASE_URL,
+        OTP_INFOBIP_API_KEY: API_KEY,
+        OTP_INFOBIP_SENDER: 'Ayni',
+      };
+
+      // Por defecto, AWS: actualizar no le cambia el proveedor a nadie.
+      expect(validateEnvironment(REQUIRED).OTP_SMS_PROVIDER).toBe('aws');
+      // Con Infobip el SMS basta como canal: no hace falta la identidad de AWS ni el email.
+      expect(validateEnvironment({ ...REQUIRED, ...infobip })).toMatchObject({
+        OTP_SMS_PROVIDER: 'infobip',
+        OTP_INFOBIP_BASE_URL: BASE_URL,
+      });
+
+      // Dos de los tres datos: el canal arrancaría apagado sin que nada lo explicara.
+      expect(() =>
+        validateEnvironment({
+          ...REQUIRED,
+          OTP_DELIVERY: 'aws',
+          OTP_SMS_PROVIDER: 'infobip',
+          OTP_INFOBIP_BASE_URL: BASE_URL,
+          OTP_INFOBIP_SENDER: 'Ayni',
+        }),
+      ).toThrow(/OTP_SMS_PROVIDER: infobip requiere OTP_INFOBIP_API_KEY/);
+
+      // Configurar Infobip y olvidar el proveedor manda el SMS por otro sitio, o a ningún sitio.
+      expect(() =>
+        validateEnvironment({
+          ...REQUIRED,
+          OTP_DELIVERY: 'aws',
+          OTP_EMAIL_FROM: 'no-reply@ayni.pe',
+          OTP_INFOBIP_BASE_URL: BASE_URL,
+        }),
+      ).toThrow(/OTP_INFOBIP_BASE_URL: sobra sin OTP_SMS_PROVIDER=infobip/);
+
+      // Con el proveedor en Infobip, la identidad de AWS ya no cuenta como canal de SMS.
+      expect(() =>
+        validateEnvironment({
+          ...REQUIRED,
+          OTP_DELIVERY: 'aws',
+          OTP_SMS_PROVIDER: 'infobip',
+          OTP_SMS_ORIGINATION_IDENTITY:
+            'arn:aws:sms-voice:us-east-1:111122223333:phone-number/phone-abc123',
+        }),
+      ).toThrow(/OTP_DELIVERY: aws requiere/);
+
+      // La Base URL es la de la cuenta y va por https.
+      for (const url of ['http://ejemplo.api.infobip.com', 'ejemplo.api.infobip.com']) {
+        expect(() =>
+          validateEnvironment({ ...REQUIRED, ...infobip, OTP_INFOBIP_BASE_URL: url }),
+        ).toThrow(/OTP_INFOBIP_BASE_URL/);
+      }
+      expect(() =>
+        validateEnvironment({ ...REQUIRED, ...infobip, OTP_INFOBIP_SENDER: 'Ayni Perú!' }),
+      ).toThrow(/OTP_INFOBIP_SENDER/);
+    });
+
     it('el aviso al celular exige proveedor real en production (COPAYNI-85)', () => {
       // En desarrollo el doble es el valor por defecto: no hace falta un proyecto de Expo.
       expect(validateEnvironment({ ...REQUIRED })).toMatchObject({

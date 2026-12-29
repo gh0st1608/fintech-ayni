@@ -123,7 +123,7 @@ variable "circle_cycle_enabled" {
 }
 
 variable "otp_messaging" {
-  description = "Envío real del OTP (modules/otp-messaging): email con SES, SMS con End User Messaging SMS, o ambos. Vacío: sin envío."
+  description = "Envío real del OTP (modules/otp-messaging): email con SES, y SMS con End User Messaging SMS (sms) o con Infobip (infobip), que son dos proveedores del mismo canal. Vacío: sin envío."
   type = object({
     email = optional(object({
       domain          = string
@@ -132,6 +132,10 @@ variable "otp_messaging" {
     }))
     sms = optional(object({
       origination_identity_arn = string
+    }))
+    infobip = optional(object({
+      base_url = string
+      sender   = string
     }))
   })
   default = {}

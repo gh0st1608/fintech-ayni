@@ -1,6 +1,7 @@
 import { type OtpSenderPort } from '../../application/ports/auth.ports';
 import { DevOtpSender, UnavailableOtpSender } from '../crypto/otp.adapters';
 import { ChannelOtpSender, SesEmailOtpSender, SmsOtpSender } from './aws-otp-senders';
+import { InfobipSmsOtpSender } from './infobip-otp-sender';
 
 /** Configuración validada del envío (config/env.validation.ts). */
 export interface OtpDeliverySettings {
@@ -13,7 +14,21 @@ export interface OtpDeliverySettings {
   sesEndpoint?: string;
   smsOriginationIdentity?: string;
   smsConfigurationSet?: string;
+  /**
+   * Quién entrega el SMS. Sin valor, AWS: es lo que había antes de que existiera esta opción y
+   * ningún despliegue cambia de proveedor por actualizar.
+   */
+  smsProvider?: 'aws' | 'infobip';
+  infobipBaseUrl?: string;
+  infobipApiKey?: string;
+  infobipSender?: string;
 }
+
+/**
+ * Espera máxima del envío por Infobip, igual que la de los adaptadores de AWS: la solicitud del
+ * código espera a que termine, así que un proveedor lento no debe dejarla colgada.
+ */
+const INFOBIP_TIMEOUT_MS = 5_000;
 
 export interface OtpSenderSelection {
   sender: OtpSenderPort;
@@ -43,16 +58,38 @@ export function selectOtpSender(settings: OtpDeliverySettings): OtpSenderSelecti
         ...(settings.sesEndpoint && { endpoint: settings.sesEndpoint }),
       })
     : null;
-  const sms = settings.smsOriginationIdentity
-    ? new SmsOtpSender({
-        region: settings.region,
-        originationIdentity: settings.smsOriginationIdentity,
-        ttlSeconds,
-        ...(settings.smsConfigurationSet && { configurationSet: settings.smsConfigurationSet }),
-      })
-    : null;
+  const sms = selectSmsSender(settings, ttlSeconds);
   return {
     sender: new ChannelOtpSender({ email: email ?? unavailable, sms: sms ?? unavailable }),
     activeChannels: [...(email ? ['email' as const] : []), ...(sms ? ['sms' as const] : [])],
   };
+}
+
+/**
+ * El canal de SMS, o `null` si su proveedor no está configurado del todo.
+ *
+ * Cada proveedor necesita sus propios datos y no hay mezcla posible: con `infobip` faltando
+ * cualquiera de los tres, el canal se queda apagado y responde 503, que es preferible a dar por
+ * enviado un código que no sale. La validación de la configuración ya lo impide antes de arrancar
+ * (config/env.validation.ts); esto es la segunda red.
+ */
+function selectSmsSender(settings: OtpDeliverySettings, ttlSeconds: number): OtpSenderPort | null {
+  if (settings.smsProvider === 'infobip') {
+    const { infobipBaseUrl, infobipApiKey, infobipSender } = settings;
+    if (!infobipBaseUrl || !infobipApiKey || !infobipSender) return null;
+    return new InfobipSmsOtpSender({
+      baseUrl: infobipBaseUrl,
+      apiKey: infobipApiKey,
+      sender: infobipSender,
+      ttlSeconds,
+      timeoutMs: INFOBIP_TIMEOUT_MS,
+    });
+  }
+  if (!settings.smsOriginationIdentity) return null;
+  return new SmsOtpSender({
+    region: settings.region,
+    originationIdentity: settings.smsOriginationIdentity,
+    ttlSeconds,
+    ...(settings.smsConfigurationSet && { configurationSet: settings.smsConfigurationSet }),
+  });
 }

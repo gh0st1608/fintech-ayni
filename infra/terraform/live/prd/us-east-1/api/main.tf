@@ -41,12 +41,14 @@ module "documents" {
 # Envío real del OTP (pending-scope T6). Sin var.otp_messaging no crea nada y la API responde 503
 # al pedir un código. La identidad de SMS se registra fuera de Terraform (README del módulo).
 locals {
-  otp_enabled = var.otp_messaging.email != null || var.otp_messaging.sms != null
+  # Solo los canales de AWS necesitan permisos: el SMS por Infobip sale por HTTPS con una API Key,
+  # así que su política sería vacía y adjuntar una null rompería el rol (COPAYNI-200).
+  otp_aws_enabled = var.otp_messaging.email != null || var.otp_messaging.sms != null
 
   # Permisos de la aplicación (rol de la tarea de la API y de sus tareas programadas).
   api_task_policies = merge(
     { documents = module.documents.read_write_policy_json },
-    local.otp_enabled ? { otp = module.otp_messaging.send_policy_json } : {},
+    local.otp_aws_enabled ? { otp = module.otp_messaging.send_policy_json } : {},
   )
 }
 
@@ -57,10 +59,11 @@ module "app_config" {
 module "otp_messaging" {
   source = "../../../../modules/otp-messaging"
 
-  name  = local.name
-  email = var.otp_messaging.email
-  sms   = var.otp_messaging.sms
-  tags  = local.tags
+  name    = local.name
+  email   = var.otp_messaging.email
+  sms     = var.otp_messaging.sms
+  infobip = var.otp_messaging.infobip
+  tags    = local.tags
 }
 
 # DMARC del remitente de los códigos. Arranca en `p=none`: primero se observa qué se firma bien y
@@ -125,7 +128,7 @@ data "aws_secretsmanager_secret" "newrelic_license_key" {
 # la credencial de la base se pueda rotar sin tocar las claves criptográficas.
 resource "aws_secretsmanager_secret" "api" {
   name        = "${local.name}/api/secrets"
-  description = "Claves de la API: {\"jwt_private_key\": \"...\", \"otp_pepper\": \"...\", \"field_encryption_key\": \"...\"}"
+  description = "Claves de la API: {\"jwt_private_key\": \"...\", \"otp_pepper\": \"...\", \"field_encryption_key\": \"...\"}. Con otp_messaging.infobip, además \"otp_infobip_api_key\"."
   tags        = local.tags
 }
 
@@ -154,11 +157,15 @@ locals {
     DB_PASSWORD = "${aws_secretsmanager_secret.database_app_user.arn}:password::"
   }
 
-  app_secrets = {
+  # La API Key de Infobip solo se inyecta con el canal configurado: apuntar a una clave que no
+  # existe en el JSON del secreto impide que la tarea arranque.
+  app_secrets = merge({
     JWT_PRIVATE_KEY      = "${aws_secretsmanager_secret.api.arn}:jwt_private_key::"
     OTP_PEPPER           = "${aws_secretsmanager_secret.api.arn}:otp_pepper::"
     FIELD_ENCRYPTION_KEY = "${aws_secretsmanager_secret.api.arn}:field_encryption_key::"
-  }
+    }, var.otp_messaging.infobip == null ? {} : {
+    OTP_INFOBIP_API_KEY = "${aws_secretsmanager_secret.api.arn}:otp_infobip_api_key::"
+  })
 }
 
 # La misma configuración para la API y sus tareas programadas.
