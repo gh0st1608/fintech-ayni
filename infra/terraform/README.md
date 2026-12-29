@@ -247,7 +247,7 @@ terraform apply -target=aws_secretsmanager_secret.api -target=aws_secretsmanager
 | `ayni-prd/api/secrets` | `jwt_private_key` (P-256 para ES256), `otp_pepper`, `field_encryption_key` (AES-256 en base64) | Rotar la del JWT cierra todas las sesiones. **Rotar la de cifrado deja ilegible lo ya guardado** (el CCI de las cuentas de cobro). |
 | `ayni-prd/db/app` | `username` y `password` del usuario con el que se conecta la API | La contraseña nueva se aplica en el siguiente despliegue, al correr las migraciones. |
 
-Por eso el script no pisa una clave que ya tenga valor salvo que se le pida: `--rotate otp_pepper`.
+Por eso el script no pisa una clave que ya tenga valor salvo que se le pida: `--rotate otp_pepper`. Antes de escribir conviene `--dry-run`, que dice qué haría sin tocar nada. Rotar `field_encryption_key` exige además `--force-field-key`, porque deja ilegible lo ya cifrado. La API Key de Infobip no se puede generar: el script la toma de `OTP_INFOBIP_API_KEY` o la pide por terminal sin mostrarla, y si no hay ninguna, deja el resto del secreto como está. Los valores nunca se imprimen ni pasan por la línea de órdenes.
 
 **Usuario de aplicación de la base.** La API no usa la credencial maestra de RDS: se conecta con `ayni_app`, que lee y escribe filas pero no puede crear ni alterar tablas. Lo crea el runner de migraciones, el único que corre con la credencial maestra, y le renueva los permisos en cada despliegue para que las tablas nuevas queden cubiertas.
 
