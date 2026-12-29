@@ -209,18 +209,33 @@ const hasher = {
 const SETTINGS: AgreementSettings = { signatureTtlHours: 48 };
 const PRINCIPAL = { userId: 'u-1' };
 
-function setup(now = at('2026-11-16T12:00:00Z')) {
+/** Con qué datos de contacto cuenta quien firma. Por defecto, solo celular. */
+interface Contact {
+  email?: string;
+  phone?: string;
+}
+
+const ONLY_PHONE: Contact = { phone: '+51987654321' };
+
+function setup(now = at('2026-11-16T12:00:00Z'), contact: Contact = ONLY_PHONE) {
   const clock = new TestClock(now);
   const agreements = new InMemoryAgreements();
   const challenges = new InMemoryChallenges();
-  const sent: { destination: string; code: string }[] = [];
+  const sent: { channel: string; destination: string; code: string }[] = [];
   const users = {
     findById: () =>
       Promise.resolve({
-        loginIdentifier: (channel: string) =>
-          channel === 'sms'
-            ? { channel: 'sms', value: '+51987654321', masked: () => '+51 ••• ••• 321' }
-            : null,
+        loginIdentifier: (channel: string) => {
+          // El enmascarado real lo prueba LoginIdentifier; aquí basta con que sea estable.
+          if (channel === 'sms') {
+            return contact.phone
+              ? { channel: 'sms', value: contact.phone, masked: () => '+51 ••• ••• 321' }
+              : null;
+          }
+          return contact.email
+            ? { channel: 'email', value: contact.email, masked: () => 'a•••@ayni.pe' }
+            : null;
+        },
         preferredLanguage: 'es',
       }),
   };
@@ -245,7 +260,11 @@ function setup(now = at('2026-11-16T12:00:00Z')) {
       hasher,
       {
         send: (message) => {
-          sent.push({ destination: message.destination, code: message.code });
+          sent.push({
+            channel: message.channel,
+            destination: message.destination,
+            code: message.code,
+          });
           return Promise.resolve();
         },
       },
@@ -315,7 +334,7 @@ describe('Firma del contrato y del pagaré (COPAYNI-89)', () => {
     await expect(fixture.requestCode.execute(PRINCIPAL, id)).resolves.toMatchObject({
       maskedDestination: '+51 ••• ••• 321',
     });
-    expect(fixture.sent).toEqual([{ destination: '+51987654321', code: '1234' }]);
+    expect(fixture.sent).toEqual([{ channel: 'sms', destination: '+51987654321', code: '1234' }]);
   });
 
   async function readable(fixture: ReturnType<typeof setup>): Promise<string> {
@@ -324,6 +343,29 @@ describe('Firma del contrato y del pagaré (COPAYNI-89)', () => {
     await fixture.read.execute(PRINCIPAL, id, 'promissory_note');
     return id;
   }
+
+  // La preferencia de canal se invirtió el 29/12/2026 por coste; antes mandaba el celular. Estas
+  // dos pruebas la fijan en las dos direcciones, porque hasta ahora ninguna la tocaba: el usuario
+  // de prueba solo tenía celular, así que invertir el orden no rompía nada.
+  it('con correo y celular, el código de firma va al correo (COPAYNI-89)', async () => {
+    const fixture = setup(undefined, { email: 'ana@ayni.pe', phone: '+51987654321' });
+    const id = await readable(fixture);
+
+    await expect(fixture.requestCode.execute(PRINCIPAL, id)).resolves.toMatchObject({
+      maskedDestination: 'a•••@ayni.pe',
+    });
+    expect(fixture.sent).toEqual([{ channel: 'email', destination: 'ana@ayni.pe', code: '1234' }]);
+  });
+
+  it('sin correo, el código de firma cae al celular', async () => {
+    const fixture = setup(undefined, { phone: '+51987654321' });
+    const id = await readable(fixture);
+
+    await expect(fixture.requestCode.execute(PRINCIPAL, id)).resolves.toMatchObject({
+      maskedDestination: '+51 ••• ••• 321',
+    });
+    expect(fixture.sent).toEqual([{ channel: 'sms', destination: '+51987654321', code: '1234' }]);
+  });
 
   it('un código correcto firma los dos documentos y guarda la evidencia', async () => {
     const fixture = setup();

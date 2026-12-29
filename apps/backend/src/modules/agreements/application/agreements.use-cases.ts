@@ -287,7 +287,16 @@ export class RequestSignatureCodeUseCase {
     return challenge;
   }
 
-  /** El código va al celular (COPAYNI-89); sin teléfono, al email. */
+  /**
+   * El código de firma va al **email**, y solo cae al celular si la persona no tiene email.
+   *
+   * El orden estuvo al revés hasta el 29/12/2026: la firma prefería el celular (COPAYNI-89), porque
+   * un código en el teléfono prueba la presencia algo mejor y eso cuenta en una firma con valor
+   * legal. El PO lo invirtió al ponerle precio al SMS: la firma ocurre **en cada junta**, no una vez
+   * por persona, así que era el mayor consumidor de SMS del producto, a unos US$ 0.199 el mensaje.
+   *
+   * No vuelvas a invertirlo sin esa decisión: el coste no se ve desde aquí, se ve en la factura.
+   */
   private async destinationOf(userId: string): Promise<{
     channel: OtpChannel;
     value: string;
@@ -295,7 +304,7 @@ export class RequestSignatureCodeUseCase {
     language: string | null;
   }> {
     const user = await this.users.findById(userId);
-    const identifier = user?.loginIdentifier('sms') ?? user?.loginIdentifier('email');
+    const identifier = user?.loginIdentifier('email') ?? user?.loginIdentifier('sms');
     if (!user || !identifier) {
       throw new NotFoundError('No hay a dónde enviar el código', 'SIGNATURE_DESTINATION_MISSING');
     }
