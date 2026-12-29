@@ -97,6 +97,13 @@ El objetivo es solo ver si llega, así que use el camino más corto que tenga do
 > política R10— y 2FA lo duplicaría. La ruta exacta de la SMS API **léala en la documentación de su
 > cuenta**; no la dé por sabida ni la copie de aquí.
 
+> **Las dos llamadas que siguen también están como colección de Postman**, en
+> `spike-infobip.postman_collection.json` y `spike-infobip.postman_environment.json`, en esta misma
+> carpeta. Guardan los dos identificadores solas, comprueban que el marcador `{{pin}}` no se
+> pierda y vigilan que el texto siga sin tildes. El environment se versiona con la clave
+> **vacía**: se rellena en Postman y no se exporta con ella dentro. Ninguna de sus llamadas
+> envía un SMS.
+
 Con la API de 2FA, siguiendo los pasos de la documentación del PO:
 
 ```bash
@@ -129,7 +136,7 @@ curl -sS -X POST "$INFOBIP_BASE_URL/2fa/2/applications/APPLICATION_ID/messages" 
   -d '{
         "pinType": "NUMERIC",
         "messageText": "Tu codigo de verificacion es {{pin}}",
-        "pinLength": 6,
+        "pinLength": 4,
         "senderId": "Ayni"
       }'
 ```
@@ -138,6 +145,12 @@ curl -sS -X POST "$INFOBIP_BASE_URL/2fa/2/applications/APPLICATION_ID/messages" 
 caracteres en GSM-7, pero **un solo acento o una «ñ» bajan el límite a 70** y el mismo mensaje pasa a
 facturar doble. Escribir «código» en lugar de «codigo» duplica la factura del canal entero. Si
 alguien lo «corrige» más adelante, eso es lo que pasa.
+
+**`pinLength` es 4 porque el producto genera códigos de cuatro dígitos**, no de seis: lo fija
+`randomInt(0, 10_000).toString().padStart(4, '0')` en
+`apps/backend/src/modules/auth/infrastructure/crypto/otp.adapters.ts:17`. La longitud es lo único de
+esta configuración que la persona llega a ver en el teléfono, así que conviene que la prueba se
+parezca al producto también en eso.
 
 `senderId: "Ayni"` es lo que pone a prueba la pregunta 2. Si Infobip lo rechaza o lo sustituye, es un
 hallazgo, no un error: anótelo y siga.
