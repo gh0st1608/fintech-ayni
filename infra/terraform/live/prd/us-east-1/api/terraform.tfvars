@@ -39,22 +39,32 @@ alert_emails = []
 # indeterminado. Si alguna vez se recrea la zona, el nuevo id se obtiene con:
 #   terraform apply -target=aws_route53_zone.api && terraform output route53_zone_id
 # CAMBIAR el buzon que recibira los informes de DMARC (null: politica sin informes).
-# El SMS no esta configurado: AWS exige para Peru un short code que el PO no autorizo
-# (COPAYNI-198). El camino abierto es Infobip, que no crea nada en AWS; se enciende descomentando
-# infobip y cargando la API Key en el secreto de la API, bajo la clave otp_infobip_api_key.
-# NO ENCENDERLO todavia: falta el resultado del spike COPAYNI-200 (si entrega de verdad en Peru y a
-# que precio) y el tope de envios por numero de destino (COPAYNI-201). Sin ese tope, una sola IP
-# puede gastar unos US$ 19.90 por minuto.
+# SMS por Infobip (COPAYNI-200). AWS queda descartado para Peru: exige un short code cuyo cargo
+# mensual el PO no autorizo (COPAYNI-198). Infobip no crea ningun recurso en AWS, solo variables de
+# entorno; la API Key va al secreto de la API bajo la clave otp_infobip_api_key.
+#
+# ATENCION, porque este bloque YA NO ESTA COMENTADO: en cuanto se aplique el stack con la API Key
+# cargada en el secreto, el canal de SMS queda ENCENDIDO y el OTP empieza a costar dinero. La
+# barrera ya no es este fichero, es el apply. Antes de ese apply faltan dos cosas:
+#
+#   1. El resultado del spike COPAYNI-200: que un SMS llegue de verdad a un celular peruano, con
+#      que remitente, en cuanto tiempo y a que tarifa real. Hoy no ha salido ningun mensaje.
+#   2. El tope de envios por numero de destino (COPAYNI-201). Sin el, el contador arranca en cero
+#      con cada numero nuevo y una sola IP puede gastar unos US$ 19.90 por minuto.
+#
+# El remitente "Ayni" esta por confirmar: la tabla de paises de AWS dice que Peru no admite
+# remitente alfanumerico, y esta por ver si eso es de AWS o del pais. Si el spike dice que no, aqui
+# va el numero compartido que lo sustituya.
 otp_messaging = {
   email = {
     domain          = "backend-ayni.solutionserj.com"
     from_address    = "Ayni <no-reply@backend-ayni.solutionserj.com>"
     route53_zone_id = "Z0628311B0DF39706VFE"
   }
-  # infobip = {
-  #   base_url = "https://REEMPLACE.api.infobip.com" # la de la cuenta, del portal
-  #   sender   = "Ayni"                              # lo que el spike confirme que Peru admite
-  # }
+  infobip = {
+    base_url = "https://m9gkp2.api.infobip.com" # la de la cuenta, del portal; no hay una generica
+    sender   = "Ayni"
+  }
 }
 dmarc_report_email = null
 
