@@ -167,7 +167,7 @@ con quitar `AWS_ACCESS_KEY_ID` y `AWS_SECRET_ACCESS_KEY` del `.env` y darle al p
 
 ```bash
 aws sso login --profile ayni-prd
-AWS_PROFILE=ayni-prd npm run start:dev
+cd apps/backend && AWS_PROFILE=ayni-prd npm run start:dev
 ```
 
 El perfil va **en el shell que arranca la API**, no en el `.env`. SES real funciona y floci sigue
@@ -213,13 +213,22 @@ KYC_PROVIDER=simulated
 KYC_SIMULATED_RESULT=approved
 ```
 
-Y antes de arrancar, una sola vez:
+Y antes de arrancar, una sola vez. **Los tres son scripts de `apps/backend`**, así que se lanzan
+desde esa carpeta: desde la raíz del repositorio npm responde `Missing script`, porque el
+`package.json` de la raíz solo tiene `prepare` y `commitlint`.
 
 ```bash
+cd apps/backend
 npm run dev:jwt-key >> .env        # la sesión sobrevive a los reinicios de la API
 npm run dev:documents-bucket       # crea el bucket en floci
 npm run migrate:dev
 ```
+
+| Script | Qué pasa si se salta |
+| --- | --- |
+| `dev:jwt-key` | La API arranca igual, pero genera una clave efímera por proceso (`auth.module.ts:174`) y **cada reinicio echa a todo el mundo fuera**. En un piloto de varios días, eso es a diario |
+| `dev:documents-bucket` | **La subida de documentos falla**: con `DOCUMENT_STORAGE=s3` el bucket tiene que existir en floci, y S3 no lo crea solo. Es el paso 2 del guion |
+| `migrate:dev` | No hay tablas: la API no sirve nada |
 
 ---
 
@@ -277,7 +286,7 @@ Y las diez `EXPO_PUBLIC_*_API=http` (AUTH, CIRCLES, DOCUMENTS, HELP, NOTIFICATIO
 PAYOUTS, PROFILE, REFERRALS, SAVINGS), que son las que apagan los adaptadores falsos de la app.
 
 ```bash
-npx expo start                     # el QR se comparte con los cinco
+cd apps/mobile && npx expo start   # el QR se comparte con los cinco
 ```
 
 ---
