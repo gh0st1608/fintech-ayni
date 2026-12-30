@@ -164,7 +164,9 @@ funcionando igual.
 
 ## 5. El `.env` del backend
 
-Lo que cambia respecto de `.env.example`. El resto se queda como está.
+El fichero es `apps/backend/.env`, que es donde lo busca la API al arrancar desde esa carpeta. No
+se versiona: `apps/backend/.gitignore` ya lo ignora. Abajo va solo lo que cambia respecto de
+`.env.example`; el resto se queda como está.
 
 ```bash
 NODE_ENV=development            # NO production: con production se rechazan el KYC simulado y la
@@ -228,7 +230,9 @@ tope por número de destino (COPAYNI-201) todavía no existe. El tope por IP de 
 piloto sin SMS en minuto y medio**. Con una cuenta de pago el problema sería la factura; con la
 prueba gratuita, es quedarse sin piloto.
 
-Configuración, además de lo de la sección 5:
+Configuración: estas cuatro líneas se **añaden** al mismo `apps/backend/.env` de la sección 5.
+`OTP_DELIVERY` se queda en `aws` y no se toca: solo admite `none` o `aws`, y cada canal se
+enciende con sus propias variables.
 
 ```bash
 OTP_SMS_PROVIDER=infobip
@@ -237,7 +241,9 @@ OTP_INFOBIP_SENDER=Ayni
 OTP_INFOBIP_API_KEY=<del portal; no se versiona>
 ```
 
-Los tres primeros o ninguno: con dos, el arranque falla a propósito.
+Los tres `OTP_INFOBIP_*` o ninguno: con dos, el arranque falla a propósito, para que nadie
+descubra el canal a medio configurar por un 503. La API Key vive solo en este fichero; en los
+ambientes desplegados llega de Secrets Manager y nunca de un `.env`.
 
 ---
 
