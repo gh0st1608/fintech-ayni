@@ -54,6 +54,24 @@ jobs:
           docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1
           git /repo --redact --verbose --exit-code 1
 
+  # Avisos legales publicados en GitHub Pages (COPAYNI-185). El HTML de site/ se genera de los
+  # markdown de docs/legal/: si alguien corrige el texto y no regenera, lo publicado deja de
+  # coincidir con lo revisado. Aqui falla en el PR, no al desplegar.
+  legal:
+    name: legal
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - run: pip install markdown==3.11.4
+      - name: El sitio coincide con los markdown
+        run: python3 scripts/build-legal-site.py --check
+
   backend:
     name: backend
     runs-on: ubuntu-latest
