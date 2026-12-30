@@ -52,13 +52,26 @@ el producto que se va a lanzar, no una versión recortada.
 
 ## 2. Lo que hay que resolver antes de convocar a nadie
 
-**Los enlaces legales están vacíos, y esto sí es bloqueante.** La pantalla de registro pide aceptar
-los Términos de uso y la Política de privacidad, pero `EXPO_PUBLIC_TERMS_URL` y
-`EXPO_PUBLIC_PRIVACY_URL` no tienen valor en ninguno de los tres ficheros de configuración, y
-`LegalLink` sin dirección los pinta como texto corriente en lugar de enlace. Hoy **la app pide
-aceptar dos documentos que no existen y que nadie puede leer**. Con cinco personas externas
-registrándose, es lo primero que van a ver. Hacen falta los dos textos publicados en alguna URL
-accesible, aunque sea provisional, y las dos variables apuntando a ellos (COPAYNI-185).
+**Los enlaces legales.** La pantalla de registro pide aceptar los Términos de uso y la Política de
+privacidad, y `LegalLink` sin dirección los pinta como texto corriente en lugar de enlace: hoy la
+app pediría aceptar dos documentos que nadie puede leer. Con cinco personas externas
+registrándose, es lo primero que van a ver.
+
+El texto ya está escrito: [aviso-piloto.md](../legal/aviso-piloto.md), con dos secciones y sus
+anclas, una por enlace. **No son los Términos ni la Política definitivos** —esos siguen en consulta
+con Legal (COPAYNI-185)— y el propio documento lo dice dentro. Antes de publicarlo faltan dos
+cosas que el equipo tiene que rellenar: **`[CORREO DE CONTACTO]` y `[RAZÓN SOCIAL Y DOMICILIO]`**.
+
+Para publicarlo:
+
+```bash
+python3 scripts/build-legal-site.py   # regenera site/legal/index.html desde el markdown
+```
+
+Se commitea el HTML y se lanza a mano el workflow **Publicar avisos legales**, que sube solo
+`site/` a GitHub Pages. La primera vez hay que activar Pages en el repositorio: *Settings →
+Pages → Source: GitHub Actions*. **Con el repositorio privado, Pages exige un plan de pago**; si
+está en el plan gratuito, hay que hacerlo público o alojarlo en otro sitio.
 
 Lo demás es logística:
 
@@ -254,8 +267,8 @@ En `apps/mobile/.env.local`:
 ```bash
 EXPO_PUBLIC_APP_ENV=dev
 EXPO_PUBLIC_API_URL=https://<tu-dominio>.ngrok-free.app/v1
-EXPO_PUBLIC_TERMS_URL=<la URL de los Términos>
-EXPO_PUBLIC_PRIVACY_URL=<la URL de la Política>
+EXPO_PUBLIC_TERMS_URL=https://gh0st1608.github.io/fintech-ayni/legal/#terminos
+EXPO_PUBLIC_PRIVACY_URL=https://gh0st1608.github.io/fintech-ayni/legal/#privacidad
 EXPO_PUBLIC_PAYMENT_TOKENIZER=mercadopago
 EXPO_PUBLIC_MERCADOPAGO_PUBLIC_KEY=TEST-...
 ```
@@ -281,7 +294,7 @@ No convocar a nadie sin pasar esta lista.
 | El código se verifica tras un reinicio | Pedir código, reiniciar la API, verificarlo. Si falla, `OTP_PEPPER` quedó efímero |
 | Las duraciones ofrecidas | Que `/v1/circles/slots` ofrezca la que eligió el PO, y solo esa |
 | La subida de un documento | Hacerla desde un teléfono, no desde el portátil: es lo que prueba la firma con el host público |
-| Los enlaces legales | Pulsarlos en la app y que abran algo |
+| Los enlaces legales | Pulsarlos en la app: cada uno tiene que abrir **su** sección del aviso, no el principio |
 
 ---
 

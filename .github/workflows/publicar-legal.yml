@@ -1,0 +1,55 @@
+# Publica en GitHub Pages los avisos legales de site/, y nada mas (COPAYNI-185).
+#
+# ATENCION: la fuente del artefacto es site/, NUNCA docs/. En docs/ esta la documentacion interna
+# -runbooks de infraestructura, la consulta legal, el alcance pendiente- y apuntar Pages a esa
+# carpeta la publicaria entera en internet. Si hace falta publicar un documento nuevo, se anade a
+# PAGINAS en scripts/build-legal-site.py; no se copia a mano ni se amplia el artefacto.
+name: Publicar avisos legales
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    name: publicar
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.despliegue.outputs.page_url }}
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Instalar el conversor
+        run: pip install markdown==3.11.4
+
+      # El HTML esta versionado para poder revisarlo en el PR. Si no coincide con el markdown,
+      # el despliegue se corta: publicar una version distinta de la revisada es el fallo que
+      # este paso existe para evitar.
+      - name: Comprobar que el sitio coincide con los markdown
+        run: python3 scripts/build-legal-site.py --check
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+
+      - id: despliegue
+        uses: actions/deploy-pages@v4
