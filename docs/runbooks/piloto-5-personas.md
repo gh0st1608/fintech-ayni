@@ -325,7 +325,56 @@ la retención y el fondo de garantía funcionando.
 
 ---
 
-## 10. Límites conocidos del piloto
+## 10. El back-office, para mirar lo que pasa
+
+No hace falta Cognito: el piloto usa la identidad de desarrollo, que ya viene configurada en los
+dos lados (`STAFF_AUTH_PROVIDER=dev` en el backend y `VITE_AUTH_MODE=dev` en el back-office).
+
+```bash
+cd apps/backoffice
+npm run dev          # http://localhost:5173
+```
+
+El back-office habla con la API **por `localhost`, no por el túnel**: corre en la misma máquina.
+Su `.env.local` apunta a `http://localhost:3000` y así debe quedarse; el túnel es solo para los
+teléfonos.
+
+### Con qué rol entrar
+
+La pantalla de acceso pide un correo cualquiera y unos roles con casillas. **Marque
+`super_admin`.** Viene `operations` por defecto y no basta: deja fuera toda la parte financiera.
+
+| Grupo del backend | Roles que lo cubren |
+| --- | --- |
+| `CIRCLE_READERS` | support, operations, finance, super_admin |
+| `FINANCE_READERS` | finance, super_admin — **operations no entra** |
+| `KYC_REVIEWERS` | operations, super_admin |
+| `DELINQUENCY_READERS` | finance, operations, super_admin |
+| `PARAMETER_READERS` | operations, finance, super_admin |
+
+Con `operations` a secas no se ven las cuotas, los desembolsos ni el fondo de garantía.
+
+### Qué se puede vigilar durante el piloto
+
+Las juntas y sus ciclos, las aprobaciones pendientes, las revisiones de KYC, los parámetros de
+negocio y sus propuestas, las cuotas y desembolsos, el fondo de garantía, y la morosidad con sus
+condonaciones, bajas en firme, liberaciones de reembolso y reversiones de expulsión.
+
+### Dos cosas que molestan y conviene saber de antemano
+
+**La sesión se cae en cada reinicio de la API.** La clave del personal en modo dev se genera en el
+constructor, nueva en cada arranque. No hay variable de entorno que lo arregle, a diferencia de
+`JWT_PRIVATE_KEY` para la app: cada vez que `tsc-watch` recompile, hay que volver a entrar. No
+rompe nada, solo interrumpe.
+
+**Las acciones de escritura caducan a los cinco minutos.** Las rutas con `stepUp` —aprobar una
+condonación, pausar una junta, revelar datos personales— exigen una autenticación reciente, y
+`STAFF_STEP_UP_MAX_AGE_SECONDS` son 300 segundos. Mirar tiene el token entero, una hora; para
+actuar después de un rato, vuelva a entrar.
+
+---
+
+## 11. Límites conocidos del piloto
 
 - **Su máquina es el servidor.** Portátil dormido o ngrok caído, piloto caído.
 - **El límite de peticiones es compartido:** todas las peticiones llegan con la IP del gateway.
@@ -339,7 +388,7 @@ la retención y el fondo de garantía funcionando.
 
 ---
 
-## 11. Cómo se cierra
+## 12. Cómo se cierra
 
 Un informe con lo que se completó del guion de la sección 9, los defectos encontrados y, de cada
 uno, si es de la aplicación o del montaje del piloto. Esa distinción es la que decide si algo
