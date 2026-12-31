@@ -18,6 +18,7 @@
     "migrate:dev": "npm run build && node dist/migrate.js",
     "dev:jwt-key": "node scripts/dev-jwt-key.mjs",
     "dev:documents-bucket": "node scripts/dev-documents-bucket.mjs",
+    "dev:reset-circles": "node --env-file-if-exists=.env scripts/dev-reset-circles.mjs",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",

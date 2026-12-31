@@ -305,6 +305,59 @@ No convocar a nadie sin pasar esta lista.
 | La subida de un documento | Hacerla desde un teléfono, no desde el portátil: es lo que prueba la firma con el host público |
 | Los enlaces legales | Pulsarlos en la app: cada uno tiene que abrir **su** sección del aviso, no el principio |
 
+### 8.1 Dejar la app sin juntas de prueba
+
+Las juntas que quedaron de las pruebas de desarrollo confunden: quien entra por primera vez ve una
+junta en dólares, o una de seis turnos que no es la que eligió el PO, y cree que se equivocó. Peor
+aún si un probador ya figura como miembro de alguna.
+
+```bash
+cd apps/backend
+npm run dev:reset-circles              # solo informa: lista lo que borraría
+npm run dev:reset-circles -- --si      # borra
+```
+
+Sin `--si` no toca nada: enumera las juntas con su monto, moneda, turnos y estado, para mirar antes
+de decidir. Con `--si` borra cada junta y lo que cuelga de ella —membresías, contratos, firmas,
+retos de firma, cuotas, invitaciones, propuestas de inicio y el aviso de «fulano se unió», que
+guarda la junta en un JSON sin clave foránea y si no se borra queda colgado en la bandeja—. Para
+borrar solo algunas: `-- --si --id=<uuid> --id=<uuid>`, con los ids que imprime el informe.
+
+Lo que **no** toca: los usuarios registrados, su verificación de identidad ni los parámetros de
+negocio. Los cinco probadores siguen entrando con su cuenta, solo que a una app vacía.
+
+Dos cosas que conviene saber:
+
+- **Si la junta ya movió el libro contable, el script se niega** y no borra nada. `ledger_entries`
+  y `ledger_transactions` son inmutables incluso con los disparadores apagados. Eso ya no es
+  limpieza de datos de prueba: lo decide una persona.
+- **Siete tablas son de solo inserción por diseño** (firmas de contrato, asientos y transacciones
+  contables, versiones de parámetros, eventos de administración, auditoría del personal y notas de
+  soporte). El script apaga dos de esas protecciones **dentro de la transacción**, para que un
+  fallo las restaure sola, y al terminar comprueba que los trece disparadores volvieron a estar
+  activos. Si alguna vez se hace a mano, esa comprobación no es opcional: dejar uno apagado
+  silenciaría la auditoría durante todo el piloto.
+
+Conviene una copia antes, aunque sea una base local:
+
+```bash
+docker exec -e PGPASSWORD=ayni ayni-backend-postgres-1 pg_dump -U ayni -d ayni > respaldo.sql
+```
+
+El script **solo funciona contra la base local**: se niega si `DB_HOST` no es `127.0.0.1` y si
+`NODE_ENV=production`. En un ambiente desplegado una junta se cancela o se pausa desde el
+back-office, nunca se borra.
+
+Si lo que se quiere es partir de cero del todo, probadores incluidos, es más corto tirar la base
+entera:
+
+```bash
+cd apps/backend && npm run db:down && docker volume rm ayni-backend_postgres-data
+DB_PORT=55433 npm run db:up && npm run migrate:dev
+```
+
+Eso obliga a volver a sembrar los parámetros de negocio y a que los cinco se registren de nuevo.
+
 ---
 
 ## 9. El guion de los cinco
