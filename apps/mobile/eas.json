@@ -50,7 +50,9 @@
         "EXPO_PUBLIC_REFERRALS_API": "http",
         "EXPO_PUBLIC_SAVINGS_API": "http",
         "EXPO_PUBLIC_NOTIFICATIONS_API": "http",
-        "EXPO_PUBLIC_HELP_API": "http"
+        "EXPO_PUBLIC_HELP_API": "http",
+        "EXPO_PUBLIC_TERMS_URL": "https://gh0st1608.github.io/fintech-ayni/legal/#terminos",
+        "EXPO_PUBLIC_PRIVACY_URL": "https://gh0st1608.github.io/fintech-ayni/legal/#privacidad"
       }
     },
     "production": {
