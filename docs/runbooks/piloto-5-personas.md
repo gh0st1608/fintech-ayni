@@ -344,8 +344,8 @@ Conviene una copia antes, aunque sea una base local:
 docker exec -e PGPASSWORD=ayni ayni-backend-postgres-1 pg_dump -U ayni -d ayni > respaldo.sql
 ```
 
-El script **solo funciona contra la base local**: se niega si `DB_HOST` no es `127.0.0.1` y si
-`NODE_ENV=production`. En un ambiente desplegado una junta se cancela o se pausa desde el
+El script **solo funciona contra la base local**: se niega si `DB_HOST` no es `127.0.0.1`, y también
+si `NODE_ENV=production`. En un ambiente desplegado una junta se cancela o se pausa desde el
 back-office, nunca se borra.
 
 Si lo que se quiere es partir de cero del todo, probadores incluidos, es más corto tirar la base
