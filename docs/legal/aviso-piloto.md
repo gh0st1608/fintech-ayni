@@ -103,13 +103,13 @@ fotografía de su documento. Le avisaremos cuando esté hecho.
 ### Sus derechos
 
 Puede pedirnos **acceder a sus datos, corregirlos o borrarlos** escribiendo a
-[CORREO DE CONTACTO]. Al ser un grupo de cinco personas, el borrado es inmediato: no hace falta
+egalindoa@uni.pe. Al ser un grupo de cinco personas, el borrado es inmediato: no hace falta
 ningún trámite. También puede dirigirse a la Autoridad Nacional de Protección de Datos Personales
 si considera que no le atendemos.
 
 ### Quién responde
 
-[SolutionSERJ] — [egalindoa@uni.pe].
+SolutionSERJ — egalindoa@uni.pe.
 
 ---
 
