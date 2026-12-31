@@ -109,7 +109,7 @@ si considera que no le atendemos.
 
 ### Quién responde
 
-[RAZÓN SOCIAL Y DOMICILIO] — [CORREO DE CONTACTO].
+[SolutionSERJ] — [egalindoa@uni.pe].
 
 ---
 
