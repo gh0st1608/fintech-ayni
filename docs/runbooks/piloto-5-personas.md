@@ -305,6 +305,59 @@ No convocar a nadie sin pasar esta lista.
 | La subida de un documento | Hacerla desde un teléfono, no desde el portátil: es lo que prueba la firma con el host público |
 | Los enlaces legales | Pulsarlos en la app: cada uno tiene que abrir **su** sección del aviso, no el principio |
 
+### 8.1 Dejar la app sin juntas de prueba
+
+Las juntas que quedaron de las pruebas de desarrollo confunden: quien entra por primera vez ve una
+junta en dólares, o una de seis turnos que no es la que eligió el PO, y cree que se equivocó. Peor
+aún si un probador ya figura como miembro de alguna.
+
+```bash
+cd apps/backend
+npm run dev:reset-circles              # solo informa: lista lo que borraría
+npm run dev:reset-circles -- --si      # borra
+```
+
+Sin `--si` no toca nada: enumera las juntas con su monto, moneda, turnos y estado, para mirar antes
+de decidir. Con `--si` borra cada junta y lo que cuelga de ella —membresías, contratos, firmas,
+retos de firma, cuotas, invitaciones, propuestas de inicio y el aviso de «fulano se unió», que
+guarda la junta en un JSON sin clave foránea y si no se borra queda colgado en la bandeja—. Para
+borrar solo algunas: `-- --si --id=<uuid> --id=<uuid>`, con los ids que imprime el informe.
+
+Lo que **no** toca: los usuarios registrados, su verificación de identidad ni los parámetros de
+negocio. Los cinco probadores siguen entrando con su cuenta, solo que a una app vacía.
+
+Dos cosas que conviene saber:
+
+- **Si la junta ya movió el libro contable, el script se niega** y no borra nada. `ledger_entries`
+  y `ledger_transactions` son inmutables incluso con los disparadores apagados. Eso ya no es
+  limpieza de datos de prueba: lo decide una persona.
+- **Siete tablas son de solo inserción por diseño** (firmas de contrato, asientos y transacciones
+  contables, versiones de parámetros, eventos de administración, auditoría del personal y notas de
+  soporte). El script apaga dos de esas protecciones **dentro de la transacción**, para que un
+  fallo las restaure sola, y al terminar comprueba que los trece disparadores volvieron a estar
+  activos. Si alguna vez se hace a mano, esa comprobación no es opcional: dejar uno apagado
+  silenciaría la auditoría durante todo el piloto.
+
+Conviene una copia antes, aunque sea una base local:
+
+```bash
+docker exec -e PGPASSWORD=ayni ayni-backend-postgres-1 pg_dump -U ayni -d ayni > respaldo.sql
+```
+
+El script **solo funciona contra la base local**: se niega si `DB_HOST` no es `127.0.0.1`, y también
+si `NODE_ENV=production`. En un ambiente desplegado una junta se cancela o se pausa desde el
+back-office, nunca se borra.
+
+Si lo que se quiere es partir de cero del todo, probadores incluidos, es más corto tirar la base
+entera:
+
+```bash
+cd apps/backend && npm run db:down && docker volume rm ayni-backend_postgres-data
+DB_PORT=55433 npm run db:up && npm run migrate:dev
+```
+
+Eso obliga a volver a sembrar los parámetros de negocio y a que los cinco se registren de nuevo.
+
 ---
 
 ## 9. El guion de los cinco
@@ -325,7 +378,56 @@ la retención y el fondo de garantía funcionando.
 
 ---
 
-## 10. Límites conocidos del piloto
+## 10. El back-office, para mirar lo que pasa
+
+No hace falta Cognito: el piloto usa la identidad de desarrollo, que ya viene configurada en los
+dos lados (`STAFF_AUTH_PROVIDER=dev` en el backend y `VITE_AUTH_MODE=dev` en el back-office).
+
+```bash
+cd apps/backoffice
+npm run dev          # http://localhost:5173
+```
+
+El back-office habla con la API **por `localhost`, no por el túnel**: corre en la misma máquina.
+Su `.env.local` apunta a `http://localhost:3000` y así debe quedarse; el túnel es solo para los
+teléfonos.
+
+### Con qué rol entrar
+
+La pantalla de acceso pide un correo cualquiera y unos roles con casillas. **Marque
+`super_admin`.** Viene `operations` por defecto y no basta: deja fuera toda la parte financiera.
+
+| Grupo del backend | Roles que lo cubren |
+| --- | --- |
+| `CIRCLE_READERS` | support, operations, finance, super_admin |
+| `FINANCE_READERS` | finance, super_admin — **operations no entra** |
+| `KYC_REVIEWERS` | operations, super_admin |
+| `DELINQUENCY_READERS` | finance, operations, super_admin |
+| `PARAMETER_READERS` | operations, finance, super_admin |
+
+Con `operations` a secas no se ven las cuotas, los desembolsos ni el fondo de garantía.
+
+### Qué se puede vigilar durante el piloto
+
+Las juntas y sus ciclos, las aprobaciones pendientes, las revisiones de KYC, los parámetros de
+negocio y sus propuestas, las cuotas y desembolsos, el fondo de garantía, y la morosidad con sus
+condonaciones, bajas en firme, liberaciones de reembolso y reversiones de expulsión.
+
+### Dos cosas que molestan y conviene saber de antemano
+
+**La sesión se cae en cada reinicio de la API.** La clave del personal en modo dev se genera en el
+constructor, nueva en cada arranque. No hay variable de entorno que lo arregle, a diferencia de
+`JWT_PRIVATE_KEY` para la app: cada vez que `tsc-watch` recompile, hay que volver a entrar. No
+rompe nada, solo interrumpe.
+
+**Las acciones de escritura caducan a los cinco minutos.** Las rutas con `stepUp` —aprobar una
+condonación, pausar una junta, revelar datos personales— exigen una autenticación reciente, y
+`STAFF_STEP_UP_MAX_AGE_SECONDS` son 300 segundos. Mirar tiene el token entero, una hora; para
+actuar después de un rato, vuelva a entrar.
+
+---
+
+## 11. Límites conocidos del piloto
 
 - **Su máquina es el servidor.** Portátil dormido o ngrok caído, piloto caído.
 - **El límite de peticiones es compartido:** todas las peticiones llegan con la IP del gateway.
@@ -339,7 +441,7 @@ la retención y el fondo de garantía funcionando.
 
 ---
 
-## 11. Cómo se cierra
+## 12. Cómo se cierra
 
 Un informe con lo que se completó del guion de la sección 9, los defectos encontrados y, de cada
 uno, si es de la aplicación o del montaje del piloto. Esa distinción es la que decide si algo
