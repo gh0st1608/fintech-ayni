@@ -271,23 +271,66 @@ ambientes desplegados llega de Secrets Manager y nunca de un `.env`.
 
 ## 7. La app
 
-En `apps/mobile/.env.local`:
+Los cinco están cada uno en su casa, así que el QR de `npx expo start` no sirve: hace falta un APK
+instalable que ya traiga dentro la dirección del túnel.
+
+### 7.1 Dónde viven las variables
+
+**No en `apps/mobile/.env.local`.** Ese fichero está en `.gitignore`, así que EAS no lo sube y la
+compilación no lo ve. Las quince variables que acaban dentro del APK están en el perfil `tunnel` de
+`apps/mobile/eas.json`, y ahí es donde hay que tocarlas:
+
+| Variable | Valor |
+| --- | --- |
+| `EXPO_PUBLIC_APP_ENV` | `dev` |
+| `EXPO_PUBLIC_API_URL` | `https://<dominio>.ngrok-free.app/v1` |
+| Las diez `EXPO_PUBLIC_*_API` | `http` — AUTH, CIRCLES, DOCUMENTS, HELP, NOTIFICATIONS, PAYMENTS, PAYOUTS, PROFILE, REFERRALS, SAVINGS. Son las que apagan los adaptadores falsos |
+| `EXPO_PUBLIC_PAYMENT_TOKENIZER` | `fake` — ver 7.4 |
+| `EXPO_PUBLIC_TERMS_URL` y `EXPO_PUBLIC_PRIVACY_URL` | las dos del sitio legal, con su ancla |
+
+`.env.local` sigue siendo lo que lee `npx expo start`, que es para desarrollar en la propia
+máquina. Las dos vías no comparten configuración: cambiar una no cambia la otra.
+
+### 7.2 Compilar y repartir
 
 ```bash
-EXPO_PUBLIC_APP_ENV=dev
-EXPO_PUBLIC_API_URL=https://<tu-dominio>.ngrok-free.app/v1
-EXPO_PUBLIC_TERMS_URL=https://gh0st1608.github.io/fintech-ayni/legal/#terminos
-EXPO_PUBLIC_PRIVACY_URL=https://gh0st1608.github.io/fintech-ayni/legal/#privacidad
-EXPO_PUBLIC_PAYMENT_TOKENIZER=mercadopago
-EXPO_PUBLIC_MERCADOPAGO_PUBLIC_KEY=TEST-...
+cd apps/mobile
+eas build --platform android --profile tunnel
 ```
 
-Y las diez `EXPO_PUBLIC_*_API=http` (AUTH, CIRCLES, DOCUMENTS, HELP, NOTIFICATIONS, PAYMENTS,
-PAYOUTS, PROFILE, REFERRALS, SAVINGS), que son las que apagan los adaptadores falsos de la app.
+La última tardó **21 minutos** de punta a punta, cola incluida. El plan gratuito da 15
+compilaciones de Android al mes, corta a los 45 minutos y en hora punta la cola puede pasar de 90.
 
-```bash
-cd apps/mobile && npx expo start   # el QR se comparte con los cinco
-```
+Al terminar, la página de la compilación en expo.dev da un enlace de descarga **público**: se les
+puede pasar por WhatsApp sin que tengan cuenta de Expo. En el teléfono hay que permitir instalar
+desde el navegador o el gestor de archivos («instalar apps desconocidas»), porque no viene de Play.
+
+> **El perfil importa, y es el error fácil.** El perfil `development` produce otra cosa: un
+> *development build*, que **no lleva el JavaScript dentro** y al abrirlo pide `npx expo start`. Si
+> en el teléfono sale una pantalla pidiendo un servidor de desarrollo, se instaló el APK
+> equivocado. En la lista de compilaciones de expo.dev se distinguen por la columna **Profile**:
+> tiene que decir `tunnel`. Conviene desinstalar antes de probar otro, porque los dos son
+> `com.ayni.mobile`.
+
+### 7.3 Si cambia el túnel, hay que recompilar
+
+`EXPO_PUBLIC_API_URL` va **grabada dentro del APK**, con el dominio de ngrok tal cual. Si el
+dominio cambia, los cinco teléfonos dejan de encontrar el backend y no hay nada que tocar desde el
+teléfono: toca editar `eas.json`, compilar otra vez y repartir de nuevo. Mismo caso si se mueve el
+sitio legal de GitHub Pages: los enlaces de Términos y Privacidad del registro dejarían de abrir.
+
+Es la razón para no reiniciar ngrok sin necesidad durante el piloto.
+
+### 7.4 Los pagos del APK van simulados
+
+El perfil `tunnel` lleva `EXPO_PUBLIC_PAYMENT_TOKENIZER=fake` y el backend `PAYMENT_GATEWAY=fake`:
+no se toca Mercado Pago en ningún momento. La tarjeta `4000000000000002` sale siempre rechazada y
+cualquier otra sale aprobada, que es lo que permite probar el camino del rechazo sin credenciales.
+
+Si el piloto tiene que ejercitar el sandbox de verdad, hay que cambiar las dos puntas a la vez
+—`EXPO_PUBLIC_PAYMENT_TOKENIZER=mercadopago` con su `EXPO_PUBLIC_MERCADOPAGO_PUBLIC_KEY` en el
+perfil, y `PAYMENT_GATEWAY=mercadopago` en el `.env` del backend— y volver a compilar. Cambiar solo
+una deja la app mandando un token que la otra punta no entiende.
 
 ---
 
@@ -434,7 +477,8 @@ actuar después de un rato, vuelva a entrar.
 - **No hay datos semilla.** Las juntas se crean al unirse; no hay nada que mirar antes.
 - **Expo web pasa por el aviso de ngrok** del plan gratuito. La app nativa no.
 - **Los enlaces `ayni://invite` y el cambio a árabe (RTL) no funcionan en Expo Go**, que usa
-  `exp://`.
+  `exp://`. El APK del perfil `tunnel` sí los resuelve, porque registra el esquema `ayni`: la
+  limitación solo alcanza a quien pruebe desde Expo Go en la máquina de desarrollo.
 - **La búsqueda de órdenes de Mercado Pago no funciona con credenciales de prueba.** El backend lo
   avisa en el log (`payments.gateway.orders_search_unavailable`) y sigue solo con los pagos.
 - **Con la opción A, el filtrado de montos por duración no se prueba.** Ver 1.1.
