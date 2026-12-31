@@ -52,17 +52,21 @@ services:
     profiles: [tunnel]
     # Se valida al arrancar y no al leer el archivo: compose interpola todos los servicios aunque el
     # perfil no esté activo, y el `up` de floci no debe exigir las variables de ngrok.
+    volumes:
+      - ./ngrok/ngrok.yml:/etc/ngrok/ngrok.yml:ro
     entrypoint: ["/bin/sh", "-c"]
     command:
       - >-
         [ -n "$$NGROK_AUTHTOKEN" ] && [ -n "$$NGROK_URL" ]
         || { echo 'Configura NGROK_AUTHTOKEN y NGROK_URL en infra/local/.env' >&2; exit 1; };
-        exec ngrok http gateway:8080 --url="$$NGROK_URL"
+        exec ngrok http gateway:8080 --url="$$NGROK_URL" --config=/etc/ngrok/ngrok.yml
     environment:
       NGROK_AUTHTOKEN: ${NGROK_AUTHTOKEN:-}
       NGROK_URL: ${NGROK_URL:-}
     ports:
-      # Inspector de peticiones del túnel: http://localhost:4040
+      # Inspector de peticiones del túnel: http://localhost:4040. El --web-addr de arriba no es
+      # opcional: por defecto ngrok liga el inspector a 127.0.0.1 dentro del contenedor, y ahí
+      # Docker no puede reenviarle nada, así que este mapeo quedaría muerto.
       - "127.0.0.1:4040:4040"
     depends_on:
       - gateway

@@ -1,0 +1,8 @@
+# Configuración del agente de ngrok para el túnel de dev (docs/dev-environment.md).
+# El authtoken NO va aquí: lo pasa el compose por la variable NGROK_AUTHTOKEN de infra/local/.env.
+version: "3"
+agent:
+  # Sin esto el inspector se liga a 127.0.0.1 DENTRO del contenedor, donde Docker no puede
+  # reenviarle el puerto publicado, y http://localhost:4040 no responde. No es un flag de
+  # `ngrok http`: en la v3 solo se puede fijar desde el fichero de configuración.
+  web_addr: 0.0.0.0:4040
